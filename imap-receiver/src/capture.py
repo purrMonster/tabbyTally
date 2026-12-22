@@ -105,10 +105,71 @@ def store_email(db, mailbox_id, validity, uid, size, date, raw, parsed):
     return row is not None
 
 
-def capture_once(db, target, *, open_mailbox, response_number, error,
-                 limit=50, max_bytes=10 * 1024 * 1024):
+def screen(client, uids, rules, error):
+    """Look at the sender and arrival date only. Returns the messages the rules allow."""
+    if not uids:
+        return []
+    status, data = client.uid('FETCH', ','.join(map(str, uids)),
+                              '(UID INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM)])')
+    if status != 'OK':
+        raise error('Sender check failed; capture rolled back.')
+    wanted, seen = [], set()
+    for index, item in enumerate(data):
+        if not isinstance(item, tuple):
+            continue
+        # Servers may put the UID before or after the header block.
+        tail = data[index + 1] if index + 1 < len(data) and isinstance(data[index + 1], bytes) else b''
+        line = item[0] + b' ' + tail
+        uid_match, date_match = re.search(rb'\bUID (\d+)', line), re.search(rb'INTERNALDATE "([^"]+)"', line)
+        if not uid_match or not date_match:
+            raise error('Invalid sender response; checkpoint not advanced.')
+        uid = int(uid_match[1])
+        if uid not in uids:
+            continue
+        seen.add(uid)
+        date = datetime.strptime(date_match[1].decode('ascii').strip(), '%d-%b-%Y %H:%M:%S %z')
+        if rules.wanted(item[1], date):
+            wanted.append(uid)
+    if seen != set(uids):
+        raise error('Message vanished during the sender check; checkpoint not advanced.')
+    return sorted(wanted)
+
+
+def capture_uids(db, client, mailbox_id, validity, selected, *, error, rules=None,
+                 max_bytes=10 * 1024 * 1024):
     result = dict(examined=0, inserted=0, parse_failed=0, oversized=0,
                   seen_unchanged=0, unread_before=0, unread_after=0)
+    if rules is not None:
+        wanted = screen(client, selected, rules, error)
+        result['not_opened'] = len(selected) - len(wanted)
+        selected = wanted
+    for uid in selected:
+        size, date, seen_before = metadata(client, uid, error)
+        raw = None
+        if size <= max_bytes:
+            status, parts = client.uid('FETCH', str(uid), f'(UID BODY.PEEK[]<0.{max_bytes + 1}>)')
+            literals = [p[1] for p in parts if isinstance(p, tuple)] if status == 'OK' else []
+            if len(literals) != 1 or not isinstance(literals[0], bytes):
+                raise error('Source fetch failed; capture rolled back.')
+            raw = literals[0]
+            if len(raw) != size:
+                raise error('Source size mismatch; capture rolled back.')
+        parsed = parse_source(raw or b'')
+        if raw is None:
+            parsed.update(capture_status='oversized', error_code='source_size_limit')
+        result['inserted'] += store_email(db, mailbox_id, validity, uid, size, date, raw, parsed)
+        _, _, seen_after = metadata(client, uid, error)
+        result['examined'] += 1
+        result['seen_unchanged'] += seen_before == seen_after
+        result['unread_before'] += not seen_before
+        result['unread_after'] += not seen_after
+        if parsed['capture_status'] in ('parse_failed', 'oversized'):
+            result[parsed['capture_status']] += 1
+    return result
+
+
+def capture_once(db, target, *, open_mailbox, response_number, error,
+                 limit=50, max_bytes=10 * 1024 * 1024, rules=None):
     with db.transaction():
         lock = db.execute('SELECT pg_try_advisory_xact_lock(hashtextextended(%s::text, 0)) AS acquired',
                           (str(target['id']),)).fetchone()
@@ -135,28 +196,8 @@ def capture_once(db, target, *, open_mailbox, response_number, error,
                 if any(uid <= last or uid > end for uid in uids):
                     raise error('Server returned a UID outside the requested range.')
             selected = uids[:limit]
-            for uid in selected:
-                size, date, seen_before = metadata(client, uid, error)
-                raw = None
-                if size <= max_bytes:
-                    status, parts = client.uid('FETCH', str(uid), f'(UID BODY.PEEK[]<0.{max_bytes + 1}>)')
-                    literals = [p[1] for p in parts if isinstance(p, tuple)] if status == 'OK' else []
-                    if len(literals) != 1 or not isinstance(literals[0], bytes):
-                        raise error('Source fetch failed; capture rolled back.')
-                    raw = literals[0]
-                    if len(raw) != size:
-                        raise error('Source size mismatch; capture rolled back.')
-                parsed = parse_source(raw or b'')
-                if raw is None:
-                    parsed.update(capture_status='oversized', error_code='source_size_limit')
-                result['inserted'] += store_email(db, target['id'], validity, uid, size, date, raw, parsed)
-                _, _, seen_after = metadata(client, uid, error)
-                result['examined'] += 1
-                result['seen_unchanged'] += seen_before == seen_after
-                result['unread_before'] += not seen_before
-                result['unread_after'] += not seen_after
-                if parsed['capture_status'] in ('parse_failed', 'oversized'):
-                    result[parsed['capture_status']] += 1
+            result = capture_uids(db, client, target['id'], validity, selected, error=error,
+                                  rules=rules, max_bytes=max_bytes)
             boundary = selected[-1] if len(uids) > limit else end
             db.execute("""UPDATE imap_receiver.mailboxes SET last_uid=%s,
                 last_scan_at=now(), last_error_code=NULL WHERE id=%s""", (boundary, target['id']))

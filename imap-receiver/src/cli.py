@@ -18,6 +18,12 @@ class SetupError(Exception):
 
 
 def read_password(reference):
+    if reference.startswith('mailroom:'):
+        from . import mailroom
+        password = mailroom.password(reference)
+        if not password:
+            raise SetupError("No saved login.")
+        return password
     path = os.environ.get(f"{reference}_FILE")
     if not path:
         raise SetupError("Missing credential file setting.")
@@ -59,7 +65,13 @@ def open_mailbox(target):
         ssl_context=ssl.create_default_context(), timeout=20,
     )
     try:
-        client.login(target["username"], password)
+        try:
+            client.login(target["username"], password)
+        except imaplib.IMAP4.abort:
+            raise
+        except imaplib.IMAP4.error:
+            # Never repeat the server's text: it can echo what was sent.
+            raise SetupError("Login refused.") from None
         status, data = client.select(quote_mailbox(target["folder_path"]), readonly=True)
         if status != "OK":
             raise SetupError("Read-only mailbox selection failed.")
@@ -150,9 +162,11 @@ def main(argv=None):
                         print(f"Existing messages: {count}")
                         print(f"IDLE supported: {idle}")
                 elif args.command == "capture-once":
+                    from . import mailroom
                     from .capture import capture_once
                     result = capture_once(db, target, open_mailbox=open_mailbox,
-                                          response_number=response_number, error=SetupError)
+                                          response_number=response_number, error=SetupError,
+                                          rules=mailroom.rules_for(db, target, SetupError))
                     print("Capture committed:", result)
                 else:
                     created = initialize(db, target)
