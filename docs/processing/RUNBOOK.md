@@ -1981,3 +1981,37 @@ and `tabbytally/phase-2-wip` are fully merged and can be deleted by the owner.
 **Where we stopped / next step:** Phase 2.2 real-model and bank-format acceptance
 (section 13), then the deployment and backup gates in section 8 before any live
 activation.
+
+## 36. Household ledger, stage 1 — 23 December 2026
+
+Owner's instruction, 23 December 2026: "yes build it", in answer to a question about
+stage 1 only (the mail reader and ledger), on their Mac only. It does not cover
+publishing, any node, or the live receiver. This ends the freeze in section 35 for
+that work.
+
+Decisions, taken by Claude under the owner's instruction to decide the plan's open
+points, and open to change:
+
+- Continue this repository. Made-up test data only, because it is public.
+- New `ledger/` application. It reuses the receiver, `normalize`, `templates`,
+  `bank_dates` and `validation`. It does not use the extraction model, the
+  notification outbox or Actual Budget; those parts are untouched.
+- The receiver gains per-person sender lists, start dates, sealed logins and a look-back
+  for senders allowed later. They apply only where the `mailroom` tables exist. Without
+  them the receiver works as before. With them, a mailbox that has no owner is refused.
+- A changed UIDVALIDITY re-reads from the start date in that mode, instead of stopping.
+  Mail already held is recognised by its content, so no payment is entered twice.
+- A refused login waits 15 minutes before trying again, unless the password is replaced.
+- Template facts become entries only when the mail provider confirmed the sender.
+- Missing transaction date becomes the email's date, and a missing account becomes the
+  only open account of that kind at that bank. Both are shown on the entry.
+
+One older test changed: the observer's stand-in database now answers the new
+"are there mailroom tables" question. What it checks is the same.
+
+**Evidence is kept apart, as AGENTS.md asks.** Format coverage: see the table in
+`ledger/README.md`. Agreement with bank statements: not measured, because no real
+mailbox has been read. Agreement with labels the owner checked: none yet.
+
+**Next step:** the owner connects their mailbox, then December's alerts are compared
+with December's statements, per account.

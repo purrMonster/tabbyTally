@@ -1,0 +1,149 @@
+"""Stored emails become entries, once each."""
+from datetime import datetime
+from unittest import mock
+
+import psycopg
+from tabby_ledger import books, database, worker
+from .support import BAD, IST, DatabaseCase, card, mail, upi
+
+
+class Filing(DatabaseCase):
+    def setUp(self):
+        super().setUp()
+        self.worker = self.role('worker')
+
+    def file(self, *mails, person=None):
+        ids = [self.receive(raw, person) for raw in mails]
+        worker.once(self.worker)
+        return [self.result(i)['result'] for i in ids]
+
+    def test_a_payment_balances(self):
+        self.assertEqual(self.file(mail(*upi())), ['entry'])
+        self.assertEqual([(l['name'], l['paise']) for l in self.lines()], [('HDFC savings', -45000), ('To sort', 45000)])
+        self.assertEqual(worker.once(self.worker), {})
+
+    def test_two_equal_payments_stay_two(self):
+        self.assertEqual(self.file(mail(*upi(ref='600000000001')), mail(*upi(ref='600000000002'))), ['entry', 'entry'])
+        self.assertEqual(self.file(mail(*card(at='14:02:11')), mail(*card(at='14:02:12'))), ['entry', 'entry'])
+        self.assertEqual(self.count('ledger.entries'), 4)
+
+    def test_one_payment_told_twice_is_one(self):
+        self.assertEqual(self.file(mail(*upi()), mail(*upi())), ['entry', 'repeat'])
+        self.assertEqual(self.file(mail(*card()), mail(*card())), ['entry', 'repeat'])
+        self.assertEqual((self.count('ledger.entries'), self.count('ledger.evidence')), (2, 4))
+
+    def test_the_same_message_in_two_folders(self):
+        raw = mail(*upi(), message_id='<same@example.test>')
+        self.assertEqual(self.file(raw, raw), ['entry', 'repeat'])
+        self.assertEqual(self.count('ledger.evidence'), 1)
+
+    def test_fake_bank_mail_is_never_recorded(self):
+        self.assertEqual(self.file(mail(*upi(), checks=BAD)), ['suspicious'])
+        self.assertEqual(self.count('ledger.entries'), 0)
+
+    def test_fake_copy_first_does_not_hide_the_real_one(self):
+        self.assertEqual(self.file(mail(*upi(), checks=BAD, message_id='<a@example.test>'), mail(*upi(), message_id='<a@example.test>')),
+                         ['suspicious', 'entry'])
+
+    def test_card_bill_payment_is_not_spending(self):
+        self.file(mail('View: Account update for your HDFC Bank A/c', 'Dear Customer,\nThis is to inform you that an amount of Rs. 9,000.00 has '
+                       'been debited from your Account number XX1111 for Credit Card Payment done using HDFC Bank Online Banking.'))
+        self.assertEqual([l['name'] for l in self.lines()], ['HDFC savings', 'Moves to match'])
+
+    def test_foreign_purchase_waits_for_rupees(self):
+        self.assertEqual(self.file(mail(*card(amount='20.00', currency='USD'))), ['entry'])
+        self.assertEqual(self.count('ledger.postings'), 0)
+        self.assertEqual(self.db.execute('SELECT foreign_minor,foreign_currency FROM ledger.entries').fetchone(),
+                         dict(foreign_minor=2000, foreign_currency='USD'))
+
+    def test_unknown_account_asks_and_files_after_it_is_added(self):
+        email = self.receive(mail(*upi(last4='9999')))
+        worker.once(self.worker)
+        self.assertEqual(self.result(email)['reason'], 'account_not_known')
+        self.db.execute('INSERT INTO ledger.account_numbers VALUES (%s,%s,%s,%s,%s)',
+                        (self.asha, self.accounts[self.asha, '1111'], 'HDFC Bank', 'account', '9999'))
+        self.assertEqual(worker.read_again(self.worker), 1)
+        worker.once(self.worker)
+        self.assertEqual(self.result(email)['result'], 'entry')
+
+    def test_the_other_persons_account_number_does_not_match(self):
+        self.assertEqual(self.file(mail(*upi(last4='4444')), person=self.asha), ['needs_look'])
+        self.assertEqual(self.file(mail(*upi(last4='4444')), person=self.ravi), ['entry'])
+
+    def test_known_payee_gets_name_and_category(self):
+        food = self.db.execute("SELECT id FROM ledger.categories WHERE name='Food'").fetchone() or self.db.execute(
+            "INSERT INTO ledger.categories(name,kind) VALUES ('Food','spending') RETURNING id").fetchone()
+        payee = self.db.execute('INSERT INTO ledger.payees(person_id,name,category_id) VALUES (%s,%s,%s) RETURNING id',
+                                (self.asha, 'Shop One', food['id'])).fetchone()['id']
+        self.db.execute("INSERT INTO ledger.payee_keys VALUES (%s,'upi:shop.one@okbank',%s)", (self.asha, payee))
+        self.file(mail(*upi()))
+        self.assertEqual([l['name'] for l in self.lines()], ['HDFC savings', 'Food'])
+
+    def test_a_crash_midway_leaves_nothing_and_the_next_run_files_it(self):
+        email = self.receive(mail(*upi()))
+        with mock.patch.object(books, 'add_evidence', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            worker.once(self.worker)
+        self.assertEqual((self.count('ledger.entries'), self.result(email)), (0, None))
+        worker.once(self.worker)
+        self.assertEqual(self.count('ledger.entries'), 1)
+
+    def test_an_email_that_breaks_the_program_is_put_aside(self):
+        with mock.patch.object(books, 'write', side_effect=RuntimeError):
+            self.assertEqual(self.file(mail(*upi())), ['needs_look'])
+        self.assertEqual(worker.once(self.worker), {})
+
+    def test_mail_arriving_out_of_order_keeps_the_payment_day(self):
+        self.file(mail(*upi(day='05-12-26', ref='600000000009'), when=datetime(2026, 12, 7, 9, 0, tzinfo=IST)),
+                  mail(*upi(day='03-12-26', ref='600000000008'), when=datetime(2026, 12, 3, 9, 0, tzinfo=IST)))
+        self.assertEqual({str(l['happened_on']) for l in self.lines()}, {'2026-12-05', '2026-12-03'})
+
+
+class Rules(DatabaseCase):
+    """The database refuses bad records whatever the program does."""
+    def entry(self, db, *paise):
+        entry = db.execute("INSERT INTO ledger.entries(person_id,happened_on,kind,source) VALUES (%s,'2026-12-05','purchase','person') RETURNING id",
+                           (self.asha,)).fetchone()['id']
+        category = db.execute("SELECT id FROM ledger.categories WHERE name='To sort'").fetchone()['id']
+        for index, value in enumerate(paise):
+            db.execute('INSERT INTO ledger.postings(entry_id,person_id,account_id,category_id,paise) VALUES (%s,%s,%s,%s,%s)',
+                       (entry, self.asha, None if index else self.accounts[self.asha, '1111'], category if index else None, value))
+        return entry
+
+    def test_unbalanced_or_empty_entries_are_refused(self):
+        for paise in ((-100, 99), (-100,), ()):
+            with self.subTest(paise), self.assertRaises(psycopg.errors.CheckViolation), self.db.transaction():
+                self.entry(self.db, *paise)
+        with self.db.transaction():
+            entry = self.entry(self.db, -100, 60, 40)
+        with self.assertRaises(psycopg.errors.CheckViolation):
+            self.db.execute('DELETE FROM ledger.postings WHERE entry_id=%s AND paise=40', (entry,))
+
+    def test_an_entry_cannot_use_the_other_persons_account(self):
+        with self.assertRaises(psycopg.errors.ForeignKeyViolation), self.db.transaction():
+            entry = self.entry(self.db, -100, 100)
+            self.db.execute('UPDATE ledger.postings SET account_id=%s WHERE entry_id=%s AND account_id IS NOT NULL',
+                            (self.accounts[self.ravi, '4444'], entry))
+
+    def test_the_history_shows_tampering(self):
+        for number in range(4):
+            database.record(self.db, self.asha, 'test', 'thing', number, value=number)
+        check = lambda: self.db.execute('SELECT ledger.audit_break() AS id').fetchone()['id']
+        self.assertIsNone(check())
+        middle = self.db.execute("SELECT id FROM ledger.audit WHERE target='2'").fetchone()['id']
+        self.db.execute("""UPDATE ledger.audit SET detail='{"value": 9}' WHERE id=%s""", (middle,))
+        self.assertEqual(check(), middle)
+        self.db.execute("""UPDATE ledger.audit SET detail='{"value": 2}' WHERE id=%s""", (middle,))
+        self.assertIsNone(check())
+        self.db.execute('DELETE FROM ledger.audit WHERE id=%s', (middle,))
+        self.assertIsNotNone(check())
+
+    def test_service_logins_can_do_only_their_own_work(self):
+        reader, web, filer = self.role('reader'), self.role('web'), self.role('worker')
+        for db, statement in ((web, 'SELECT * FROM mailroom.logins'), (web, 'SELECT * FROM imap_receiver.emails'),
+                              (web, 'DELETE FROM ledger.entries'), (web, "UPDATE ledger.audit SET actor='x'"),
+                              (web, 'DELETE FROM ledger.audit'), (filer, 'SELECT * FROM mailroom.logins'), (filer, 'DELETE FROM ledger.entries'),
+                              (filer, 'SELECT password_hash FROM ledger.people'), (filer, 'UPDATE imap_receiver.emails SET subject=NULL'),
+                              (reader, 'SELECT * FROM ledger.entries'), (reader, "UPDATE mailroom.logins SET sealed=''"),
+                              (reader, 'SELECT * FROM ledger.people')):
+            with self.subTest(statement), self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                db.execute(statement)

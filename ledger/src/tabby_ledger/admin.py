@@ -1,0 +1,84 @@
+"""Database logins for the services. Run by the setup step only."""
+from pathlib import Path
+
+from psycopg import sql
+
+READER, WORKER, WEB = 'imap_receiver_runtime', 'tabby_worker', 'tabby_web'
+OWNED = ('ledger.accounts', 'ledger.account_numbers', 'ledger.payees', 'ledger.payee_keys', 'ledger.entries',
+         'ledger.postings', 'ledger.email_results', 'ledger.evidence', 'ledger.audit', 'mailroom.mailboxes',
+         'mailroom.senders', 'mailroom.unlisted_senders')
+
+
+def login(db, role, password_file):
+    password = Path(password_file).read_text(encoding='utf-8').strip()
+    if len(password) < 32 or not password.isascii() or not password.isalnum():
+        raise ValueError('Service passwords need at least 32 letters and digits')
+    row = db.execute('SELECT rolsuper OR rolcreaterole OR rolcreatedb OR rolbypassrls AS unsafe FROM pg_roles WHERE rolname=%s',
+                     (role,)).fetchone()
+    if row and row['unsafe']:
+        raise ValueError('An existing service login has too many rights')
+    if not row:
+        db.execute(sql.SQL('CREATE ROLE {}').format(sql.Identifier(role)))
+    db.execute("SET LOCAL password_encryption='scram-sha-256'")
+    db.execute(sql.SQL('ALTER ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD {}')
+               .format(sql.Identifier(role), sql.Literal(password)))
+
+
+def policy(db, table, role):
+    name = role + '_all'
+    schema, relation = table.split('.')
+    db.execute(sql.SQL('DROP POLICY IF EXISTS {} ON {}').format(sql.Identifier(name), sql.Identifier(schema, relation)))
+    db.execute(sql.SQL('CREATE POLICY {} ON {} TO {} USING (true) WITH CHECK (true)').format(
+        sql.Identifier(name), sql.Identifier(schema, relation), sql.Identifier(role)))
+
+
+def provision(db, worker_password_file, web_password_file):
+    with db.transaction():
+        login(db, WORKER, worker_password_file)
+        login(db, WEB, web_password_file)
+        for role in (READER, WORKER, WEB):
+            name = sql.Identifier(role)
+            for kind in ('TABLES', 'SEQUENCES', 'FUNCTIONS'):
+                db.execute(sql.SQL('REVOKE ALL ON ALL {} IN SCHEMA ledger,mailroom FROM {},PUBLIC').format(sql.SQL(kind), name))
+            db.execute(sql.SQL('GRANT USAGE ON SCHEMA mailroom TO {}').format(name))
+            # Row rules call this for every login, the reader included.
+            db.execute(sql.SQL('GRANT EXECUTE ON FUNCTION ledger.me() TO {}').format(name))
+        for role in (WORKER, WEB):
+            db.execute(sql.SQL('GRANT USAGE ON SCHEMA ledger TO {}').format(sql.Identifier(role)))
+            db.execute(sql.SQL('GRANT EXECUTE ON FUNCTION ledger.record(uuid,text,text,text,jsonb), ledger.audit_break() TO {}')
+                       .format(sql.Identifier(role)))
+
+        # Reader: the only one that can see a sealed login.
+        db.execute(f'GRANT SELECT ON mailroom.mailboxes,mailroom.logins,mailroom.senders,mailroom.look_backs TO {READER}')
+        db.execute(f'GRANT UPDATE(after_uid,done_at) ON mailroom.look_backs TO {READER}')
+        db.execute(f'GRANT SELECT,INSERT,UPDATE ON mailroom.unlisted_senders TO {READER}')
+        for table in ('mailroom.mailboxes', 'mailroom.senders', 'mailroom.unlisted_senders'):
+            policy(db, table, READER)
+
+        # Worker: files mail for both people. Cannot change mail, logins or people.
+        db.execute(f'GRANT USAGE ON SCHEMA imap_receiver TO {WORKER}')
+        db.execute(f'GRANT SELECT ON imap_receiver.emails TO {WORKER}')
+        db.execute(f'GRANT SELECT(id,account_id) ON imap_receiver.mailboxes TO {WORKER}')
+        db.execute(f'GRANT SELECT(id,imap_host) ON imap_receiver.accounts TO {WORKER}')
+        db.execute(f'GRANT SELECT ON mailroom.mailboxes,mailroom.senders TO {WORKER}')
+        db.execute(f'GRANT SELECT(id,name) ON ledger.people TO {WORKER}')
+        db.execute(f'GRANT SELECT ON ledger.accounts,ledger.account_numbers,ledger.categories,ledger.payees,ledger.payee_keys TO {WORKER}')
+        db.execute(f'GRANT SELECT,INSERT ON ledger.entries,ledger.postings,ledger.evidence TO {WORKER}')
+        db.execute(f'GRANT SELECT,INSERT,UPDATE,DELETE ON ledger.email_results TO {WORKER}')
+        for table in OWNED:
+            if table not in ('mailroom.unlisted_senders', 'ledger.audit'):
+                policy(db, table, WORKER)
+
+        # Web app: the signed-in person's rows. No access to stored mail except through the view.
+        db.execute(f'GRANT SELECT ON ledger.people,ledger.categories,ledger.my_emails,mailroom.my_mailboxes TO {WEB}')
+        db.execute(f'GRANT UPDATE(password_hash) ON ledger.people TO {WEB}')
+        db.execute(f'GRANT INSERT ON ledger.categories TO {WEB}')
+        db.execute(f'GRANT SELECT,INSERT,UPDATE,DELETE ON ledger.sessions,ledger.invites TO {WEB}')
+        db.execute(f'GRANT SELECT,INSERT,UPDATE ON ledger.accounts,ledger.account_numbers,ledger.payees,ledger.payee_keys,ledger.entries TO {WEB}')
+        db.execute(f'GRANT SELECT,INSERT,DELETE ON ledger.postings TO {WEB}')
+        db.execute(f'GRANT SELECT,INSERT ON ledger.evidence TO {WEB}')
+        db.execute(f'GRANT SELECT,UPDATE(result,reason,decided_by) ON ledger.email_results TO {WEB}')
+        db.execute(f'GRANT SELECT ON ledger.audit,mailroom.senders,mailroom.unlisted_senders TO {WEB}')
+        db.execute(f"""GRANT EXECUTE ON FUNCTION ledger.read_again(),mailroom.add_mailbox(text,integer,text,text,bytea,date),
+            mailroom.replace_login(uuid,bytea),mailroom.pause(uuid,boolean),mailroom.disconnect(uuid),
+            mailroom.set_sender(text,text,boolean) TO {WEB}""")

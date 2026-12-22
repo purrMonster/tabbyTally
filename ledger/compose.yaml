@@ -1,0 +1,107 @@
+# The household ledger on one computer. Only this computer can open it: the port is bound to 127.0.0.1.
+# Passwords and keys are made on first start and kept in Docker volumes, one per service, never in this folder.
+name: tabbytally
+x-app: &app
+  image: tabbytally-ledger
+  build:
+    context: ..
+    dockerfile: ledger/Dockerfile
+x-database: &database
+  PGHOST: postgres
+  PGDATABASE: tabbytally
+services:
+  keys:
+    <<: *app
+    command: [keys]
+    user: root
+    network_mode: none
+    volumes: &all-keys
+      - admin-keys:/keys/admin
+      - reader-keys:/keys/reader
+      - worker-keys:/keys/worker
+      - web-keys:/keys/web
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: tabbytally
+      POSTGRES_PASSWORD_FILE: /keys/postgres
+    volumes:
+      - data:/var/lib/postgresql/data
+      - admin-keys:/keys:ro
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U postgres -d tabbytally"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+    depends_on:
+      keys:
+        condition: service_completed_successfully
+    restart: unless-stopped
+  setup:
+    <<: *app
+    command: [setup]
+    user: root
+    environment:
+      <<: *database
+      PGUSER: postgres
+      PGPASSWORD_FILE: /keys/admin/postgres
+    volumes: *all-keys
+    depends_on:
+      postgres:
+        condition: service_healthy
+  reader:
+    build: ../imap-receiver
+    image: tabbytally-reader
+    command: [observe]
+    environment:
+      <<: *database
+      PGUSER: imap_receiver_runtime
+      PGPASSWORD_FILE: /keys/database
+      MAILROOM_KEY_FILE: /keys/mail_key
+    volumes:
+      - reader-keys:/keys:ro
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    stop_grace_period: 30s
+  worker:
+    <<: *app
+    command: [worker]
+    environment:
+      <<: *database
+      PGUSER: tabby_worker
+      PGPASSWORD_FILE: /keys/database
+    volumes:
+      - worker-keys:/keys:ro
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    restart: unless-stopped
+  web:
+    <<: *app
+    command: [web]
+    environment:
+      <<: *database
+      PGUSER: tabby_web
+      PGPASSWORD_FILE: /keys/database
+      MAILROOM_PUBLIC_KEY_FILE: /keys/mail_key_public
+    volumes:
+      - web-keys:/keys:ro
+    ports:
+      - "127.0.0.1:${LEDGER_PORT:-8790}:8790"
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request as u; u.urlopen(u.Request('http://127.0.0.1:8790/api/health', headers={'Host': 'localhost'}), timeout=4)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    restart: unless-stopped
+volumes:
+  data:
+  admin-keys:
+  reader-keys:
+  worker-keys:
+  web-keys:
