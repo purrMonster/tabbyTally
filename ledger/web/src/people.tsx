@@ -26,7 +26,7 @@ function NewPassword({ me, onDone }: { me: Person; onDone: () => void }) {
   return <form onSubmit={submit(() => run(async () => { await call('password', form); onDone() }))}>
     <input className="sr" tabIndex={-1} aria-hidden="true" readOnly autoComplete="username" value={me.username} />
     <Field label="Current password">{(id) => <input id={id} type="password" required maxLength={200} autoComplete="current-password" value={form.current} onChange={(e) => setForm({ ...form, current: e.target.value })} />}</Field>
-    <Field label="New password" hint="At least 10 characters. Other browsers are signed out.">{(id, hint) => <input id={id} aria-describedby={hint} type="password" required minLength={10} maxLength={200} autoComplete="new-password"
+    <Field label="New password" hint="At least 10 characters. Other browsers are signed out, and assistants’ keys stop working.">{(id, hint) => <input id={id} aria-describedby={hint} type="password" required minLength={10} maxLength={200} autoComplete="new-password"
       value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />}</Field>
     <Problem>{error}</Problem><button className="main" disabled={busy}>Change password</button></form>
 }

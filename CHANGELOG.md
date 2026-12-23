@@ -4,6 +4,13 @@ Releases of tabbyTally. Each one is an image, `ghcr.io/purrmonster/tabbytally:<v
 `.github/workflows/release.yml` from a `v<version>` tag, with a Compose file that starts it. The reasons behind every
 change are in the [runbook](docs/processing/RUNBOOK.md).
 
+## Not released yet
+
+- **An AI assistant can read the ledger**, if a person makes a key for it under Settings, Assistants. There is an MCP server at
+  `/mcp` and the same questions as plain HTTP under `/api/v1`. It can only read, a key can be limited to totals, and every key
+  ends by itself. What the assistant reads goes to the company that runs it.
+- Changing a password, signing out everywhere and `people.sh lock` also end that person's keys.
+
 ## [0.1.0] - 2026-12-23
 
 The first release. It has been tested with made-up people and mail only, and has not read a real mailbox yet. Versions stay

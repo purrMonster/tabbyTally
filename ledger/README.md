@@ -90,6 +90,42 @@ Who may use the app is decided twice: Authelia's policy says who gets through, a
 - A sign-in through the provider lasts a week, one with a password a month. Removing someone at the provider does not end a sign-in that is already open; `./people.sh lock` does, at once.
 - Signing out leaves the app only, not the provider.
 
+## Assistants and programs
+
+An AI assistant, or a program of your own, can read one person's ledger and answer questions such as "why was this month more expensive?". Nothing is open until that person makes a key under Settings, Assistants.
+
+- **It only reads.** Each question runs in a transaction that PostgreSQL itself keeps read-only, as the person who made the key.
+- **Two sizes of key.** *Totals only* gives sums, limits, balances and the names of accounts and categories. *Totals and single payments* adds payees, notes and planned dates. Neither gives emails, email addresses, passwords, account numbers or bank references.
+- **It ends.** After 30, 90 or 365 days, when it is removed, or when the person changes their password, signs out everywhere or is locked. The app keeps a fingerprint of the key, not the key.
+- **What an assistant reads leaves this computer.** It goes to the company that runs the model. A model running on your own machine keeps it at home.
+- Payees and notes come from emails, so somebody else can choose their words. The server tells assistants to treat them as information, but no such rule is certain. Be careful with an assistant that can also send or buy things.
+
+For Claude Code, the page shows this command with the key filled in:
+
+```bash
+claude mcp add --transport http tabbytally http://localhost:8790/mcp --header "Authorization: Bearer KEY"
+```
+
+Other MCP clients need the same address and header. Connectors added on claude.ai are called from Anthropic's servers, so they cannot reach an address that only your own network can, and they usually expect OAuth, which this does not have.
+
+| Question | Answers |
+|--|--|
+| `overview` | Today's date, this month so far, how complete the records are, and the names to use in the other questions |
+| `totals` | Spending or money in, by category, payee, account, month, week, weekday or day |
+| `compare` | What changed between two periods, largest first |
+| `payments` | Single payments, by words, category, account or amount |
+| `repeats` | Payees paid at a steady rhythm, and what they cost in a year |
+| `limits` | What is used and left of each limit |
+| `balance_ahead` | Where each balance is heading, and when one goes too low |
+
+The same over HTTP, with amounts as text in rupees:
+
+```bash
+curl -H "Authorization: Bearer KEY" "http://localhost:8790/api/v1/totals?from_date=2027-01-01&to_date=2027-01-31&by=category"
+```
+
+The sums are made by the database, so an assistant does not have to add anything up. Both ways use [`insights.py`](src/tabby_ledger/insights.py).
+
 ## The image, updates and releases
 
 `ghcr.io/purrmonster/tabbytally:VERSION` is one image for everything except the database, for amd64 and arm64. There is no `latest`. In this repository, [`compose.override.yaml`](compose.override.yaml) makes Compose build it from the source instead of downloading it.

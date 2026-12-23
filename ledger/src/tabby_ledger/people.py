@@ -66,7 +66,7 @@ def set_password(db, person_id, password, actor, action):
     hashed = auth.hash_password(password)
     with db.transaction():
         db.execute('UPDATE ledger.people SET password_hash=%s WHERE id=%s', (hashed, person_id))
-        db.execute('DELETE FROM ledger.sessions WHERE person_id=%s', (person_id,))
+        auth.end_all(db, person_id)
         db.execute('DELETE FROM ledger.invites WHERE person_id=%s AND used_at IS NULL', (person_id,))
         record(db, person_id, actor, action, person_id)
 
@@ -83,7 +83,7 @@ def lock(db, person_id):
     """They cannot sign in, in any way, until the script lets them again. Their records stay."""
     with db.transaction():
         db.execute('UPDATE ledger.people SET password_hash=NULL,oidc_issuer=NULL,oidc_subject=NULL,oidc_open=false WHERE id=%s', (person_id,))
-        db.execute('DELETE FROM ledger.sessions WHERE person_id=%s', (person_id,))
+        auth.end_all(db, person_id)
         db.execute('DELETE FROM ledger.invites WHERE person_id=%s AND used_at IS NULL', (person_id,))
         record(db, person_id, 'setup', 'locked', person_id)
 
@@ -93,7 +93,7 @@ def expect_provider(db, person_id, allow=True):
     with db.transaction():
         db.execute('UPDATE ledger.people SET oidc_issuer=NULL,oidc_subject=NULL,oidc_open=%s WHERE id=%s', (allow, person_id))
         if not allow:
-            db.execute('DELETE FROM ledger.sessions WHERE person_id=%s', (person_id,))
+            auth.end_all(db, person_id)
         record(db, person_id, 'setup', 'oidc_allowed' if allow else 'oidc_removed', person_id)
 
 

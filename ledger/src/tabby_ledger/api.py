@@ -14,9 +14,10 @@ import psycopg
 from pydantic import BaseModel, Field
 from tabby_processing import normalize
 
-from . import ahead_api, auth, books, groups_api, oidc, people, reading, senders
+from . import ahead_api, assistants, auth, books, groups_api, oidc, people, reading, senders
 from .access import COOKIE, as_person, database, signed_in
 from .database import record
+from .insights import categories
 
 SITE = os.environ.get('WEB_URL', 'http://localhost:8790').rstrip('/')
 SECURE = SITE.startswith('https://')
@@ -30,7 +31,7 @@ if not PASSWORDS and not PROVIDER:
 PUBLIC_KEY_FILE = os.environ.get('MAILROOM_PUBLIC_KEY_FILE', '/run/secrets/mail_key_public')
 RECORDS_START = date.fromisoformat(os.environ.get('RECORDS_START', '2027-01-01'))
 
-app = FastAPI(title='tabbyTally', docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title='tabbyTally', docs_url=None, redoc_url=None, openapi_url=None, lifespan=assistants.mcp_door.open)
 throttle = auth.Throttle()
 
 
@@ -42,13 +43,14 @@ async def guard(request: Request, call_next):
     if request.method not in ('GET', 'HEAD'):
         # Another website must not be able to act as the signed-in person.
         origin = request.headers.get('origin')
-        if not origin or origin.split('://', 1)[-1] != request.headers.get('host'):
+        # A program with a key is not a browser and names no site. A cookie opens nothing there.
+        if (not origin and request.url.path != '/mcp') or origin and origin.split('://', 1)[-1] != request.headers.get('host'):
             return JSONResponse({'detail': 'This request came from another site.'}, 403)
     response = await call_next(request)
     response.headers.update({
         'Content-Security-Policy': "default-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
         'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY'})
-    if request.url.path.startswith('/api/'):
+    if request.url.path.startswith('/api/') or request.url.path == '/mcp':
         response.headers['Cache-Control'] = 'no-store'
     return response
 
@@ -183,7 +185,7 @@ def accept_invite(token: str, body: Password, response: Response, db=Depends(dat
 @app.post('/api/sign-out')
 def sign_out(request: Request, response: Response, everywhere: bool = False, me=Depends(signed_in), db=Depends(database)):
     if everywhere:
-        db.execute('DELETE FROM ledger.sessions WHERE person_id=%s', (me['id'],))
+        auth.end_all(db, me['id'])
     else:
         db.execute('DELETE FROM ledger.sessions WHERE token_hash=%s', (auth.fingerprint(request.cookies[COOKIE]),))
     response.delete_cookie(COOKIE, path='/')
@@ -229,14 +231,6 @@ def month_range(month):
         raise HTTPException(400, 'Use a month such as 2027-01.')
     first = date.fromisoformat(month + '-01')
     return first, (first + timedelta(days=32)).replace(day=1)
-
-
-def categories(db):
-    """What the signed-in person can choose from. Where two have the same name, the name says whose each one is."""
-    rows = db.execute("""SELECT c.id,c.name,c.kind,c.to_sort,c.group_id,g.name AS group_name,c.person_id IS NOT NULL AS mine
-        FROM ledger.categories c LEFT JOIN ledger.groups g ON g.id=c.group_id ORDER BY c.kind DESC,c.to_sort DESC,c.name,g.name NULLS FIRST""").fetchall()
-    again = [r['name'].lower() for r in rows]
-    return [r | dict(name=f"{r['name']} ({r['group_name'] or ('only me' if r['mine'] else 'built in')})") if again.count(r['name'].lower()) > 1 else r for r in rows]
 
 
 def totals(db, first, after):
@@ -613,6 +607,9 @@ def add_category(body: Category, me=Depends(signed_in), db=Depends(database)):
 
 app.include_router(ahead_api.routes)
 app.include_router(groups_api.routes)
+app.include_router(assistants.keys)
+app.include_router(assistants.v1)
+app.router.add_route('/mcp', assistants.mcp_door, include_in_schema=False)
 
 
 @app.get('/api/health')

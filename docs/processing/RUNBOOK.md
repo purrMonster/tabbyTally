@@ -2159,3 +2159,44 @@ published version to the next, because there is only one.
 **Where we stopped / next step, all by the owner:** the owner asked for the pull request on
 23 December 2026, after one more full check. Merge it; push the tag `v0.1.0`; make the package
 public once. Then the stack for a node can be written.
+
+## 40. Assistants can read the ledger: an MCP server and an API — 23 December 2026
+
+**Done when:** a person can make a key, give it to an MCP client, and get answers about their own
+ledger, with no way to change it or to see anyone else's. The owner asked: "can we build an mcp
+servers and apis that can read tabbytally's data and make inferences?"
+
+**What changed**
+
+- *Questions.* `insights.py` answers seven: overview, totals, compare, payments, repeats, limits and
+  balance_ahead. The database does the sums; the model only has to explain them.
+- *Two ways in.* `/mcp` (Streamable HTTP, no sessions) and `/api/v1`. Both are made from the same
+  functions, including their parameters, in `assistants.py`.
+- *Keys.* Migration 005 and Settings, Assistants. A key belongs to one person, reads totals only or
+  single payments too, and ends after a year at most. Only its fingerprint is stored.
+- *Read-only twice over.* There is no question that writes, and each runs in a transaction that
+  PostgreSQL keeps read-only, under the same row rules as the pages.
+- Whatever signs a person out everywhere now ends their keys as well.
+
+**Decisions, open to change**
+
+- The official `mcp` library, 2.3.0, is a new dependency. The protocol changed in July 2026 and older
+  clients are still in use; the library speaks both. 2.4.1 came out on the day this was written, so
+  the older release was chosen.
+- Keys, not OAuth: enough for a client on the same network. claude.ai's own connectors need an
+  address on the internet, and usually OAuth. That is a separate decision.
+- Emails, account numbers and bank references are never given out.
+
+**Evidence.** 23 December 2026, run locally: 271 tests pass, 15 of them new. The library's own client
+talks to the running app in the current and the older protocol and gets the same answers as the API;
+two people asking at the same time never mix; writes are refused by PostgreSQL. The browser visit
+makes, uses and removes a key without faults, and the image trial passes.
+
+**How to undo.** Migration 005 means that older code refuses to start on this database. Before
+updating, make a copy with `backup.sh`; to go back, restore it. To only close the door, remove the keys.
+
+**Not checked.** A real assistant, on real or made-up records. Traefik or Authelia in front of `/mcp`:
+a proxy that asks for a sign-in there would turn every key away.
+
+**Where we stopped / next step:** local branch, not pushed. The owner decides whether to push it, and
+whether it belongs in 0.1.0 or a later version.

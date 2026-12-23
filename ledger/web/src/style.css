@@ -71,7 +71,7 @@ p .plain:is(button) { display: inline; min-height: 0; padding: 0; font: inherit;
 .actions { display: flex; flex-wrap: wrap; gap: 8px }
 
 .field { margin: 0 0 16px; min-width: 0 }
-.field label, legend { display: block; font-size: .875rem; font-weight: 600; color: var(--body); margin-bottom: 6px; padding: 0 }
+.field label, .field .label, legend { display: block; font-size: .875rem; font-weight: 600; color: var(--body); margin-bottom: 6px; padding: 0 }
 .field small { display: block; margin-top: 6px }
 input:not([type=checkbox], [type=radio]), select, textarea { width: 100%; min-width: 0; font: inherit; color: var(--ink); background-color: var(--field); border: 1px solid var(--edge); border-radius: 8px; min-height: 44px; padding: 8px 12px }
 ::placeholder { color: var(--mut); opacity: 1 }
@@ -178,6 +178,7 @@ textarea { display: block; resize: vertical }
 .link small { display: block }
 .link > svg { color: var(--mut) }
 .digits { font-variant-numeric: tabular-nums; color: var(--mut); text-align: right }
+.secret { margin: 0 0 8px; padding: 12px; background: var(--hover); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; font: .875rem/1.5 ui-monospace, Menlo, monospace }
 .lot { margin-top: 36px }
 .lot h3 + .quiet { margin-bottom: 6px }
 .lot h4 { font-size: .875rem; font-weight: 600; color: var(--mut); margin: 16px 0 8px }

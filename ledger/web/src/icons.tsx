@@ -20,4 +20,4 @@ export function CategoryIcon({ name, unsorted }: { name: string | null; unsorted
 }
 
 export { CalendarBlank as TodayIcon, Binoculars as AheadIcon, Receipt as LedgerIcon, Gear as SettingsIcon }
-export { Bank, CaretLeft, CaretRight, Cat, CreditCard, ClockCounterClockwise, EnvelopeSimple, Gauge, MagnifyingGlass, Plus, Tag, UsersThree, Warning, X } from '@phosphor-icons/react'
+export { Bank, CaretLeft, CaretRight, Cat, CreditCard, ClockCounterClockwise, EnvelopeSimple, Gauge, MagnifyingGlass, Plus, Robot, Tag, UsersThree, Warning, X } from '@phosphor-icons/react'

@@ -20,9 +20,10 @@ Python 3.14, FastAPI and PostgreSQL 17, with React pages, in Docker. The app is 
 | Area | State | Evidence |
 |---|---|---|
 | Code | Ledger app complete for its first two steps: mail reading, ledger, balance ahead, limits, people and groups, nightly copies. Sign-in by password, by Authelia, or either. | [Runbook 36 to 39](docs/processing/RUNBOOK.md) |
-| Release | 0.1.0 is prepared: one image for amd64 and arm64, a Compose file, and workflows that test and publish it. It is published when the owner pushes the tag `v0.1.0`. | [CHANGELOG](CHANGELOG.md), `.github/workflows/release.yml` |
+| Assistants | A read-only MCP server and HTTP API, opened by keys each person makes. On the branch `claude/assistant-access`, not merged. | [Runbook 40](docs/processing/RUNBOOK.md) |
+| Release | 0.1.0 is merged but not published: one image for amd64 and arm64, a Compose file, and workflows that test and publish it. It is published when the owner pushes the tag `v0.1.0`. | [CHANGELOG](CHANGELOG.md), `.github/workflows/release.yml` |
 | Deployment | Not on any node. Runs on the owner's Mac only, with an empty database. The older standalone receiver was last confirmed running by the owner on 2026-10-23; not checked since. | [Runbook 37](docs/processing/RUNBOOK.md), [runbook 34][confirm] |
-| Tests / CI | 256 tests pass, and full browser visits on made-up mail and through a real Authelia 4.39.28 show no faults (2026-12-23, run locally). The same checks run on GitHub for every pull request; not yet seen running there. | `ledger/test.sh`, with `older`, `pictures` and `image` |
+| Tests / CI | 271 tests pass, and full browser visits on made-up mail and through a real Authelia 4.39.28 show no faults (2026-12-23, run locally). The same checks run on GitHub for every pull request, and passed there for 0.1.0. | `ledger/test.sh`, with `older`, `pictures` and `image` |
 
 ## Open points
 1. No real mailbox has been read. Then compare December's alerts with the statements ([guide](ledger/README.md)).
@@ -32,7 +33,8 @@ Python 3.14, FastAPI and PostgreSQL 17, with React pages, in Docker. The app is 
 5. The Actual Budget path in `processing/` is kept but unused by the app. Decide whether it stays.
 
 ## Branches
-- `claude/ledger-app` — the ledger app, from `0f6635c`.
+- `claude/assistant-access` — keys, the MCP server and the read-only API, from `4e92f49`.
+- `claude/ledger-app` — the ledger app, merged on 2026-12-23.
 - `codex/imap-receiver-foundation`, `docs/project-card`, `tabbytally/phase-2-wip` — older, already merged into `main`.
 
 ## Key decisions
@@ -43,9 +45,10 @@ Python 3.14, FastAPI and PostgreSQL 17, with React pages, in Docker. The app is 
 - 2026-12-23 · No person, family or group is written into the code. People are added by script and sign in with a username and password for now · [runbook 37](docs/processing/RUNBOOK.md)
 - 2026-12-23 · Two ways to sign in, each can be off: the app's own accounts, and Authelia through OpenID Connect. Authelia never opens an existing person's records by username alone · [runbook 38](docs/processing/RUNBOOK.md)
 - 2026-12-23 · Released as one image with a version tag, never `latest`, plus a Compose file that names it · [runbook 39](docs/processing/RUNBOOK.md)
+- 2026-12-23 · Assistants read through keys that each person makes, limits and ends; the database refuses every change · [runbook 40](docs/processing/RUNBOOK.md)
 
 ## How to resume
-1. Read `AGENTS.md`, then sections 36 to 39 at the end of the [runbook](docs/processing/RUNBOOK.md).
+1. Read `AGENTS.md`, then sections 36 to 40 at the end of the [runbook](docs/processing/RUNBOOK.md).
 2. Run `ledger/test.sh` and `ledger/test.sh older`.
 3. Run `ledger/start.sh`, add a person with `ledger/people.sh add`, and connect a mailbox under Settings.
 

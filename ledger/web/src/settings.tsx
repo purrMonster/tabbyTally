@@ -1,7 +1,8 @@
 import type { Icon } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { boxState, call, day, type Account, type Category, type Group, type Groups, type Hello, type Lists, type Mailbox, type Settings } from './api'
-import { Bank, CaretLeft, CaretRight, CategoryIcon, ClockCounterClockwise, CreditCard, EnvelopeSimple, Gauge, Tag, UsersThree } from './icons'
+import { Assistants } from './assistants'
+import { Bank, CaretLeft, CaretRight, CategoryIcon, ClockCounterClockwise, CreditCard, EnvelopeSimple, Gauge, Robot, Tag, UsersThree } from './icons'
 import { BackupSettings, LimitSettings } from './limits'
 import { UnlistedSenders } from './pages'
 import { PeopleAndGroups } from './people'
@@ -151,7 +152,7 @@ function Mailboxes({ data, onDone }: { data: Settings; onDone: () => void }) {
     {adding && <Sheet title="Connect a mailbox" onClose={() => setAdding(false)}><AddMailbox onDone={() => { setAdding(false); onDone() }} /></Sheet>}</>
 }
 
-const SECTIONS: [string, string, Icon][] = [['mailboxes', 'Mailboxes', EnvelopeSimple], ['accounts', 'Accounts and cards', CreditCard], ['limits', 'Limits', Gauge], ['senders', 'Senders', Bank], ['categories', 'Categories', Tag], ['people', 'People and groups', UsersThree], ['backups', 'Backups', ClockCounterClockwise]]
+const SECTIONS: [string, string, Icon][] = [['mailboxes', 'Mailboxes', EnvelopeSimple], ['accounts', 'Accounts and cards', CreditCard], ['limits', 'Limits', Gauge], ['senders', 'Senders', Bank], ['categories', 'Categories', Tag], ['people', 'People and groups', UsersThree], ['assistants', 'Assistants', Robot], ['backups', 'Backups', ClockCounterClockwise]]
 
 /** Wide screens show the list beside the chosen section. A phone shows the list first, then one section at a time. */
 export function SettingsPage({ section, hello, lists, reloadLists, reloadHello }: { section?: string; hello: Hello; lists: Lists; reloadLists: () => void; reloadHello: () => void }) {
@@ -165,6 +166,6 @@ export function SettingsPage({ section, hello, lists, reloadLists, reloadHello }
     <nav className="sections" aria-label="Settings sections"><ul>{SECTIONS.map(([key, label, Glyph]) => <li key={key}><a href={'#/settings/' + key} aria-current={show === key ? 'page' : undefined}><Glyph size={20} aria-hidden="true" />{label}<CaretRight size={16} aria-hidden="true" /></a></li>)}</ul></nav>
     <div className="section"><Loaded load={load}>{(data) =>
       show === 'mailboxes' ? <Mailboxes data={data} onDone={done} /> : show === 'accounts' ? <Accounts lists={lists} onDone={done} /> : show === 'senders' ? <Senders data={data} onDone={done} />
-        : show === 'limits' ? <LimitSettings lists={lists} /> : show === 'backups' ? <BackupSettings /> : show === 'categories' ? <Categories lists={lists} onDone={done} /> : <PeopleAndGroups hello={hello} onDone={reloadHello} reloadLists={reloadLists} />}</Loaded></div>
+        : show === 'limits' ? <LimitSettings lists={lists} /> : show === 'assistants' ? <Assistants /> : show === 'backups' ? <BackupSettings /> : show === 'categories' ? <Categories lists={lists} onDone={done} /> : <PeopleAndGroups hello={hello} onDone={reloadHello} reloadLists={reloadLists} />}</Loaded></div>
   </div>
 }
