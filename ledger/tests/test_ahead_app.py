@@ -23,7 +23,10 @@ class AheadApp(WebCase):
         return answer.json()
 
     def plan(self, app=None, status=200, **changes):
-        return self.ask('POST', 'plans', dict(name='Card bill', kind='card', account_id=self.bank, amount='6,000', every='month', first_on='2027-01-10') | changes, app, status).get('id')
+        made = self.ask('POST', 'plans', dict(name='Card bill', kind='card', account_id=self.bank, amount='6,000', every='month', first_on='2027-01-10') | changes, app, status).get('id')
+        # Typed in at the test's own time. The database's clock is the real one, and a date from before a plan was typed in does not count.
+        self.db.execute('UPDATE ledger.plans SET created_at=%s WHERE id=%s', (NOW, made))
+        return made
 
     def named(self, name):
         # Category names stay from one test to the next, as they are shared.
