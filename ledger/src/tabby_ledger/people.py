@@ -85,6 +85,7 @@ def lock(db, person_id):
         db.execute('UPDATE ledger.people SET password_hash=NULL,oidc_issuer=NULL,oidc_subject=NULL,oidc_open=false WHERE id=%s', (person_id,))
         db.execute('DELETE FROM ledger.sessions WHERE person_id=%s', (person_id,))
         db.execute('DELETE FROM ledger.invites WHERE person_id=%s AND used_at IS NULL', (person_id,))
+        db.execute('DELETE FROM ledger.briefing_keys WHERE person_id=%s', (person_id,))
         record(db, person_id, 'setup', 'locked', person_id)
 
 

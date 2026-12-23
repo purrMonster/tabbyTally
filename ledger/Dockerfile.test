@@ -27,7 +27,7 @@ WORKDIR /app/ledger
 FROM base AS part-web
 RUN sh tests/services.sh python -m unittest -v tests.test_api && touch /passed
 FROM base AS part-ahead
-RUN sh tests/services.sh python -m unittest -v tests.test_ahead_app tests.test_ahead_sums tests.test_compare tests.test_reading && touch /passed
+RUN sh tests/services.sh python -m unittest -v tests.test_ahead_app tests.test_ahead_sums tests.test_briefing tests.test_compare tests.test_reading && touch /passed
 FROM base AS part-worker
 RUN sh tests/services.sh python -m unittest -v tests.test_oidc tests.test_people tests.test_worker && touch /passed
 FROM base AS part-mail-0
@@ -47,7 +47,7 @@ COPY --from=part-mail-1 /passed /passed/mail-1
 COPY --from=part-mail-2 /passed /passed/mail-2
 COPY --from=part-mail-3 /passed /passed/mail-3
 # A new test file that no part runs must not go unnoticed.
-RUN test "$(ls tests/test_*.py | wc -l)" = 9
+RUN test "$(ls tests/test_*.py | wc -l)" = 10
 
 # The older parts of the project, against the same kind of database.
 FROM base AS older

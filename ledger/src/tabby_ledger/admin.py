@@ -86,7 +86,7 @@ def provision(db, worker_password_file, web_password_file):
         db.execute(f'GRANT SELECT,INSERT,UPDATE ON ledger.plans,ledger.plan_marks TO {WEB}')
         db.execute(f'GRANT SELECT,INSERT ON ledger.balances TO {WEB}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE,DELETE ON ledger.limits,ledger.limit_categories TO {WEB}')
-        db.execute(f'GRANT SELECT ON ledger.backups TO {WEB}')
+        db.execute(f'GRANT SELECT ON ledger.backups,ledger.briefing_keys TO {WEB}')
         db.execute(f'GRANT SELECT ON ledger.audit,mailroom.senders,mailroom.unlisted_senders TO {WEB}')
         db.execute(f"""GRANT EXECUTE ON FUNCTION ledger.read_again(),mailroom.add_mailbox(text,integer,text,text,bytea,date),
             mailroom.replace_login(uuid,bytea),mailroom.pause(uuid,boolean),mailroom.disconnect(uuid),

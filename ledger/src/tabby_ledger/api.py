@@ -14,7 +14,7 @@ import psycopg
 from pydantic import BaseModel, Field
 from tabby_processing import normalize
 
-from . import ahead_api, auth, books, groups_api, oidc, people, reading, senders
+from . import ahead_api, auth, books, briefing, groups_api, oidc, people, reading, senders
 from .access import COOKIE, as_person, database, signed_in
 from .database import record
 
@@ -612,6 +612,7 @@ def add_category(body: Category, me=Depends(signed_in), db=Depends(database)):
 
 
 app.include_router(ahead_api.routes)
+app.include_router(briefing.routes)
 app.include_router(groups_api.routes)
 
 

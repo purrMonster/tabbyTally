@@ -6,7 +6,7 @@ resume_trigger: n/a
 last_activity: 2026-12-23
 last_reviewed: 2026-12-23
 repo: https://github.com/purrMonster/tabbyTally
-related: ["[[purrbrews-containers]]", "[[meowGram]]"]
+related: ["[[purrbrews-containers]]", "[[meowGram]]", "[[luwak]]"]
 tags: [project]
 ---
 
@@ -19,7 +19,7 @@ Python 3.14, FastAPI and PostgreSQL 17, with React pages, in Docker. The app is 
 ## Current state
 | Area | State | Evidence |
 |---|---|---|
-| Code | Ledger app complete for its first two steps: mail reading, ledger, balance ahead, limits, people and groups, nightly copies. Sign-in by password, by Authelia, or either. | [Runbook 36 to 39](docs/processing/RUNBOOK.md) |
+| Code | Ledger app complete for its first two steps: mail reading, ledger, balance ahead, limits, people and groups, nightly copies, and briefing numbers for luwak behind their own key. Sign-in by password, by Authelia, or either. | [Runbook 36 to 40](docs/processing/RUNBOOK.md) |
 | Release | 0.1.0 is prepared: one image for amd64 and arm64, a Compose file, and workflows that test and publish it. It is published when the owner pushes the tag `v0.1.0`. | [CHANGELOG](CHANGELOG.md), `.github/workflows/release.yml` |
 | Deployment | Not on any node. Runs on the owner's Mac only, with an empty database. The older standalone receiver was last confirmed running by the owner on 2026-10-23; not checked since. | [Runbook 37](docs/processing/RUNBOOK.md), [runbook 34][confirm] |
 | Tests / CI | 256 tests pass, and full browser visits on made-up mail and through a real Authelia 4.39.28 show no faults (2026-12-23, run locally). The same checks run on GitHub for every pull request; not yet seen running there. | `ledger/test.sh`, with `older`, `pictures` and `image` |

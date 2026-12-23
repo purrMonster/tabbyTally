@@ -31,6 +31,8 @@ Then open `http://localhost:8790`. Only that computer can reach it until you cha
 - **Any number of people and groups.** People are added by script. Groups share categories; nobody sees anyone else's
   accounts, payments or emails.
 - **Two ways to sign in.** A username and password, Authelia or another OpenID Connect provider, or both.
+- **Numbers for a daily briefing.** `GET /api/briefing` gives another program the balance, spending, what is due and the
+  limits, with a key that opens nothing else.
 - **Copies that are tried out.** `backup.sh` restores each copy in a throwaway database before calling it good. The nightly
   schedule is for a Mac and comes with the source.
 

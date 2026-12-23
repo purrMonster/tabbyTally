@@ -36,6 +36,7 @@ Nobody is built in. People are added on the computer the app runs on, and sign i
 ./people.sh password asha --link         # the same for a forgotten password; without --link you type a new one
 ./people.sh add ravi Ravi --oidc         # no password: Ravi signs in through Authelia, where his username is ravi too
 ./people.sh oidc asha                    # lets Asha use Authelia as well as her password; --off stops it
+./people.sh briefing-key asha            # a key for another program: the briefing numbers only (see below); --off stops it
 ./people.sh lock asha                    # stops every way in, keeps the records
 ./people.sh group "Flat 4" asha ravi     # puts people in a group, and makes it if it is new
 ./people.sh rename-group "Flat 4" "Home"
@@ -126,6 +127,20 @@ Mailbox passwords in a copy stay sealed. On another computer they are typed in a
 - A payment in the ledger within 10 days and 2% of a planned one marks it as paid. Once an account's bank emails are read, the ledger keeps its balance current.
 - **Limits** are for a week, a month or a year. A monthly limit is shared out over the weeks that are left, so a costly week makes the next ones smaller. Only the person's own payments count.
 - Reminders are shown on the page only.
+
+## Numbers for a daily briefing
+
+`GET /api/briefing` gives another program, such as [luwak](https://github.com/purrMonster/luwak), a few numbers for the morning. It only reads.
+
+```bash
+./people.sh briefing-key asha
+curl -H "Authorization: Bearer KEY" https://tabbytally.example.home.arpa/api/briefing
+```
+
+- The key belongs to one person, sees what that person sees, and opens this address only. Everything else answers 401. It is shown once and kept as a fingerprint. A new one replaces it; `--off` or `lock` stops it.
+- The answer has the balance now and at its lowest in the next 45 days (the careful line, all accounts with a typed balance together), what was spent yesterday, since Monday and this month, what is due in the next 7 days or already late, each limit with what is spent of it in its own week, month or year, and how many emails need a look.
+- Amounts are whole paise. `null` means not known: no balance typed, or no mailbox connected. `mail_fresh` is false when a mailbox was not read in the last 10 minutes, so the numbers can be behind.
+- It has the names given to dates and limits, and no payees, account names, email text or references.
 
 ## How an email becomes an entry
 

@@ -2159,3 +2159,42 @@ published version to the next, because there is only one.
 **Where we stopped / next step, all by the owner:** the owner asked for the pull request on
 23 December 2026, after one more full check. Merge it; push the tag `v0.1.0`; make the package
 public once. Then the stack for a node can be written.
+
+## 40. Numbers for luwak's morning briefing — 24 December 2026
+
+**Done when:** a briefing key gets 200 on `/api/briefing` and 401 on `/api/entries`, and the
+numbers are the ones on the pages. The owner's assistant, luwak, asked for this in section 9 of
+its `docs/INTEGRATIONS.md`.
+
+**What changed**
+
+- *One read-only page.* `GET /api/briefing`, in `briefing.py`. It calls the same code as the
+  Ahead and Limits pages, so the numbers cannot drift apart.
+- *A key of its own.* `people.sh briefing-key NAME` prints it once. The database keeps a
+  fingerprint (migration 005). A new key replaces the old one; `--off` and `lock` stop it.
+- *A test that broke with the calendar.* `test_one_time_paid_changed_and_undone` failed from 24
+  December on `main` too, because it marked a payment as made the day before the database's
+  clock said the plan was typed in. The test now sets that moment itself. The app was right.
+
+**Decisions, open to change**
+
+- One field more than luwak asked for: `every` on a limit, because 3,000 a week and 3,000 a
+  year read very differently.
+- A limit's `spent` is for its own week, month or year, not the weekly share on the page.
+- Late items stay in `due` until they are paid or skipped. Money coming in is left out.
+- With several balances typed, `balance` is all of them together, on the careful line.
+- `needs_look` counts emails only. `mail_fresh` is `null` when no mailbox is connected.
+
+**Evidence.** 24 December 2026, made-up data only. The six new tests pass, and so do the web,
+ahead, people, worker and sign-in suites. The image was built and started with `compose.yaml`;
+a key made with `people.sh` got 200 on the briefing and 401 on entries and today. The release
+trial (start, copy, restore) passed. The four services used about 180 MB together, empty.
+
+**How to undo.** `git revert` before the release. After it, going back needs a copy of the
+database from before migration 005. To stop only the access: `people.sh briefing-key NAME --off`.
+
+**Not checked.** A real mailbox. The mail reader's own suite and the browser visits could not
+run where this was written, because Debian's package servers were blocked; GitHub runs them.
+
+**Where we stopped / next step, by the owner:** merge, push the tag `v0.1.0`, then the stack in
+`purrbrews-containers`.
