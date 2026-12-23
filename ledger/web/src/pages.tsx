@@ -1,16 +1,9 @@
 import { useMemo, useState } from 'react'
 import { boxState, call, day, moment, money, REASONS, type Entry, type Lists, type Question, type Today, type Totals, type Unlisted } from './api'
 import { EntryList, EntrySheet, PaymentSheet, QuestionCard, ShowEmail } from './entries'
+import { CaretLeft, CaretRight, Cat, Plus } from './icons'
+import { MonthPanel, WhereItWent } from './month'
 import { Field, Loaded, Problem, Sheet, useAction, useLoad } from './ui'
-
-export function Facts({ totals, name }: { totals: Totals; name: string }) {
-  return <dl className="facts">
-    <div><dt>Spent in {name}</dt><dd>{money(totals.spent)}{totals.spent < 0 && ' back'}</dd></div>
-    <div><dt>Money in</dt><dd>{money(totals.money_in)}</dd></div>
-    <div><dt>To sort</dt><dd>{totals.to_sort}</dd></div>
-    {totals.awaiting_rupees > 0 && <div><dt>Waiting for a rupee amount</dt><dd>{totals.awaiting_rupees}</dd></div>}
-  </dl>
-}
 
 export function UnlistedSenders({ senders, onDone }: { senders: Unlisted[]; onDone: () => void }) {
   const { busy, error, run } = useAction()
@@ -42,24 +35,29 @@ export function TodayPage({ lists, reloadLists }: { lists: Lists; reloadLists: (
     const waiting = broken.length + t.questions.length + t.unlisted.length + (t.chain_ok ? 0 : 1)
     return <>
       <h1>{day(t.date, true)}</h1>
-      <Facts totals={t.month} name={month} />
-      {!t.mailboxes.length && <section className="card"><h2>Connect a mailbox to begin</h2>
-        <p>The app reads bank alerts from your mailbox and writes the ledger from them. It opens only mail from the senders on your list.</p>
-        <a className="button main" href="#/settings">Connect a mailbox</a></section>}
-      {waiting > 0 && <section aria-labelledby="needs"><h2 id="needs">Needs you</h2><ul className="asks">
-        {!t.chain_ok && <li className="ask bad"><h3>The history was altered</h3><p>A past record no longer matches its fingerprint. Someone or something changed the database outside this app. Restore the last backup.</p></li>}
-        {broken.map((b) => <li className="ask bad" key={b.id}><h3>{b.username}</h3><p>{boxState(b).text}</p><div className="actions"><a className="button" href="#/settings">Open settings</a></div></li>)}
-        {questions.map((q) => <QuestionCard key={q.email_id} question={q} lists={lists} onDone={done} />)}
-        {t.questions.length > questions.length && <li><button onClick={() => setAll(true)}>Show {t.questions.length - questions.length} more</button></li>}
-        {t.unlisted.length > 0 && <li className="ask"><h3>New senders that may be banks or shops</h3><p>Their emails have not been opened. Allow the ones that tell you about payments.</p>
-          <UnlistedSenders senders={t.unlisted.slice(0, 5)} onDone={done} />{t.unlisted.length > 5 && <a href="#/settings">See all {t.unlisted.length} in Settings</a>}</li>}
-      </ul></section>}
-      <h2>Last seven days</h2>
-      {t.recent.length ? <EntryList entries={t.recent} onOpen={setEntry} /> : <p className="quiet">{t.mailboxes.length ? 'No payments in the last seven days.' : 'Payments appear here once a mailbox is connected.'}</p>}
-      {t.mailboxes.length > 0 && <section className="foot"><h2>Mail</h2>
-        <ul className="plainlist">{t.mailboxes.map((b) => <li key={b.id}><span><b>{b.username}</b><small>{boxState(b).text}. {b.stored} {b.stored === 1 ? 'email' : 'emails'} kept.</small></span></li>)}</ul>
-        {t.set_aside.length > 0 && <p>Read this week without an entry: {t.set_aside.map((s) => `${(REASONS[s.reason] ?? s.reason).toLowerCase()} (${s.count})`).join(', ')}. <button className="plain" onClick={() => setAside(true)}>See them</button></p>}
-      </section>}
+      {t.mailboxes.length || t.recent.length || t.month.days.length ? <MonthPanel month={t.date.slice(0, 7)} today={t.date} totals={t.month} name={month} />
+        : <section className="panel welcome"><div><h2>Connect a mailbox to begin</h2>
+          <p>The app reads bank alerts from your mailbox and writes the ledger from them. It opens only mail from the senders on your list.</p>
+          <a className="button main" href="#/settings/mailboxes">Connect a mailbox</a></div><Cat size={220} weight="fill" aria-hidden="true" /></section>}
+      <div className="split"><div>
+        {waiting > 0 && <section aria-labelledby="needs"><h2 id="needs">Needs you</h2><ul className="asks">
+          {!t.chain_ok && <li className="ask bad"><h3>The history was altered</h3><p>A past record no longer matches its fingerprint. Someone or something changed the database outside this app. Restore the last backup.</p></li>}
+          {broken.map((b) => <li className="ask bad" key={b.id}><h3>{b.username}</h3><p>{boxState(b).text}</p><div className="actions"><a className="button" href="#/settings/mailboxes">Open settings</a></div></li>)}
+          {questions.map((q) => <QuestionCard key={q.email_id} question={q} lists={lists} onDone={done} />)}
+          {t.questions.length > questions.length && <li><button onClick={() => setAll(true)}>Show {t.questions.length - questions.length} more</button></li>}
+          {t.unlisted.length > 0 && <li className="ask"><h3>New senders that may be banks or shops</h3><p>Their emails have not been opened. Allow the ones that tell you about payments.</p>
+            <UnlistedSenders senders={t.unlisted.slice(0, 5)} onDone={done} />{t.unlisted.length > 5 && <a href="#/settings/senders">See all {t.unlisted.length} in Settings</a>}</li>}
+        </ul></section>}
+        <section><h2>Last seven days</h2>
+          {t.recent.length ? <EntryList entries={t.recent} onOpen={setEntry} /> : <p className="quiet">{t.mailboxes.length ? 'No payments in the last seven days.' : 'Payments appear here once a mailbox is connected.'}</p>}</section>
+      </div><aside>
+        {t.month.categories.length > 0 && <WhereItWent categories={t.month.categories} />}
+        {t.mailboxes.length > 0 ? <section><h2>Mail</h2>
+          <ul className="plainlist">{t.mailboxes.map((b) => <li key={b.id}><span><b>{b.username}</b><small>{boxState(b).text}. {b.stored} {b.stored === 1 ? 'email' : 'emails'} kept.</small></span></li>)}</ul>
+          {t.set_aside.length > 0 && <p className="quiet">Read this week without an entry: {t.set_aside.map((s) => `${(REASONS[s.reason] ?? s.reason).toLowerCase()} (${s.count})`).join(', ')}. <button className="plain" onClick={() => setAside(true)}>See them</button></p>}
+        </section> : <section><h2>Ready and waiting</h2><p className="quiet">{lists.accounts.length} accounts and cards, {lists.payees.length} payee names and {lists.categories.filter((c) => !c.to_sort).length} categories are loaded.</p>
+          <p><a href="#/settings/accounts">See your accounts</a></p></section>}
+      </aside></div>
       {entry && <EntrySheet id={entry} lists={lists} onClose={() => setEntry(undefined)} onChange={done} />}
       {aside && <SetAside onClose={() => setAside(false)} />}
     </>
@@ -67,7 +65,8 @@ export function TodayPage({ lists, reloadLists }: { lists: Lists; reloadLists: (
 }
 
 const shift = (month: string, by: number) => { const [y, m] = month.split('-').map(Number) as [number, number]; const d = new Date(Date.UTC(y, m - 1 + by, 1)); return d.toISOString().slice(0, 7) }
-const current = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 7)
+const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+const current = () => today().slice(0, 7)
 
 export function LedgerPage({ lists, reloadLists }: { lists: Lists; reloadLists: () => void }) {
   const [month, setMonth] = useState(current)
@@ -87,11 +86,12 @@ export function LedgerPage({ lists, reloadLists }: { lists: Lists; reloadLists: 
   const filtered = search || account || category
   const sum = shown.reduce((total, e) => total + (e.state === 'removed' ? 0 : e.paise ?? 0), 0)
   return <>
-    <div className="head"><h1>Ledger</h1><button className="main" onClick={() => setAdding(true)}>Add an entry</button></div>
-    <div className="month"><button aria-label="Previous month" onClick={() => setMonth(shift(month, -1))}>‹</button><h2 aria-live="polite">{name}</h2>
-      <button aria-label="Next month" disabled={month >= current()} onClick={() => setMonth(shift(month, 1))}>›</button></div>
+    <div className="head"><h1><span className="sr">Ledger, </span><span aria-live="polite">{name}</span></h1>
+      <div className="actions"><button className="round" aria-label="Previous month" onClick={() => setMonth(shift(month, -1))}><CaretLeft size={18} weight="bold" aria-hidden="true" /></button>
+        <button className="round" aria-label="Next month" disabled={month >= current()} onClick={() => setMonth(shift(month, 1))}><CaretRight size={18} weight="bold" aria-hidden="true" /></button>
+        <button className="main" onClick={() => setAdding(true)}><Plus size={18} weight="bold" aria-hidden="true" /> Add an entry</button></div></div>
     <Loaded load={load}>{(data) => <>
-      <Facts totals={data.totals} name={name.split(' ')[0]!} />
+      <MonthPanel month={month} today={today()} totals={data.totals} name={name.split(' ')[0]!} />
       <div className="filters">
         <Field label="Search">{(id) => <input id={id} type="search" placeholder="Name, note, amount or reference" value={search} onChange={(e) => setSearch(e.target.value)} />}</Field>
         <Field label="Account">{(id) => <select id={id} value={account} onChange={(e) => setAccount(e.target.value)}><option value="">All accounts</option>{lists.accounts.map((a) => <option key={a.id}>{a.name}</option>)}</select>}</Field>

@@ -104,6 +104,8 @@ class Web(DatabaseCase):
         page = self.asha_app.get('/api/entries?month=2026-12').json()
         self.assertEqual({(e['payee'], e['category']) for e in page['entries']}, {('Shop One', 'Food out')})
         self.assertEqual((page['totals']['spent'], page['totals']['to_sort']), (54000, 0))
+        self.assertEqual(sum(d['paise'] for d in page['totals']['days']), 54000)
+        self.assertEqual(sum(c['paise'] for c in page['totals']['categories']), 54000)
         history = self.asha_app.get(f"/api/entries/{entry['id']}").json()['history']
         self.assertEqual([h['action'] for h in history], ['entry_added', 'entry_changed'])
 

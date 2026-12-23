@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { call, Failure, type Category } from './api'
+import { X } from './icons'
 
 export function useLoad<T>(path: string | null, every = 0) {
   const [state, setState] = useState<{ path: string | null; data?: T; error?: string }>({ path })
@@ -52,7 +53,7 @@ export const Problem = ({ children }: { children?: ReactNode }) => (children ? <
 export function Loaded<T>({ load, children }: { load: { data?: T; error?: string }; children: (data: T) => ReactNode }) {
   return <>
     <Problem>{load.error}</Problem>
-    {load.data ? children(load.data) : !load.error && <p className="quiet" role="status">Loading</p>}
+    {load.data ? children(load.data) : !load.error && <div className="waiting" role="status"><span className="sr">Loading</span><i /><i /><i /></div>}
   </>
 }
 
@@ -100,27 +101,13 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   return <dialog ref={ref} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose() }}
     onClick={(e) => { if (e.target === ref.current) onClose() }}>
     <div className="sheet">
-      <header><h2 id={id}>{title}</h2><button type="button" className="plain" onClick={onClose}>Close</button></header>
+      <header><h2 id={id}>{title}</h2><button type="button" className="round" aria-label="Close" onClick={onClose}><X size={18} weight="bold" aria-hidden="true" /></button></header>
       {children}
     </div>
   </dialog>
 }
 
-/** Tally marks, five to a bundle. The one flourish in the app, and it counts something. */
-export function Tally({ count }: { count: number }) {
-  const shown = Math.min(count, 25)
-  const bundles = Array.from({ length: Math.ceil(shown / 5) }, (_, i) => Math.min(5, shown - i * 5))
-  const label = `${count} ${count === 1 ? 'entry' : 'entries'}`
-  return <span className="tally" title={label}>
-    <span className="sr">{label}</span>
-    <svg aria-hidden="true" width={bundles.length * 22} height="16" viewBox={`0 0 ${bundles.length * 22} 16`}>
-      {bundles.map((n, i) => <g key={i} transform={`translate(${i * 22} 0)`}>
-        {Array.from({ length: Math.min(n, 4) }, (_, k) => <path key={k} d={`M${3 + k * 4} 2v12`} />)}
-        {n === 5 && <path d="M0 11.5 18 4.5" />}
-      </g>)}
-    </svg>
-    {count > shown && <span aria-hidden="true">+{count - shown}</span>}
-  </span>
-}
+/** An initial in the person's colour. Two people can share one, so the name is always beside it. */
+export const Face = ({ person }: { person: { name: string; color: string } }) => <span className={'face ' + person.color} aria-hidden="true">{person.name.slice(0, 1)}</span>
 
 export const submit = (work: () => void) => (event: FormEvent) => { event.preventDefault(); work() }

@@ -183,7 +183,12 @@ def totals(db, first, after):
     waiting = db.execute("""SELECT count(*) AS n FROM ledger.entries WHERE foreign_minor IS NOT NULL AND state='seen'
         AND happened_on>=%s AND happened_on<%s
         AND NOT EXISTS (SELECT 1 FROM ledger.postings p WHERE p.entry_id=entries.id)""", (first, after)).fetchone()['n']
-    return dict(row, awaiting_rupees=waiting)
+    spending = """FROM ledger.entries e JOIN ledger.postings p ON p.entry_id=e.id JOIN ledger.categories c ON c.id=p.category_id
+        WHERE e.happened_on>=%s AND e.happened_on<%s AND e.state<>'removed' AND c.kind='spending'"""
+    days = db.execute(f'SELECT e.happened_on AS day,sum(p.paise)::bigint AS paise {spending} GROUP BY 1 ORDER BY 1', (first, after)).fetchall()
+    kinds = db.execute(f"""SELECT c.id,c.name,c.to_sort,sum(p.paise)::bigint AS paise {spending}
+        GROUP BY c.id,c.name,c.to_sort HAVING sum(p.paise)>0 ORDER BY 4 DESC,2""", (first, after)).fetchall()
+    return dict(row, awaiting_rupees=waiting, days=days, categories=kinds)
 
 
 def mailboxes(db):

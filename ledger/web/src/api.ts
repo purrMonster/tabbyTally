@@ -5,7 +5,10 @@ export type Entry = {
   source: string; removed_reason: string | null; paise: number | null; account: string | null; category: string | null
   category_id: string | null; category_kind: string | null; to_sort: boolean
 }
-export type Totals = { spent: number; money_in: number; to_sort: number; awaiting_rupees: number }
+export type Totals = {
+  spent: number; money_in: number; to_sort: number; awaiting_rupees: number
+  days: { day: string; paise: number }[]; categories: { id: string; name: string; to_sort: boolean; paise: number }[]
+}
 export type Suggestion = {
   bank?: string; product?: string; last4?: string; minor?: number; currency?: string; direction?: 'debit' | 'credit'; day?: string; payee?: string
 }

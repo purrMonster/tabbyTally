@@ -2015,3 +2015,17 @@ mailbox has been read. Agreement with labels the owner checked: none yet.
 
 **Next step:** the owner connects their mailbox, then December's alerts are compared
 with December's statements, per account.
+
+### Look of the web app — 23 December 2026
+
+The owner did not like the first look and asked for a redesign. Choices made while
+building it, all open to change:
+
+- Warm cream pages, one ginger accent, a serif for headings and the month's total, the
+  system font for everything else. Light and dark follow the device.
+- The month's total sits in one dark panel with a stripe for each day. Stripe heights
+  follow the square root of the amount, and the page says small days are drawn taller.
+- Settings is five sections. Forms open on request instead of all at once.
+- `/api/today` and `/api/entries` totals now also carry spending per day and per category.
+- Two packages added, both served by the app itself: Phosphor Icons (MIT) and
+  Source Serif 4 (OFL 1.1). Nothing is fetched from another site.

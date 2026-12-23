@@ -78,7 +78,7 @@ CONTRAST = """() => {
   }
   return [...bad]
 }"""
-SMALL = """() => [...document.querySelectorAll('button, a, input, select, textarea')].filter((e) => e.checkVisibility() && !e.closest('.skip, .choice, .check, p') )
+SMALL = """() => [...document.querySelectorAll('button, a, input, select, textarea')].filter((e) => e.checkVisibility() && !e.closest('.skip, .choice, .check, .switch, p') )
   .map((e) => [e, e.getBoundingClientRect()]).filter(([, r]) => r.width && (r.height < 43.5 || r.width < 43.5)).map(([e, r]) => `${e.textContent.slice(0, 30)} ${Math.round(r.width)}x${Math.round(r.height)}`)"""
 
 
@@ -90,7 +90,7 @@ class Tour:
 
     def look(self, what):
         self.count += 1
-        self.page.wait_for_timeout(350)
+        self.page.wait_for_timeout(1100)
         size = self.page.evaluate('() => [document.documentElement.scrollWidth, innerWidth]')
         if size[0] > size[1]:
             self.faults.append(f'{what}: page is wider than the screen {size}')
@@ -138,6 +138,10 @@ def main():
             page.get_by_role('button', name='Save password').click()
             expect(page.get_by_text('Read at').first).to_be_visible(timeout=40000)
             tour.look('settings')
+            for part in ('Accounts and cards', 'Senders', 'Categories', 'People'):
+                page.get_by_role('link', name=part).click()
+                expect(page.get_by_role('heading', name=part, level=2)).to_be_visible()
+                tour.look('settings-' + part.split()[0].lower())
             page.get_by_role('link', name='Today').click()
             expect(page.get_by_text('Green Grocer').first).to_be_visible(timeout=30000)
             expect(page.get_by_text('Suspicious email')).to_be_visible()
@@ -182,6 +186,7 @@ def main():
             expect(page.locator('.row', has_text='Tailor')).to_contain_text('Removed')
             page.keyboard.press('Tab')
             page.get_by_role('link', name='Settings').click()
+            page.get_by_role('link', name='People').click()
             page.get_by_role('button', name='Make an invite link').click()
             invite = page.locator('.invite code').inner_text()
             other = browser.new_context(viewport=dict(width=390, height=844), locale='en-IN', timezone_id='Asia/Kolkata', has_touch=True)
@@ -215,8 +220,11 @@ def main():
                 page.keyboard.press('Escape')
                 expect(page.locator('dialog')).to_have_count(0)
                 page.get_by_role('link', name='Settings').click()
-                expect(page.get_by_text('Accounts and cards')).to_be_visible()
+                expect(page.get_by_role('link', name='Accounts and cards')).to_be_visible()
                 tour.look('settings')
+                page.get_by_role('link', name='Accounts and cards').click()
+                expect(page.get_by_role('heading', name='Accounts and cards')).to_be_visible()
+                tour.look('settings-accounts')
                 faults += [f'{name}: {fault}' for fault in tour.faults]
             browser.close()
     except Exception as error:

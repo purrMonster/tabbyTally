@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { call, day, foreign, moment, money, REASONS, signed, time, type Detail, type Email, type Entry, type Lists, type Question, type Suggestion } from './api'
-import { CategorySelect, Choice, Field, Loaded, Problem, Sheet, submit, Tally, useAction, useLoad } from './ui'
+import { CategoryIcon, Warning } from './icons'
+import { CategorySelect, Choice, Field, Loaded, Problem, Sheet, submit, useAction, useLoad } from './ui'
 
 const KINDS: Record<string, string> = {
   purchase: 'Purchase', money_in: 'Money in', refund: 'Refund', transfer: 'Transfer', card_payment: 'Card bill payment', loan_payment: 'Loan payment',
@@ -11,18 +12,20 @@ const tone = (e: Entry) => (e.state === 'removed' ? 'amount gone' : e.paise !== 
 
 export function EntryList({ entries, onOpen }: { entries: Entry[]; onOpen: (id: string) => void }) {
   const days = Object.entries(Object.groupBy(entries, (e) => e.happened_on)) as [string, Entry[]][]
-  return <>{days.map(([date, rows]) => <section key={date} className="day">
-    <h3>{day(date, true)} <Tally count={rows.filter((r) => r.state !== 'removed').length} /></h3>
-    <ul className="rows">{rows.map((e) => <li key={e.id}>
-      <button type="button" className="row" onClick={() => onOpen(e.id)}>
-        <span className="who"><b>{e.payee}</b><small>{[e.account, e.happened_at && time(e.happened_at), e.note].filter(Boolean).join(' · ')}</small></span>
-        <span className="what">
+  return <div className="list">{days.map(([date, rows]) => {
+    const out = rows.reduce((sum, e) => sum + (e.state !== 'removed' && e.category_kind === 'spending' ? -(e.paise ?? 0) : 0), 0)
+    return <section key={date} className="day">
+      <header><h3>{day(date, true)}</h3>{out > 0 && <span>{money(out)} spent</span>}</header>
+      <ul>{rows.map((e) => <li key={e.id}>
+        <button type="button" className="row" onClick={() => onOpen(e.id)}>
+          <CategoryIcon name={e.category} unsorted={e.to_sort && e.state !== 'removed'} />
+          <span className="who"><b>{e.payee}</b><small>{[e.account, e.happened_at && time(e.happened_at), e.note].filter(Boolean).join(', ')}</small></span>
           <span className={tone(e)}>{amountOf(e)}</span>
-          <small className={e.to_sort && e.state !== 'removed' ? 'mark' : ''}>{e.state === 'removed' ? 'Removed' : e.paise === null ? 'Rupee amount comes with the statement' : e.category}</small>
-        </span>
-      </button>
-    </li>)}</ul>
-  </section>)}</>
+          <small className={e.to_sort && e.state !== 'removed' ? 'kind mark' : 'kind'}>{e.state === 'removed' ? 'Removed' : e.paise === null ? 'Rupees come with the statement' : e.category}</small>
+        </button>
+      </li>)}</ul>
+    </section>
+  })}</div>
 }
 
 function EmailText({ id }: { id: string }) {
@@ -157,7 +160,7 @@ export function QuestionCard({ question: q, lists, onDone }: { question: Questio
     onDone()
   })
   if (q.result === 'suspicious') return <li className="ask bad">
-    <h3>Suspicious email</h3>
+    <h3><Warning size={20} weight="fill" aria-hidden="true" /> Suspicious email</h3>
     <p>“{q.subject}” names {q.sender}, but your mail provider says it did not come from there. Nothing was entered. Do not open its links.</p>
     <ShowEmail id={q.email_id} label="Show its text" /><Problem>{error}</Problem>
     <div className="actions"><button disabled={busy} onClick={dismiss}>Dismiss</button></div>
