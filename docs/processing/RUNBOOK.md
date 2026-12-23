@@ -2029,3 +2029,44 @@ building it, all open to change:
 - `/api/today` and `/api/entries` totals now also carry spending per day and per category.
 - Two packages added, both served by the app itself: Phosphor Icons (MIT) and
   Source Serif 4 (OFL 1.1). Nothing is fetched from another site.
+
+## 37. Balance ahead, people and groups; the app moves into the main checkout — 23 December 2026
+
+**What happened**
+
+- *Balance ahead (`16df188`).* The Ahead page, planned dates, spending limits and a
+  nightly copy that is restored and counted before it is trusted. Migration 002.
+- *First link (`6ad39c5`).* A new installation's first start link could go to the second
+  person instead of the first. Fixed, with a test.
+- *People and groups (`dfc8862`).* The owner asked that users, families and groups are not
+  hardcoded, and to "keep native sign in for now", with people registered by script.
+  People are added with `ledger/people.sh`. Groups are made, named, joined by invitation
+  and left in the app. A category belongs to one group or one person. Migration 003.
+- *Move.* The app was built in a separate clone. On the owner's instruction it now replaces
+  the earlier project in the main checkout, as branch `claude/ledger-app` with its commits
+  unchanged on top of `main`. `README.md` and `PROJECT.md` now describe the app.
+
+**Decisions, open to change**
+
+- `processing/` and `imap-receiver/` stay, because the app uses them. `imap-listener/` is
+  unused and was left alone: nobody asked for it to be deleted.
+- The app's own passwords differ from the other purrBrews apps, which sign in through
+  Authelia. That is the owner's choice for now and has to be settled before a node runs it.
+- The owner's Mac was reset to an empty database at their request. Nothing was erased for
+  good: the earlier database and its copies are kept on that Mac.
+
+**Evidence.** Run from this checkout on 23 December 2026: 245 tests pass across the
+app, the receiver and the processing suites, and a full browser visit with made-up people
+and mail found no faults. Migration 003 was tried on a copy of a filled database first;
+the people, accounts, payees, dates, balances and limits were the same before and after.
+
+**How to undo.** `git switch main` brings the earlier files back. Nothing was removed from
+`main` and nothing was pushed. An installation that already has migration 003 needs a copy
+from before it to go back to older code.
+
+**Not checked.** A real mailbox, agreement with bank statements, Safari, real phones, a
+screen reader, and any node.
+
+**Where we stopped / next step:** the owner adds the first person and connects a mailbox,
+then December's alerts are compared with the statements. Publishing this branch waits for
+the owner's word.
