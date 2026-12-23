@@ -10,6 +10,7 @@ integration.host.env
 .worktrees/
 compose.override.yaml
 compose.override.yml
+!ledger/compose.override.yaml
 *.pem
 *.key
 

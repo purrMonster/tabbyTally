@@ -1,0 +1,12 @@
+# Docker Compose reads this file by itself when it is next to compose.yaml. It builds the app from this folder's source
+# instead of downloading a released image. A release does not contain it.
+services:
+  keys: &here
+    image: ${TABBYTALLY_IMAGE:-tabbytally-ledger}
+    build:
+      context: ..
+      dockerfile: ledger/Dockerfile
+  setup: *here
+  reader: *here
+  worker: *here
+  web: *here
