@@ -3,7 +3,7 @@ import os
 from unittest import mock
 
 from fastapi.testclient import TestClient
-from tabby_ledger import admin, api, setup, worker
+from tabby_ledger import admin, api, cli, setup, worker
 from .support import BAD, DatabaseCase, card, mail, upi
 
 PASSWORD = 'a made-up test password'
@@ -37,6 +37,15 @@ class Web(DatabaseCase):
 
     def category(self, name):
         return next(str(c['id']) for c in self.asha_app.get('/api/lists').json()['categories'] if c['name'] == name)
+
+    def test_the_first_link_is_for_the_person_added_first(self):
+        # As when one file adds both: the same moment, and a name that sorts after the other.
+        self.db.execute("UPDATE ledger.people SET created_at=now(),name=CASE id WHEN %s THEN 'Zoya' ELSE name END,password_hash=CASE id WHEN %s THEN NULL ELSE password_hash END",
+                        (self.asha, self.asha))
+        link = cli.first_link(self.db)
+        self.assertEqual(self.browser().get('/api/invite/' + link.removeprefix('/#/join/')).json(), {'name': 'Zoya'})
+        self.db.execute("UPDATE ledger.people SET password_hash='set' WHERE id=%s", (self.asha,))
+        self.assertEqual(cli.first_link(self.db), '/')
 
     def test_nothing_without_signing_in(self):
         stranger = self.browser()

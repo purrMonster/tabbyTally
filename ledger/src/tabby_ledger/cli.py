@@ -41,10 +41,11 @@ def set_up(db):
 
 
 def first_link(db):
-    """Where to go: the sign-in page, or a one-time link while nobody has chosen a password."""
-    first = db.execute('SELECT id,name FROM ledger.people ORDER BY created_at,name LIMIT 1').fetchone()
-    nobody = db.execute('SELECT NOT EXISTS (SELECT 1 FROM ledger.people WHERE password_hash IS NOT NULL) AS yes').fetchone()['yes']
-    return '/#/join/' + setup.invite(db, first['name']) if first and nobody else '/'
+    """Where to go: the sign-in page, or a one-time link while the person whose computer this is has no password."""
+    # People loaded from one file share a creation time, so the history says who was added first.
+    first = db.execute("""SELECT p.name,p.password_hash IS NULL AS new FROM ledger.people p JOIN ledger.audit a ON a.person_id=p.id AND a.action='person_added'
+        ORDER BY a.id LIMIT 1""").fetchone()
+    return '/#/join/' + setup.invite(db, first['name']) if first and first['new'] else '/'
 
 
 def main():
