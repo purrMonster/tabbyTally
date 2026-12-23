@@ -5,6 +5,7 @@ import { EntryList, EntrySheet, PaymentSheet, QuestionCard, ShowEmail } from './
 import { CaretLeft, CaretRight, Cat, Plus } from './icons'
 import { LimitCards } from './limits'
 import { MonthPanel, WhereItWent } from './month'
+import { InvitationCard } from './people'
 import { Field, Loaded, Problem, Sheet, useAction, useLoad } from './ui'
 
 export function UnlistedSenders({ senders, onDone }: { senders: Unlisted[]; onDone: () => void }) {
@@ -44,7 +45,7 @@ export function TodayPage({ lists, reloadLists }: { lists: Lists; reloadLists: (
     const low = (ahead.data?.accounts ?? []).flatMap((a) => { const found = shortfall(a, t.date); return found ? [{ id: a.id, ...found }] : [] })
     const quiet = ahead.data?.quiet ?? []
     const unsaved = backups.data?.late && t.recent.length > 0
-    const waiting = broken.length + t.questions.length + t.unlisted.length + (t.chain_ok ? 0 : 1) + due.length + low.length + quiet.length + (unsaved ? 1 : 0)
+    const waiting = broken.length + t.questions.length + t.unlisted.length + t.invitations.length + (t.chain_ok ? 0 : 1) + due.length + low.length + quiet.length + (unsaved ? 1 : 0)
     return <>
       <h1>{day(t.date, true)}</h1>
       {t.mailboxes.length || t.recent.length || t.month.days.length ? <MonthPanel month={t.date.slice(0, 7)} today={t.date} totals={t.month} name={month} />
@@ -60,6 +61,7 @@ export function TodayPage({ lists, reloadLists }: { lists: Lists; reloadLists: (
           {due.length > 0 && <li className="ask"><h3>Due about now</h3><ul className="due">{due.map((i) => <ItemRow key={i.plan_id + i.due_on} item={i} names={names} onOpen={openItem} onDone={() => void ahead.reload()} />)}</ul></li>}
           {quiet.map((q) => <li className="ask" key={q.account}><h3>{q.account} has gone quiet</h3><p>No payment email for {q.days} days, since {date(q.last)}. Before this it was never more than {q.usual}. If you did use it, the bank may have changed or stopped its emails.</p></li>)}
           {unsaved && <li className="ask bad"><h3>Your records are not backed up</h3><p>There is no good copy from the last two days.</p><div className="actions"><a className="button" href="#/settings/backups">See backups</a></div></li>}
+          {t.invitations.map((i) => <InvitationCard key={i.id} invitation={i} onDone={done} />)}
           {questions.map((q) => <QuestionCard key={q.email_id} question={q} lists={lists} onDone={done} />)}
           {t.questions.length > questions.length && <li><button onClick={() => setAll(true)}>Show {t.questions.length - questions.length} more</button></li>}
           {t.unlisted.length > 0 && <li className="ask"><h3>New senders that may be banks or shops</h3><p>Their emails have not been opened. Allow the ones that tell you about payments.</p>
@@ -74,7 +76,7 @@ export function TodayPage({ lists, reloadLists }: { lists: Lists; reloadLists: (
         {t.mailboxes.length > 0 ? <section><h2>Mail</h2>
           <ul className="plainlist">{t.mailboxes.map((b) => <li key={b.id}><span><b>{b.username}</b><small>{boxState(b).text}. {b.stored} {b.stored === 1 ? 'email' : 'emails'} kept.</small></span></li>)}</ul>
           {t.set_aside.length > 0 && <p className="quiet">Read this week without an entry: {t.set_aside.map((s) => `${(REASONS[s.reason] ?? s.reason).toLowerCase()} (${s.count})`).join(', ')}. <button className="plain" onClick={() => setAside(true)}>See them</button></p>}
-        </section> : <section><h2>Ready and waiting</h2><p className="quiet">{lists.accounts.length} accounts and cards, {lists.payees.length} payee names and {lists.categories.filter((c) => !c.to_sort).length} categories are loaded.</p>
+        </section> : <section><h2>Ready and waiting</h2><p className="quiet">Accounts and cards: {lists.accounts.length}. Payee names: {lists.payees.length}. Categories: {lists.categories.filter((c) => !c.to_sort).length}.</p>
           <p><a href="#/settings/accounts">See your accounts</a></p></section>}
       </aside></div>
       {sheets}

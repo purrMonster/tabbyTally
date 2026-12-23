@@ -1,4 +1,4 @@
-"""Uses the whole app in a browser the way two people would, on made-up mail, and saves pictures of every page.
+"""Uses the whole app in a browser the way different people would, on made-up mail, and saves pictures of every page.
 
 Reader, worker and web app run as the same separate programs, with the same database logins, as in real use."""
 from concurrent.futures import ProcessPoolExecutor
@@ -37,15 +37,15 @@ COMING = dict(
     limits=[dict(name='Eating out', paise=600000, every='month', categories=['Eating out']), dict(name='Groceries', paise=250000, every='week', categories=['Groceries']),
             dict(name='Health', paise=1800000, every='year', categories=['Health'])])
 SEED = dict(
-    categories=[dict(name=n, kind=k) for n, k in (('Groceries', 'spending'), ('Eating out', 'spending'), ('Health', 'spending'), ('Transport', 'spending'),
-                                                  ('Subscriptions', 'spending'), ('Salary', 'income'), ('Interest', 'income'))],
-    people=[dict(name='Asha', color='blue', **COMING, accounts=[
+    groups=[dict(name='Lake House', people=['Asha', 'Ravi'], categories=[dict(name=n, kind=k) for n, k in (('Groceries', 'spending'), ('Eating out', 'spending'), ('Health', 'spending'), ('Transport', 'spending'),
+                                                  ('Subscriptions', 'spending'), ('Salary', 'income'), ('Interest', 'income'))])],
+    people=[dict(name='Asha', **COMING, accounts=[
         dict(name='HDFC savings', bank='HDFC Bank', kind='bank', numbers=[dict(product='account', last4='1111')]),
         dict(name='HDFC card', bank='HDFC Bank', kind='card', numbers=[dict(product='card', last4='2222')]),
         dict(name='Axis card', bank='Axis Bank', kind='card', numbers=[dict(product='card', last4='7777')])],
         payees=[dict(name='Green Grocer', category='Groceries', seen_as=['green.grocer@okbank (GREEN GROCER AND SONS)']),
                 dict(name='Corner Cafe', category='Eating out', seen_as=['CORNER CAFE'])]),
-            dict(name='Ravi', color='orange', accounts=[dict(name='HDFC savings', bank='HDFC Bank', kind='bank', numbers=[dict(product='account', last4='4444')])])])
+            dict(name='Ravi', accounts=[dict(name='HDFC savings', bank='HDFC Bank', kind='bank', numbers=[dict(product='account', last4='4444')])])])
 
 
 def mails():
@@ -95,11 +95,15 @@ CONTRAST = """() => {
   }
   return [...bad]
 }"""
-SMALL = """() => [...document.querySelectorAll('button, a, input, select, textarea')].filter((e) => e.checkVisibility() && !e.closest('.skip, .choice, .check, .switch, p') )
+SMALL = """() => [...document.querySelectorAll('button, a, input, select, textarea')].filter((e) => e.checkVisibility() && !e.closest('.skip, .choice, .check, .colors, .switch, p') )
   .map((e) => [e, e.getBoundingClientRect()]).filter(([, r]) => r.width && (r.height < 43.5 || r.width < 43.5)).map(([e, r]) => `${e.textContent.slice(0, 30)} ${Math.round(r.width)}x${Math.round(r.height)}`)"""
 
 
 class Tour:
+    def expected(self, words):
+        """The browser reports every refused request. This one was refused on purpose, and must have happened."""
+        self.faults.remove(next((f for f in self.faults if words in f), None))
+
     def __init__(self, page, name):
         self.page, self.name, self.count, self.faults = page, name, 0, []
         page.on('console', lambda m: self.faults.append('console: ' + m.text) if m.type == 'error' else None)
@@ -133,8 +137,9 @@ def visit(look):
             page = context.new_page()
             tour = Tour(page, name)
             page.goto(SITE)
-            page.get_by_role('button', name='Asha').click()
-            page.get_by_label('Password for Asha').fill(PASSWORD)
+            expect(page.get_by_text('Asha')).to_have_count(0)
+            page.get_by_label('Username').fill('asha')
+            page.get_by_label('Password').fill(PASSWORD)
             tour.look('sign-in')
             page.get_by_role('button', name='Sign in').click()
             expect(page.locator('.row').first).to_be_visible()
@@ -204,7 +209,7 @@ def main():
             page.get_by_role('button', name='Save password').click()
             expect(page.get_by_text('Read at').first).to_be_visible(timeout=40000)
             tour.look('settings')
-            for part in ('Accounts and cards', 'Senders', 'Categories', 'People'):
+            for part in ('Accounts and cards', 'Senders', 'Categories', 'People and groups'):
                 page.get_by_role('link', name=part).click()
                 expect(page.get_by_role('heading', name=part, level=2)).to_be_visible()
                 tour.look('settings-' + part.split()[0].lower())
@@ -306,14 +311,43 @@ def main():
             expect(page.locator('.row', has_text='Tailor')).to_contain_text('Removed')
             page.keyboard.press('Tab')
             page.get_by_role('link', name='Settings').click()
-            page.get_by_role('link', name='People').click()
-            page.get_by_role('button', name='Make an invite link').click()
-            invite = page.locator('.invite code').inner_text()
+            page.get_by_role('link', name='People and groups').click()
+            page.get_by_role('button', name='Make a group').click()
+            page.get_by_label('Name').fill('Goa trip')
+            page.get_by_role('dialog').get_by_role('button', name='Make group').click()
+            trip = page.locator('.card', has=page.get_by_role('heading', name='Goa trip'))
+            trip.get_by_role('button', name='Invite someone').click()
+            page.get_by_label('Their username').fill('nobody-here')
+            page.get_by_role('button', name='Invite', exact=True).click()
+            expect(page.get_by_text('Nobody here has that username')).to_be_visible()
+            tour.look('invite-unknown')
+            tour.expected('400 (Bad Request)')
+            page.get_by_label('Their username').fill('ravi')
+            page.get_by_role('button', name='Invite', exact=True).click()
+            expect(trip.get_by_text('has not answered yet')).to_be_visible()
+            page.get_by_role('button', name='Name and colour').click()
+            page.get_by_label('Teal').check()
+            tour.look('name-and-colour')
+            page.get_by_role('button', name='Save').click()
+            tour.look('groups')
+            page.get_by_role('button', name='Change password').click()
+            page.get_by_label('Current password').fill(PASSWORD)
+            page.get_by_label('New password').fill(PASSWORD + ' again')
+            tour.look('change-password')
+            page.get_by_role('dialog').get_by_role('button', name='Change password').click()
+            expect(page.get_by_text('Your password is changed')).to_be_visible()
+            subprocess.run(['tabby-ledger', 'people', 'password', 'asha'], input=PASSWORD + '\n', text=True, check=True, capture_output=True)
+            subprocess.run(['tabby-ledger', 'people', 'password', 'ravi'], input=PASSWORD + ' two\n', text=True, check=True, capture_output=True)
             other = browser.new_context(viewport=dict(width=390, height=844), locale='en-IN', timezone_id='Asia/Kolkata', has_touch=True)
             second = other.new_page()
-            second.goto(invite)
-            second.get_by_label('New password').fill(PASSWORD + ' two')
-            second.get_by_role('button', name='Start').click()
+            second.goto(SITE)
+            second.get_by_label('Username').fill('ravi')
+            second.get_by_label('Password').fill(PASSWORD + ' two')
+            second.get_by_role('button', name='Sign in').click()
+            expect(second.get_by_text('Asha invites you to Goa trip')).to_be_visible()
+            Tour(second, 'second').look('invited')
+            second.get_by_role('button', name='Join').click()
+            expect(second.get_by_text('Asha invites you to Goa trip')).to_have_count(0)
             expect(second.get_by_text('Connect a mailbox to begin')).to_be_visible()
             for secret in ('Green Grocer', 'Book Shop', 'asha@example.test', 'Rent', 'Left to spend'):
                 expect(second.get_by_text(secret)).to_have_count(0)

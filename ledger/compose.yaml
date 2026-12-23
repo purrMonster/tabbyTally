@@ -1,4 +1,4 @@
-# The household ledger on one computer. Only this computer can open it: the port is bound to 127.0.0.1.
+# The ledger on one computer. Only this computer can open it: the port is bound to 127.0.0.1.
 # Passwords and keys are made on first start and kept in Docker volumes, one per service, never in this folder.
 name: tabbytally
 x-app: &app

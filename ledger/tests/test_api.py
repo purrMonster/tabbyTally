@@ -3,13 +3,13 @@ import os
 from unittest import mock
 
 from fastapi.testclient import TestClient
-from tabby_ledger import admin, api, cli, setup, worker
+from tabby_ledger import admin, api, cli, people, worker
 from .support import BAD, DatabaseCase, card, mail, upi
 
 PASSWORD = 'a made-up test password'
 
 
-class Web(DatabaseCase):
+class WebCase(DatabaseCase):
     def setUp(self):
         super().setUp()
         patch = mock.patch.dict(os.environ, PGUSER=admin.WEB, PGPASSWORD=self.passwords['web'])
@@ -24,8 +24,8 @@ class Web(DatabaseCase):
 
     def join(self, name):
         app = self.browser()
-        token = setup.invite(self.db, name)
-        self.assertEqual(app.get('/api/invite/' + token).json(), {'name': name})
+        token = people.link(self.db, people.find(self.db, name)['id']).removeprefix('/#/join/')
+        self.assertEqual(app.get('/api/invite/' + token).json(), {'name': name, 'username': name.lower()})
         self.assertEqual(app.post('/api/invite/' + token, json={'password': PASSWORD}).status_code, 200)
         self.assertEqual(self.browser().post('/api/invite/' + token, json={'password': PASSWORD}).status_code, 404)
         return app
@@ -38,12 +38,14 @@ class Web(DatabaseCase):
     def category(self, name):
         return next(str(c['id']) for c in self.asha_app.get('/api/lists').json()['categories'] if c['name'] == name)
 
+
+class Web(WebCase):
     def test_the_first_link_is_for_the_person_added_first(self):
         # As when one file adds both: the same moment, and a name that sorts after the other.
         self.db.execute("UPDATE ledger.people SET created_at=now(),name=CASE id WHEN %s THEN 'Zoya' ELSE name END,password_hash=CASE id WHEN %s THEN NULL ELSE password_hash END",
                         (self.asha, self.asha))
         link = cli.first_link(self.db)
-        self.assertEqual(self.browser().get('/api/invite/' + link.removeprefix('/#/join/')).json(), {'name': 'Zoya'})
+        self.assertEqual(self.browser().get('/api/invite/' + link.removeprefix('/#/join/')).json(), {'name': 'Zoya', 'username': 'asha'})
         self.db.execute("UPDATE ledger.people SET password_hash='set' WHERE id=%s", (self.asha,))
         self.assertEqual(cli.first_link(self.db), '/')
 
@@ -54,10 +56,10 @@ class Web(DatabaseCase):
 
     def test_wrong_passwords_are_slowed_down(self):
         app = self.browser()
-        body = {'person_id': str(self.asha), 'password': 'wrong'}
+        body = {'username': 'asha', 'password': 'wrong'}
         self.assertEqual([app.post('/api/sign-in', json=body).status_code for _ in range(6)], [401] * 5 + [429])
         self.assertEqual(app.post('/api/sign-in', json=body | {'password': PASSWORD}).status_code, 429)
-        self.assertEqual(app.post('/api/sign-in', json={'person_id': str(self.ravi), 'password': PASSWORD}).status_code, 200)
+        self.assertEqual(app.post('/api/sign-in', json={'username': ' Ravi ', 'password': PASSWORD}).status_code, 200)
 
     def test_other_sites_cannot_act(self):
         for headers in ({'origin': 'https://evil.example'}, {'origin': 'null'}):
@@ -66,7 +68,7 @@ class Web(DatabaseCase):
 
     def test_sign_out_everywhere(self):
         second = self.browser()
-        second.post('/api/sign-in', json={'person_id': str(self.asha), 'password': PASSWORD})
+        second.post('/api/sign-in', json={'username': 'asha', 'password': PASSWORD})
         self.assertEqual(second.get('/api/today').status_code, 200)
         self.asha_app.post('/api/sign-out?everywhere=true')
         self.assertEqual(second.get('/api/today').status_code, 401)
@@ -93,7 +95,6 @@ class Web(DatabaseCase):
         for path, body in ((f'mailboxes/{box}/pause', {}), (f'mailboxes/{box}/disconnect', {}), (f'mailboxes/{box}/password', {'password': 'x'}),
                            (f'accounts/{account}/numbers', {'last4': '8888', 'product': 'card'}), (f'accounts/{account}/closed', {'closed': True})):
             self.assertEqual(ravi.post('/api/' + path, json=body).status_code, 404, path)
-        self.assertEqual(ravi.post(f'/api/people/{self.asha}/invite').status_code, 403)
         self.assertEqual(self.asha_app.get(f'/api/entries/{entry}').json()['entry']['note'], '')
 
     def test_signing_in_as_one_after_the_other_leaves_nothing_behind(self):

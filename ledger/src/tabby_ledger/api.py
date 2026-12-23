@@ -13,7 +13,7 @@ import psycopg
 from pydantic import BaseModel, Field
 from tabby_processing import normalize
 
-from . import ahead_api, auth, books, reading, senders
+from . import ahead_api, auth, books, groups_api, people, reading, senders
 from .access import COOKIE, as_person, database, signed_in
 from .database import record
 
@@ -58,29 +58,46 @@ def sign_in(db, response, person_id):
 # Signing in
 
 class Password(BaseModel):
-    password: str = Field(min_length=10, max_length=200)
+    password: str = Field(min_length=people.SHORTEST, max_length=people.LONGEST)
 
 
 class SignIn(BaseModel):
-    person_id: UUID
-    password: str = Field(max_length=200)
+    username: str = Field(max_length=100)
+    password: str = Field(max_length=people.LONGEST)
+
+
+class NewPassword(Password):
+    current: str = Field(max_length=people.LONGEST)
+
+
+class Me(BaseModel):
+    name: str = Field(min_length=1, max_length=60, pattern=r'\S')
+    color: str
 
 
 @app.get('/api/hello')
 def hello(request: Request, db=Depends(database)):
-    people = db.execute('SELECT id,name,color,password_hash IS NOT NULL AS ready FROM ledger.people ORDER BY created_at,name').fetchall()
-    return {'me': auth.person_for(db, request.cookies.get(COOKIE)), 'people': people, 'records_start': RECORDS_START}
+    """Says who is signed in and nothing else. Someone who is not learns no names."""
+    return {'me': auth.person_for(db, request.cookies.get(COOKIE)), 'records_start': RECORDS_START, 'colors': people.COLORS}
+
+
+def check_password(db, username, password):
+    """Whose password it is, or nobody. A username that does not exist takes as long as a wrong password."""
+    if seconds := throttle.wait(username):
+        raise HTTPException(429, f'Too many tries. Wait {seconds} seconds.')
+    row = db.execute('SELECT id,password_hash FROM ledger.people WHERE username=%s', (username,)).fetchone()
+    if not auth.password_ok(password, row and row['password_hash']):
+        throttle.failed(username)
+        return None
+    throttle.passed(username)
+    return row
 
 
 @app.post('/api/sign-in')
 def do_sign_in(body: SignIn, response: Response, db=Depends(database)):
-    if seconds := throttle.wait(body.person_id):
-        raise HTTPException(429, f'Too many tries. Wait {seconds} seconds.')
-    row = db.execute('SELECT id,password_hash FROM ledger.people WHERE id=%s', (body.person_id,)).fetchone()
-    if not auth.password_ok(body.password, row and row['password_hash']):
-        throttle.failed(body.person_id)
-        raise HTTPException(401, 'That password is not right.')
-    throttle.passed(body.person_id)
+    row = check_password(db, body.username.strip().lower(), body.password)
+    if not row:
+        raise HTTPException(401, 'That username or password is not right.')
     with db.transaction():
         sign_in(db, response, row['id'])
         record(db, row['id'], 'person', 'signed_in', row['id'])
@@ -92,7 +109,7 @@ def see_invite(token: str, db=Depends(database)):
     person = auth.invited(db, token)
     if not person:
         raise HTTPException(404, 'This link has been used or has expired. Ask for a new one.')
-    return {'name': person['name']}
+    return {'name': person['name'], 'username': person['username']}
 
 
 @app.post('/api/invite/{token}')
@@ -102,10 +119,8 @@ def accept_invite(token: str, body: Password, response: Response, db=Depends(dat
         if not person:
             raise HTTPException(404, 'This link has been used or has expired. Ask for a new one.')
         db.execute('UPDATE ledger.invites SET used_at=now() WHERE token_hash=%s', (auth.fingerprint(token),))
-        db.execute('UPDATE ledger.people SET password_hash=%s WHERE id=%s', (auth.hash_password(body.password), person['id']))
-        db.execute('DELETE FROM ledger.sessions WHERE person_id=%s', (person['id'],))
+        people.set_password(db, person['id'], body.password, 'person', 'password_chosen')
         sign_in(db, response, person['id'])
-        record(db, person['id'], 'person', 'password_chosen', person['id'])
     return {'ok': True}
 
 
@@ -119,19 +134,25 @@ def sign_out(request: Request, response: Response, everywhere: bool = False, me=
     return {'ok': True}
 
 
-@app.post('/api/people/{person_id}/invite')
-def make_invite(person_id: UUID, me=Depends(signed_in), db=Depends(database)):
+@app.post('/api/password')
+def change_password(body: NewPassword, response: Response, me=Depends(signed_in), db=Depends(database)):
+    """Signs out every other browser and keeps this one."""
+    if not check_password(db, me['username'], body.current):
+        raise HTTPException(400, 'Your current password is not right.')
     with db.transaction():
-        row = db.execute('SELECT id,password_hash IS NOT NULL AS ready FROM ledger.people WHERE id=%s FOR UPDATE',
-                         (person_id,)).fetchone()
-        if not row:
-            raise HTTPException(404, 'No such person.')
-        # Once someone has a password, only they can replace it. Otherwise one could take over the other's side.
-        if row['ready'] and row['id'] != me['id']:
-            raise HTTPException(403, 'They already have a password. Only they can change it.')
-        token = auth.invite(db, person_id)
-        record(db, person_id, me['name'], 'invited', person_id)
-    return {'path': f'/#/join/{token}'}
+        people.set_password(db, me['id'], body.password, 'person', 'password_changed')
+        sign_in(db, response, me['id'])
+    return {'ok': True}
+
+
+@app.patch('/api/me')
+def change_me(body: Me, me=Depends(signed_in), db=Depends(database)):
+    if body.color not in people.COLORS:
+        raise HTTPException(400, 'Choose one of the colours shown.')
+    with db.transaction():
+        db.execute('UPDATE ledger.people SET name=%s,color=%s WHERE id=%s', (body.name.strip(), body.color, me['id']))
+        record(db, me['id'], me['name'], 'person_changed', me['id'], name=body.name.strip(), color=body.color)
+    return {'ok': True}
 
 
 # Reading the ledger
@@ -154,6 +175,14 @@ def month_range(month):
     return first, (first + timedelta(days=32)).replace(day=1)
 
 
+def categories(db):
+    """What the signed-in person can choose from. Where two have the same name, the name says whose each one is."""
+    rows = db.execute("""SELECT c.id,c.name,c.kind,c.to_sort,c.group_id,g.name AS group_name,c.person_id IS NOT NULL AS mine
+        FROM ledger.categories c LEFT JOIN ledger.groups g ON g.id=c.group_id ORDER BY c.kind DESC,c.to_sort DESC,c.name,g.name NULLS FIRST""").fetchall()
+    again = [r['name'].lower() for r in rows]
+    return [r | dict(name=f"{r['name']} ({r['group_name'] or ('only me' if r['mine'] else 'built in')})") if again.count(r['name'].lower()) > 1 else r for r in rows]
+
+
 def totals(db, first, after):
     """Spending and money in. Moves between accounts and removed entries are in neither."""
     row = db.execute("""SELECT coalesce(sum(p.paise) FILTER (WHERE c.kind='spending'),0)::bigint AS spent,
@@ -169,7 +198,8 @@ def totals(db, first, after):
     days = db.execute(f'SELECT e.happened_on AS day,sum(p.paise)::bigint AS paise {spending} GROUP BY 1 ORDER BY 1', (first, after)).fetchall()
     kinds = db.execute(f"""SELECT c.id,c.name,c.to_sort,sum(p.paise)::bigint AS paise {spending}
         GROUP BY c.id,c.name,c.to_sort HAVING sum(p.paise)>0 ORDER BY 4 DESC,2""", (first, after)).fetchall()
-    return dict(row, awaiting_rupees=waiting, days=days, categories=kinds)
+    names = {c['id']: c['name'] for c in categories(db)}
+    return dict(row, awaiting_rupees=waiting, days=days, categories=[dict(k, name=names[k['id']]) for k in kinds])
 
 
 def mailboxes(db):
@@ -185,7 +215,7 @@ def today(me=Depends(signed_in), db=Depends(database)):
             ORDER BY e.happened_on DESC,e.happened_at DESC NULLS LAST,e.created_at DESC LIMIT 200""",
                             (now.date() - timedelta(days=6),)).fetchall()
         return {'date': now.date(), 'month': totals(db, first, after), 'recent': recent, 'mailboxes': mailboxes(db),
-                'questions': questions(db), 'unlisted': unlisted(db),
+                'questions': questions(db), 'unlisted': unlisted(db), 'invitations': groups_api.invitations(db),
                 'set_aside': db.execute("""SELECT reason,count(*) AS count FROM ledger.email_results
                     WHERE result IN ('set_aside','heads_up') AND processed_at>now()-interval '7 days'
                     GROUP BY reason ORDER BY count(*) DESC""").fetchall(),
@@ -382,9 +412,11 @@ class Closed(BaseModel):
     closed: bool
 
 
-class Name(BaseModel):
-    name: str = Field(min_length=1, max_length=60)
+class Category(BaseModel):
+    name: str = Field(min_length=1, max_length=60, pattern=r'\S')
     kind: str = Field(default='spending', pattern='^(spending|income)$')
+    # Without a group, only the person who adds it sees it.
+    group_id: UUID | None = None
 
 
 def seal(password):
@@ -395,7 +427,7 @@ def seal(password):
 @app.get('/api/lists')
 def lists(me=Depends(signed_in), db=Depends(database)):
     with as_person(db, me):
-        return {'categories': db.execute('SELECT id,name,kind,to_sort FROM ledger.categories ORDER BY kind DESC,to_sort DESC,name').fetchall(),
+        return {'categories': categories(db),
                 'accounts': db.execute("""SELECT a.id,a.name,a.bank,a.kind,a.closed,coalesce(array_agg(n.last4 ORDER BY n.last4)
                     FILTER (WHERE n.last4 IS NOT NULL),'{}') AS numbers FROM ledger.accounts a
                     LEFT JOIN ledger.account_numbers n ON n.account_id=a.id GROUP BY a.id ORDER BY a.closed,a.kind,a.name""").fetchall(),
@@ -507,17 +539,24 @@ def close_account(account_id: UUID, body: Closed, me=Depends(signed_in), db=Depe
 
 
 @app.post('/api/categories')
-def add_category(body: Name, me=Depends(signed_in), db=Depends(database)):
+def add_category(body: Category, me=Depends(signed_in), db=Depends(database)):
+    name = body.name.strip()
     with as_person(db, me):
+        if body.group_id and not db.execute('SELECT 1 FROM ledger.my_groups() AS mine WHERE mine=%s', (body.group_id,)).fetchone():
+            raise HTTPException(404, 'That is not one of your groups.')
+        if db.execute('SELECT 1 FROM ledger.categories WHERE lower(name)=lower(%s) LIMIT 1', (name,)).fetchone():
+            raise books.Refused('You already have a category with that name.')
         try:
-            row = db.execute('INSERT INTO ledger.categories(name,kind) VALUES (%s,%s) RETURNING id', (body.name.strip(), body.kind)).fetchone()
+            row = db.execute('INSERT INTO ledger.categories(name,kind,person_id,group_id) VALUES (%s,%s,%s,%s) RETURNING id',
+                             (name, body.kind, None if body.group_id else me['id'], body.group_id)).fetchone()
         except psycopg.errors.UniqueViolation:
             raise books.Refused('That category already exists.') from None
-        record(db, me['id'], me['name'], 'category_added', row['id'], name=body.name.strip())
+        record(db, me['id'], me['name'], 'category_added', row['id'], name=name)
     return {'id': row['id']}
 
 
 app.include_router(ahead_api.routes)
+app.include_router(groups_api.routes)
 
 
 @app.get('/api/health')

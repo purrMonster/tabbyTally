@@ -1,6 +1,6 @@
 # Ledger
 
-The household ledger: a mail reader that opens only listed senders, a double-entry ledger built from bank alerts, and a web app. For two people from the start, on one computer for now.
+A mail reader that opens only listed senders, a double-entry ledger built from bank alerts, and a web app. For any number of people, in any groups they make, on one computer for now.
 
 Status: stage 1 and the first part of the next step (balance ahead, dates, limits, nightly copies), built and tested with made-up mail. It has not yet read a real mailbox.
 
@@ -12,7 +12,28 @@ You need Docker Desktop.
 ./start.sh
 ```
 
-It opens `http://localhost:8790`. Only this computer can reach that address. `./start.sh seed.json` also loads people, accounts, categories and payee names from a private file; its shape is in `src/tabby_ledger/private_import.py`. Without a seed file, add the first person with `docker compose run --rm setup person "Name"`, then run `./start.sh` again.
+It opens `http://localhost:8790`. Only this computer can reach that address. `./start.sh seed.json` also loads people, groups, accounts, categories and payee names from a private file; its shape is in `src/tabby_ledger/private_import.py`. Without one, add the first person with `./people.sh add`.
+
+## People and groups
+
+Nobody is built in. People are added on the computer the app runs on, and sign in with a username and password:
+
+```bash
+./people.sh                              # who can sign in, and the groups
+./people.sh add                          # asks for a username, a name and a password
+./people.sh add asha "Asha K" --link     # prints a one-time link, so Asha chooses the password
+./people.sh password asha --link         # the same for a forgotten password; without --link you type a new one
+./people.sh lock asha                    # stops the sign-in, keeps the records
+./people.sh group "Flat 4" asha ravi     # puts people in a group, and makes it if it is new
+./people.sh rename-group "Flat 4" "Home"
+./people.sh leave-group "Home" ravi
+```
+
+- A **group** is a home, a family, a trip: whatever its people call it. Someone can be in several, or in none. Under Settings, People and groups, anyone can make one, rename it, leave it, or invite others by username. An invitation gives no access until it is accepted.
+- People in a group share its categories and see each other's names. They never see each other's accounts, payments, emails or limits.
+- A category belongs to one group or to one person. Someone who leaves a group keeps their own copy of the categories they used, so no past payment or total changes.
+- Before signing in, the app shows no names. A wrong username and a wrong password get the same answer. After five wrong tries each next one has to wait, up to an hour.
+- Everyone can change their own name, colour and password in the app. A username stays as it is.
 
 ## Copies
 
@@ -62,14 +83,14 @@ The templates are in `processing/src/tabby_processing/templates.py`. New ones ne
 ## Rules the database keeps
 
 - An entry that does not add up to zero is refused.
-- Each person sees only their own accounts, entries, emails and settings. Category names are shared.
+- Each person sees only their own accounts, entries, emails and settings, and the categories of the groups they are in.
 - Reader, worker and web app have separate logins with only the rights they need. The web app cannot read a saved mailbox password; only the reader has the key.
 - Changes are kept in a history where every line carries the fingerprint of the one before it, so later tampering shows.
 
 ## Compare with a statement
 
 ```bash
-docker compose run --rm -T setup compare "Name" < statement.csv
+docker compose run --rm -T setup compare USERNAME < statement.csv
 ```
 
 The CSV needs `account,date,amount` (money out negative) and may have `reference,description`. It reports found, waiting for an answer, missed, wrong amount, and only in the ledger. It changes nothing.

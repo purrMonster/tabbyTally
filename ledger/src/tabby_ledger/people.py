@@ -1,0 +1,134 @@
+"""People and groups. Nothing here knows who uses the app: people are added with people.sh, and groups get the names people give them."""
+import re
+
+from . import auth, senders
+from .database import record
+
+# Each has a light and a dark shade in web/src/style.css.
+COLORS = ('blue', 'plum', 'green', 'rust', 'teal', 'gold', 'rose', 'slate')
+USERNAME = re.compile(r'[a-z0-9][a-z0-9._-]{0,39}')
+SHORTEST, LONGEST = 10, 200
+
+
+class Problem(ValueError):
+    """Safe to show to the person."""
+
+
+def username(text):
+    text = text.strip().lower()
+    if not USERNAME.fullmatch(text):
+        raise Problem('A username has 1 to 40 small letters, digits, dots, dashes or underscores, and starts with a letter or digit.')
+    return text
+
+
+def from_name(name):
+    """A username made from a name, as the upgrade from the first version does."""
+    return re.sub('[^a-z0-9]+', '-', name.lower())[:30].strip('-') or 'person'
+
+
+def find(db, text):
+    row = db.execute('SELECT id,username,name,color,password_hash IS NOT NULL AS ready FROM ledger.people WHERE username=%s',
+                     (text.strip().lower(),)).fetchone()
+    if not row:
+        raise Problem(f'Nobody here has the username {text}.')
+    return row
+
+
+def add(db, user, name=None, color=None, ref=None):
+    """A person with the usual banks already on their sender list. Without a colour, they get the one used least."""
+    user = username(user)
+    name = (name or user.capitalize()).strip()
+    if not 1 <= len(name) <= 60:
+        raise Problem('A name has 1 to 60 letters.')
+    if color and color not in COLORS:
+        raise Problem('Choose one of these colours: ' + ', '.join(COLORS) + '.')
+    with db.transaction():
+        if not color:
+            used = {r['color']: r['n'] for r in db.execute('SELECT color,count(*) AS n FROM ledger.people GROUP BY color').fetchall()}
+            color = min(COLORS, key=lambda c: used.get(c, 0))
+        row = db.execute('INSERT INTO ledger.people(username,name,color,ref) VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id',
+                         (user, name, color, ref)).fetchone()
+        if not row:
+            raise Problem(f'The username {user} is taken.')
+        for pattern, label in senders.BANKS:
+            db.execute('INSERT INTO mailroom.senders(person_id,pattern,name) VALUES (%s,%s,%s)', (row['id'], pattern, label))
+        record(db, row['id'], 'setup', 'person_added', row['id'])
+        return row['id']
+
+
+def set_password(db, person_id, password, actor, action):
+    """Every other browser is signed out, and a link that was still waiting stops working."""
+    if not SHORTEST <= len(password) <= LONGEST:
+        raise Problem(f'A password has {SHORTEST} to {LONGEST} characters.')
+    hashed = auth.hash_password(password)
+    with db.transaction():
+        db.execute('UPDATE ledger.people SET password_hash=%s WHERE id=%s', (hashed, person_id))
+        db.execute('DELETE FROM ledger.sessions WHERE person_id=%s', (person_id,))
+        db.execute('DELETE FROM ledger.invites WHERE person_id=%s AND used_at IS NULL', (person_id,))
+        record(db, person_id, actor, action, person_id)
+
+
+def link(db, person_id):
+    """A page address where the person chooses a password. It works once."""
+    with db.transaction():
+        token = auth.invite(db, person_id)
+        record(db, person_id, 'setup', 'invited', person_id)
+        return '/#/join/' + token
+
+
+def lock(db, person_id):
+    """They cannot sign in until they get a new password. Their records stay."""
+    with db.transaction():
+        db.execute('UPDATE ledger.people SET password_hash=NULL WHERE id=%s', (person_id,))
+        db.execute('DELETE FROM ledger.sessions WHERE person_id=%s', (person_id,))
+        db.execute('DELETE FROM ledger.invites WHERE person_id=%s AND used_at IS NULL', (person_id,))
+        record(db, person_id, 'setup', 'locked', person_id)
+
+
+def groups(db):
+    return db.execute("""SELECT g.id,g.name,array_agg(p.username ORDER BY p.username) FILTER (WHERE m.joined_at IS NOT NULL) AS people
+        FROM ledger.groups g JOIN ledger.group_members m ON m.group_id=g.id JOIN ledger.people p ON p.id=m.person_id
+        GROUP BY g.id ORDER BY g.name,g.id""").fetchall()
+
+
+def group(db, name):
+    """One group by its name, or by its number where two groups share a name."""
+    rows = [g for g in groups(db) if name.strip().lower() in (g['name'].lower(), str(g['id']))]
+    if len(rows) > 1:
+        raise Problem('More than one group has that name. Use the number instead: ' + ', '.join(f"{g['id']} ({', '.join(g['people'] or ())})" for g in rows))
+    return rows[0] if rows else None
+
+
+def make_group(db, name, members, ref=None):
+    name = name.strip()
+    if not 1 <= len(name) <= 60:
+        raise Problem('A group name has 1 to 60 letters.')
+    with db.transaction():
+        made = db.execute('INSERT INTO ledger.groups(name,ref) VALUES (%s,%s) RETURNING id', (name, ref)).fetchone()['id']
+        for person_id in members:
+            put_in(db, made, person_id)
+        return made
+
+
+def put_in(db, group_id, person_id):
+    with db.transaction():
+        db.execute("""INSERT INTO ledger.group_members(group_id,person_id,joined_at) VALUES (%s,%s,now())
+            ON CONFLICT (group_id,person_id) DO UPDATE SET joined_at=coalesce(group_members.joined_at,now())""", (group_id, person_id))
+        record(db, person_id, 'setup', 'group_joined', group_id)
+
+
+def take_out(db, group_id, person_id):
+    with db.transaction():
+        copied = db.execute('SELECT ledger.take_out(%s,%s) AS n', (group_id, person_id)).fetchone()['n']
+        if copied is None:
+            raise Problem('They are not in that group.')
+        record(db, person_id, 'setup', 'group_left', group_id, categories_kept=copied)
+        return copied
+
+
+def rename_group(db, group_id, name):
+    if not 1 <= len(name.strip()) <= 60:
+        raise Problem('A group name has 1 to 60 letters.')
+    with db.transaction():
+        db.execute('UPDATE ledger.groups SET name=%s WHERE id=%s', (name.strip(), group_id))
+        record(db, None, 'setup', 'group_renamed', group_id, name=name.strip())

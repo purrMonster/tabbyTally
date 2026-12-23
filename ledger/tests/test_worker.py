@@ -71,8 +71,7 @@ class Filing(DatabaseCase):
         self.assertEqual(self.file(mail(*upi(last4='4444')), person=self.ravi), ['entry'])
 
     def test_known_payee_gets_name_and_category(self):
-        food = self.db.execute("SELECT id FROM ledger.categories WHERE name='Food'").fetchone() or self.db.execute(
-            "INSERT INTO ledger.categories(name,kind) VALUES ('Food','spending') RETURNING id").fetchone()
+        food = self.db.execute("INSERT INTO ledger.categories(name,kind,person_id) VALUES ('Food','spending',%s) RETURNING id", (self.asha,)).fetchone()
         payee = self.db.execute('INSERT INTO ledger.payees(person_id,name,category_id) VALUES (%s,%s,%s) RETURNING id',
                                 (self.asha, 'Shop One', food['id'])).fetchone()['id']
         self.db.execute("INSERT INTO ledger.payee_keys VALUES (%s,'upi:shop.one@okbank',%s)", (self.asha, payee))

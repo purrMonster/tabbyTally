@@ -42,13 +42,13 @@ class WithLedger(DatabaseCase):
     def test_report(self):
         self.receive(mail(*upi()))
         worker.once(self.role('worker'))
-        text = compare.report(self.db, 'Asha', io.StringIO('account,date,amount,reference,description\nHDFC savings,2026-12-05,-450.00,0000600000000001,UPI SHOP\n'
+        text = compare.report(self.db, 'asha', io.StringIO('account,date,amount,reference,description\nHDFC savings,2026-12-05,-450.00,0000600000000001,UPI SHOP\n'
                                                            'HDFC savings,2026-12-06,-20.00,,TEA\nUnknown,2026-12-06,-20.00,,TEA\n'))
         for part in ('| Found | 1 |', '| Missed | 1 |', '- 2026-12-06, -20.00, TEA', 'This account is not in the ledger yet.'):
             self.assertIn(part, text)
 
     def test_private_import_twice_adds_once_and_is_used(self):
-        data = dict(categories=[dict(name='Tea', kind='spending')], people=[dict(name='Asha', accounts=[dict(name='HDFC savings', bank='HDFC Bank', kind='bank',
+        data = dict(people=[dict(name='Asha', categories=[dict(name='Tea', kind='spending')], accounts=[dict(name='HDFC savings', bank='HDFC Bank', kind='bank',
                     numbers=[dict(product='account', last4='1111')])], payees=[dict(name='Tea Stall', category='Tea', seen_as=['shop.one@okbank (SHOP ONE)'])])])
         first = private_import.load(self.db, data)
         self.assertEqual((first['categories'], first['payees'], first['accounts'], first['payee_keys']), (1, 1, 0, 3))

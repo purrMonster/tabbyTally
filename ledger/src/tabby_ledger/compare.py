@@ -6,6 +6,8 @@ import csv
 from datetime import date, timedelta
 from decimal import Decimal
 
+from . import people
+
 DAYS = 3
 
 
@@ -26,18 +28,18 @@ def statement(handle):
 
 def ledger(db, person, account, first, last):
     return db.execute("""SELECT e.id,e.happened_on AS day,p.paise,e.reference,coalesce(y.name,e.payee_text) AS payee,e.foreign_currency
-        FROM ledger.entries e JOIN ledger.people h ON h.id=e.person_id
+        FROM ledger.entries e
         LEFT JOIN ledger.postings p ON p.entry_id=e.id AND p.account_id IS NOT NULL
         JOIN ledger.accounts a ON a.id=coalesce(p.account_id,e.foreign_account_id) LEFT JOIN ledger.payees y ON y.id=e.payee_id
-        WHERE h.name=%s AND a.name=%s AND e.state<>'removed' AND e.happened_on BETWEEN %s AND %s ORDER BY e.happened_on,e.id""",
+        WHERE e.person_id=%s AND a.name=%s AND e.state<>'removed' AND e.happened_on BETWEEN %s AND %s ORDER BY e.happened_on,e.id""",
                       (person, account, first - timedelta(days=DAYS), last + timedelta(days=DAYS))).fetchall()
 
 
 def asked(db, person):
     """Amounts in emails the app is still asking about, so a gap can be told apart from a question."""
     return db.execute("""SELECT (r.suggestion->>'minor')::bigint AS minor,(r.suggestion->>'day')::date AS day,r.suggestion->>'direction' AS direction
-        FROM ledger.email_results r JOIN ledger.people h ON h.id=r.person_id
-        WHERE h.name=%s AND r.result='needs_look' AND r.suggestion ? 'minor' AND r.suggestion ? 'day'""", (person,)).fetchall()
+        FROM ledger.email_results r
+        WHERE r.person_id=%s AND r.result='needs_look' AND r.suggestion ? 'minor' AND r.suggestion ? 'day'""", (person,)).fetchall()
 
 
 def match(lines, entries, questions=()):
@@ -73,13 +75,13 @@ def match(lines, entries, questions=()):
     return dict(found=found, wrong=wrong, waiting=waiting, missed=missed, extra=extra)
 
 
-def report(db, person, handle):
-    lines, text = statement(handle), []
+def report(db, username, handle):
+    lines, text, person = statement(handle), [], people.find(db, username)['id']
     questions = asked(db, person)
     for account in dict.fromkeys(line['account'] for line in lines):
         mine = [line for line in lines if line['account'] == account]
         first, last = min(l['day'] for l in mine), max(l['day'] for l in mine)
-        if not db.execute('SELECT 1 FROM ledger.accounts a JOIN ledger.people p ON p.id=a.person_id WHERE p.name=%s AND a.name=%s',
+        if not db.execute('SELECT 1 FROM ledger.accounts WHERE person_id=%s AND name=%s',
                           (person, account)).fetchone():
             text += [f'## {account}', 'This account is not in the ledger yet.', '']
             continue

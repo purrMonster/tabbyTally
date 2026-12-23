@@ -12,7 +12,7 @@ import psycopg
 from psycopg import sql
 from src import admin as reader_admin, migrate as reader_migrate
 from src.capture import parse_source, store_email
-from tabby_ledger import admin, database, setup
+from tabby_ledger import admin, database, people
 
 IST = timezone(timedelta(hours=5, minutes=30))
 GOOD = 'purelymail.com; spf=pass smtp.mailfrom=bounce.hdfcbank.bank.in; dkim=pass header.d=hdfcbank.bank.in; dmarc=pass header.from=hdfcbank.bank.in'
@@ -80,9 +80,12 @@ class DatabaseCase(unittest.TestCase):
         self.db = database.connect()
         self.addCleanup(self.db.close)
         tables = self.db.execute("""SELECT string_agg(format('%I.%I',schemaname,tablename),',') AS names FROM pg_tables
-            WHERE schemaname IN ('ledger','mailroom','imap_receiver') AND tablename NOT IN ('schema_migrations','categories')""").fetchone()['names']
+            WHERE schemaname IN ('ledger','mailroom','imap_receiver') AND tablename<>'schema_migrations'""").fetchone()['names']
+        ours = self.db.execute('SELECT id,name,kind,to_sort FROM ledger.categories WHERE person_id IS NULL AND group_id IS NULL').fetchall()
         self.db.execute('TRUNCATE ' + tables + ' CASCADE')
-        self.asha, self.ravi = (setup.add_person(self.db, name, color) for name, color in (('Asha', 'blue'), ('Ravi', 'orange')))
+        for row in ours:
+            self.db.execute('INSERT INTO ledger.categories(id,name,kind,to_sort) VALUES (%(id)s,%(name)s,%(kind)s,%(to_sort)s)', row)
+        self.asha, self.ravi = (people.add(self.db, name) for name in ('asha', 'ravi'))
         self.box = {}
         for person, address in ((self.asha, 'asha@example.test'), (self.ravi, 'ravi@example.test')):
             with database.acting_as(self.db, person):

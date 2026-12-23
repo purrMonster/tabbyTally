@@ -1,4 +1,4 @@
-"""Household sign-in for the Mac version. On purrbrews, Authelia takes this over."""
+"""The app's own sign-in: a username, a password, and one-time links to choose one."""
 import hashlib
 import hmac
 import secrets
@@ -33,7 +33,7 @@ def invite(db, person_id, hours=24 * 7):
 
 
 def invited(db, token):
-    return db.execute("""SELECT p.id,p.name FROM ledger.invites i JOIN ledger.people p ON p.id=i.person_id
+    return db.execute("""SELECT p.id,p.username,p.name FROM ledger.invites i JOIN ledger.people p ON p.id=i.person_id
         WHERE i.token_hash=%s AND i.used_at IS NULL AND i.expires_at>now()""", (fingerprint(token),)).fetchone()
 
 
@@ -48,7 +48,7 @@ def start_session(db, person_id):
 def person_for(db, token):
     if not token:
         return None
-    return db.execute("""SELECT p.id,p.name,p.color FROM ledger.sessions s JOIN ledger.people p ON p.id=s.person_id
+    return db.execute("""SELECT p.id,p.username,p.name,p.color FROM ledger.sessions s JOIN ledger.people p ON p.id=s.person_id
         WHERE s.token_hash=%s AND s.expires_at>now()""", (fingerprint(token),)).fetchone()
 
 
@@ -63,6 +63,9 @@ class Throttle:
         return max(0, int(last + pause - time.monotonic()) + 1) if pause and time.monotonic() < last + pause else 0
 
     def failed(self, who):
+        if len(self.failures) > 2000:
+            # Made-up usernames must not fill the memory. Nobody waits longer than an hour.
+            self.failures = {k: v for k, v in self.failures.items() if v[1] > time.monotonic() - 3600}
         self.failures[who] = (self.failures.get(who, (0, 0))[0] + 1, time.monotonic())
 
     def passed(self, who):

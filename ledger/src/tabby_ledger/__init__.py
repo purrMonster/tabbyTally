@@ -1,1 +1,1 @@
-"""Household ledger built from bank emails."""
+"""A ledger built from bank emails."""

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { call, Failure, type Category } from './api'
-import { X } from './icons'
+import { Plus, X } from './icons'
 
 export function useLoad<T>(path: string | null, every = 0) {
   const [state, setState] = useState<{ path: string | null; data?: T; error?: string }>({ path })
@@ -107,7 +107,11 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   </dialog>
 }
 
-/** An initial in the person's colour. Two people can share one, so the name is always beside it. */
+/** An initial in the person's colour. People can share one, so the name is always beside it. */
 export const Face = ({ person }: { person: { name: string; color: string } }) => <span className={'face ' + person.color} aria-hidden="true">{person.name.slice(0, 1)}</span>
 
 export const submit = (work: () => void) => (event: FormEvent) => { event.preventDefault(); work() }
+
+export function Heading({ title, action, onAction, children }: { title: string; action?: string; onAction?: () => void; children?: ReactNode }) {
+  return <><div className="head"><h2>{title}</h2>{action && <button onClick={onAction}><Plus size={18} weight="bold" aria-hidden="true" /> {action}</button>}</div>{children && <p className="quiet">{children}</p>}</>
+}

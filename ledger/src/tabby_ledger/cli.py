@@ -7,7 +7,7 @@ import signal
 import sys
 import threading
 
-from . import auth, compare, database, private_import, setup, worker
+from . import compare, database, people, people_cli, private_import, worker
 
 KEYS = Path(os.environ.get('KEYS_FOLDER', '/keys'))
 
@@ -43,23 +43,20 @@ def set_up(db):
 def first_link(db):
     """Where to go: the sign-in page, or a one-time link while the person whose computer this is has no password."""
     # People loaded from one file share a creation time, so the history says who was added first.
-    first = db.execute("""SELECT p.name,p.password_hash IS NULL AS new FROM ledger.people p JOIN ledger.audit a ON a.person_id=p.id AND a.action='person_added'
+    first = db.execute("""SELECT p.id,p.password_hash IS NULL AS new FROM ledger.people p JOIN ledger.audit a ON a.person_id=p.id AND a.action='person_added'
         ORDER BY a.id LIMIT 1""").fetchone()
-    return '/#/join/' + setup.invite(db, first['name']) if first and first['new'] else '/'
+    return people.link(db, first['id']) if first and first['new'] else '/'
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Household ledger')
+    parser = argparse.ArgumentParser(description='The ledger, its workers and its people')
     commands = parser.add_subparsers(dest='command', required=True)
     for name, text in (('keys', 'Make missing passwords and keys'), ('setup', 'Create or upgrade the database'), ('worker', 'File emails as entries'),
-                       ('web', 'Serve the web app'), ('import', 'Read people, accounts, categories and payees from JSON on standard input'),
+                       ('web', 'Serve the web app'), ('import', 'Read people, groups, accounts and payees from JSON on standard input'),
                        ('first-link', 'Print the address to open'), ('read-again', 'Try unanswered emails again after an update')):
         commands.add_parser(name, help=text)
-    person = commands.add_parser('person', help='Add a person')
-    person.add_argument('name')
-    person.add_argument('--color', choices=('blue', 'orange'), default='blue')
-    commands.add_parser('invite', help='Print a one-time link for a person').add_argument('name')
-    commands.add_parser('compare', help='Compare the ledger with a statement CSV on standard input').add_argument('person')
+    people_cli.arguments(commands.add_parser('people', help='Add people, set passwords, make groups'))
+    commands.add_parser('compare', help='Compare the ledger with a statement CSV on standard input').add_argument('username')
     args = parser.parse_args()
     if args.command == 'keys':
         return make_keys()
@@ -76,14 +73,12 @@ def main():
             set_up(db)
         elif args.command == 'import':
             print(json.dumps(private_import.load(db, json.load(sys.stdin))))
-        elif args.command == 'person':
-            setup.add_person(db, args.name, args.color)
-        elif args.command == 'invite':
-            print('/#/join/' + setup.invite(db, args.name))
+        elif args.command == 'people':
+            sys.exit(people_cli.run(db, args))
         elif args.command == 'first-link':
             print(first_link(db))
         elif args.command == 'compare':
-            print(compare.report(db, args.person, sys.stdin))
+            print(compare.report(db, args.username, sys.stdin))
         elif args.command == 'read-again':
             print(json.dumps(dict(emails=worker.read_again(db))))
 

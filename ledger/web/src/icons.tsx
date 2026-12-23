@@ -6,7 +6,7 @@ import {
 
 /** Category names are free text, so an icon is a guess from the words. The name is always shown beside it. */
 const GUESSES: [RegExp, Icon][] = [
-  [/transfer|between the two|moves/i, ArrowsLeftRight], [/card payment/i, CreditCard], [/small everyday|coffee|tea|snack/i, Coffee], [/delivery/i, Moped], [/dining|eating|restaurant/i, ForkKnife],
+  [/transfer|between people|moves/i, ArrowsLeftRight], [/card payment/i, CreditCard], [/small everyday|coffee|tea|snack/i, Coffee], [/delivery/i, Moped], [/dining|eating|restaurant/i, ForkKnife],
   [/grocer/i, Basket], [/food/i, BowlFood], [/health|medic|doctor|pharma/i, Heartbeat], [/travel|flight|holiday/i, AirplaneTilt], [/cab|rapido|uber|fuel/i, Car], [/transport|metro|bus/i, Bus],
   [/subscription/i, Repeat], [/entertain|movie/i, FilmSlate], [/pet/i, PawPrint], [/furniture|repair/i, Hammer], [/home service|clean|laundry/i, Broom], [/rent|housing|home/i, House],
   [/personal care|salon/i, Scissors], [/utilit|electric|internet|phone/i, Lightning], [/insur/i, ShieldCheck], [/invest/i, ChartLineUp], [/government|tax/i, Stamp], [/voucher|wallet/i, Wallet],

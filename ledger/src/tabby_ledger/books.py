@@ -6,7 +6,7 @@ from psycopg.types.json import Jsonb
 from . import reading
 from .database import record
 
-TO_SORT, IN_TO_SORT, MOVES, BETWEEN = 'To sort', 'Money in, to sort', 'Moves to match', 'Between the two of you'
+TO_SORT, IN_TO_SORT, MOVES = 'To sort', 'Money in, to sort', 'Moves to match'
 
 
 class Refused(ValueError):
@@ -14,7 +14,16 @@ class Refused(ValueError):
 
 
 def category(db, name):
-    return db.execute('SELECT id,name,kind,to_sort FROM ledger.categories WHERE name=%s', (name,)).fetchone()
+    """One of the app's own categories. People may have their own of the same name."""
+    return db.execute('SELECT id,name,kind,to_sort FROM ledger.categories WHERE name=%s AND person_id IS NULL AND group_id IS NULL', (name,)).fetchone()
+
+
+def loans(db, person_id):
+    """The person's category for loans, if the names leave no doubt which one it is."""
+    rows = db.execute(r"""SELECT id,name,kind,to_sort FROM ledger.categories WHERE kind='spending' AND name ~* '\m(loans?|emis?)\M'
+        AND (person_id=%s OR group_id IN (SELECT group_id FROM ledger.group_members WHERE person_id=%s AND joined_at IS NOT NULL)) LIMIT 2""",
+                      (person_id, person_id)).fetchall()
+    return rows[0] if len(rows) == 1 else None
 
 
 def find_account(db, person_id, bank, product, last4):
@@ -46,7 +55,7 @@ def find_payee(db, person_id, text):
     return None
 
 
-def other_side(db, kind, direction, payee):
+def other_side(db, person_id, kind, direction, payee):
     """The category that balances the account line."""
     if kind in ('card_payment', 'cash'):
         return category(db, MOVES)
@@ -55,7 +64,7 @@ def other_side(db, kind, direction, payee):
     known = db.execute('SELECT id,name,kind,to_sort FROM ledger.categories WHERE id=%s',
                        (payee['category_id'],)).fetchone() if payee and payee['category_id'] else None
     if kind == 'loan_payment':
-        return known or category(db, 'Loans & EMIs') or category(db, TO_SORT)
+        return known or loans(db, person_id) or category(db, TO_SORT)
     if direction == 'credit' and kind != 'refund':
         # Money from a shop may be a refund, but only a person can say so. A person or own account is certain.
         return known if known and known['kind'] in ('income', 'move') else category(db, IN_TO_SORT)
@@ -85,7 +94,7 @@ def write(db, person_id, event, account_id, *, source, actor, payee=None, balanc
                         reading.payee_name(event['payee']), event['reference'], note,
                         event['minor'] if foreign else None, event['currency'] if foreign else None,
                         account_id if foreign else None, source)).fetchone()['id']
-    balance = balance or other_side(db, event['kind'], event['direction'], payee)
+    balance = balance or other_side(db, person_id, event['kind'], event['direction'], payee)
     if not foreign:
         db.execute("""INSERT INTO ledger.postings(entry_id,person_id,account_id,category_id,paise)
             VALUES (%s,%s,%s,NULL,%s),(%s,%s,NULL,%s,%s)""",

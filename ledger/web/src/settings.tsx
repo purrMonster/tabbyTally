@@ -1,10 +1,11 @@
 import type { Icon } from '@phosphor-icons/react'
-import { useState, type ReactNode } from 'react'
-import { boxState, call, day, type Account, type Hello, type Lists, type Mailbox, type Settings } from './api'
-import { Bank, CaretLeft, CaretRight, CategoryIcon, ClockCounterClockwise, CreditCard, EnvelopeSimple, Gauge, Plus, Tag, UsersThree } from './icons'
+import { useState } from 'react'
+import { boxState, call, day, type Account, type Category, type Group, type Groups, type Hello, type Lists, type Mailbox, type Settings } from './api'
+import { Bank, CaretLeft, CaretRight, CategoryIcon, ClockCounterClockwise, CreditCard, EnvelopeSimple, Gauge, Tag, UsersThree } from './icons'
 import { BackupSettings, LimitSettings } from './limits'
 import { UnlistedSenders } from './pages'
-import { Choice, Face, Field, Loaded, Problem, Sheet, submit, useAction, useLoad } from './ui'
+import { PeopleAndGroups } from './people'
+import { Choice, Field, Heading, Loaded, Problem, Sheet, submit, useAction, useLoad } from './ui'
 
 const HOSTS: [string, string][] = [['imap.purelymail.com', 'Purelymail'], ['imap.gmail.com', 'Gmail'], ['', 'Another provider']]
 const KINDS: [string, string][] = [['bank', 'Bank account'], ['card', 'Credit card'], ['loan', 'Loan'], ['wallet', 'Wallet'], ['cash', 'Cash']]
@@ -117,38 +118,29 @@ function Accounts({ lists, onDone }: { lists: Lists; onDone: () => void }) {
 }
 
 function Categories({ lists, onDone }: { lists: Lists; onDone: () => void }) {
-  const [form, setForm] = useState({ name: '', kind: 'spending' as 'spending' | 'income' })
+  const load = useLoad<Groups>('groups')
+  return <Loaded load={load}>{({ groups }) => <CategoryLists lists={lists} groups={groups} onDone={onDone} />}</Loaded>
+}
+
+function CategoryLists({ lists, groups, onDone }: { lists: Lists; groups: Group[]; onDone: () => void }) {
+  const [form, setForm] = useState({ name: '', kind: 'spending' as 'spending' | 'income', group_id: groups[0]?.id ?? '' })
   const [adding, setAdding] = useState(false)
   const { busy, error, run } = useAction()
-  const groups: [string, string][] = [['spending', 'Spending'], ['income', 'Money in'], ['move', 'Moves, not spending']]
+  const kinds: [string, string][] = [['spending', 'Spending'], ['income', 'Money in'], ['move', 'Moves, not spending']]
+  const lots: [string, string, (c: Category) => boolean][] = [...groups.map((g): [string, string, (c: Category) => boolean] => [g.name, `Shared by ${g.people.filter((p) => p.joined).map((p) => p.name).join(', ')}`, (c) => c.group_id === g.id]),
+    ['Only you', 'Nobody else sees these names', (c) => c.mine], ['Built in', 'The app needs these', (c) => !c.mine && !c.group_id && !c.to_sort]]
   return <>
-    <Heading title="Categories" action="Add a category" onAction={() => setAdding(true)}>Both of you share one list of names. Neither sees what the other puts in them.</Heading>
-    {groups.map(([kind, label]) => { const rows = lists.categories.filter((c) => c.kind === kind && !c.to_sort)
-      return rows.length > 0 && <section key={kind}><h3 className="group">{label}</h3><ul className="chips">{rows.map((c) => <li key={c.id}><CategoryIcon name={c.name} />{c.name}</li>)}</ul></section> })}
-    {adding && <Sheet title="Add a category" onClose={() => setAdding(false)}><form onSubmit={submit(() => run(async () => { await call('categories', form); setForm({ ...form, name: '' }); setAdding(false); onDone() }))}>
+    <Heading title="Categories" action="Add a category" onAction={() => setAdding(true)}>A category belongs to a group or only to you. People in a group share its names, never what they put in them.</Heading>
+    {lots.map(([title, about, belongs], n) => { const rows = lists.categories.filter(belongs)
+      return rows.length > 0 && <section className="lot" key={groups[n]?.id ?? title}><h3>{title}</h3><p className="quiet">{about}.</p>
+        {kinds.map(([kind, label]) => { const some = rows.filter((c) => c.kind === kind)
+          return some.length > 0 && <div key={kind}><h4>{label}</h4><ul className="chips">{some.map((c) => <li key={c.id}><CategoryIcon name={c.name} />{c.name}</li>)}</ul></div> })}</section> })}
+    {adding && <Sheet title="Add a category" onClose={() => setAdding(false)}><form onSubmit={submit(() => run(async () => { await call('categories', { ...form, group_id: form.group_id || null }); setForm({ ...form, name: '' }); setAdding(false); onDone() }))}>
       <Field label="Name">{(id) => <input id={id} required maxLength={60} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />}</Field>
       <Choice legend="Used for" value={form.kind} options={[['spending', 'Spending'], ['income', 'Money in']]} onChange={(kind) => setForm({ ...form, kind })} />
+      {groups.length > 0 && <Field label="Who can use it">{(id) => <select id={id} value={form.group_id} onChange={(e) => setForm({ ...form, group_id: e.target.value })}>{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}<option value="">Only me</option></select>}</Field>}
       <Problem>{error}</Problem><button className="main" disabled={busy}>Add category</button></form></Sheet>}
   </>
-}
-
-function People({ hello, onDone }: { hello: Hello; onDone: () => void }) {
-  const [link, setLink] = useState<{ name: string; url: string }>()
-  const [copied, setCopied] = useState(false)
-  const { busy, error, run } = useAction()
-  const invite = (id: string, name: string) => run(async () => { setCopied(false); setLink({ name, url: location.origin + (await call<{ path: string }>(`people/${id}/invite`, {})).path }) })
-  const leave = (everywhere: boolean) => run(async () => { await call('sign-out?everywhere=' + everywhere, {}); onDone() })
-  return <><Heading title="People">Each of you sees only your own accounts, payments and emails.</Heading><Problem>{error}</Problem>
-    <ul className="plainlist card">{hello.people.map((p) => <li key={p.id}><Face person={p} /><span><b>{p.name}</b><small>{p.id === hello.me?.id ? 'You' : p.ready ? 'Has a password' : 'Has not joined yet'}</small></span>
-      {(p.id === hello.me?.id || !p.ready) && <button disabled={busy} onClick={() => invite(p.id, p.name)}>{p.id === hello.me?.id ? 'Change my password' : 'Make an invite link'}</button>}</li>)}</ul>
-    {link && <p className="invite">This link lets {link.name} choose a password. It works once, for seven days, on this Mac.<br /><code>{link.url}</code>
-      <button onClick={async () => { await navigator.clipboard.writeText(link.url); setCopied(true) }}>{copied ? 'Copied' : 'Copy link'}</button></p>}
-    <div className="actions"><button disabled={busy} onClick={() => leave(false)}>Sign out</button><button disabled={busy} onClick={() => leave(true)}>Sign out everywhere</button></div>
-  </>
-}
-
-function Heading({ title, action, onAction, children }: { title: string; action?: string; onAction?: () => void; children?: ReactNode }) {
-  return <><div className="head"><h2>{title}</h2>{action && <button onClick={onAction}><Plus size={18} weight="bold" aria-hidden="true" /> {action}</button>}</div>{children && <p className="quiet">{children}</p>}</>
 }
 
 function Mailboxes({ data, onDone }: { data: Settings; onDone: () => void }) {
@@ -159,7 +151,7 @@ function Mailboxes({ data, onDone }: { data: Settings; onDone: () => void }) {
     {adding && <Sheet title="Connect a mailbox" onClose={() => setAdding(false)}><AddMailbox onDone={() => { setAdding(false); onDone() }} /></Sheet>}</>
 }
 
-const SECTIONS: [string, string, Icon][] = [['mailboxes', 'Mailboxes', EnvelopeSimple], ['accounts', 'Accounts and cards', CreditCard], ['limits', 'Limits', Gauge], ['senders', 'Senders', Bank], ['categories', 'Categories', Tag], ['people', 'People', UsersThree], ['backups', 'Backups', ClockCounterClockwise]]
+const SECTIONS: [string, string, Icon][] = [['mailboxes', 'Mailboxes', EnvelopeSimple], ['accounts', 'Accounts and cards', CreditCard], ['limits', 'Limits', Gauge], ['senders', 'Senders', Bank], ['categories', 'Categories', Tag], ['people', 'People and groups', UsersThree], ['backups', 'Backups', ClockCounterClockwise]]
 
 /** Wide screens show the list beside the chosen section. A phone shows the list first, then one section at a time. */
 export function SettingsPage({ section, hello, lists, reloadLists, reloadHello }: { section?: string; hello: Hello; lists: Lists; reloadLists: () => void; reloadHello: () => void }) {
@@ -173,6 +165,6 @@ export function SettingsPage({ section, hello, lists, reloadLists, reloadHello }
     <nav className="sections" aria-label="Settings sections"><ul>{SECTIONS.map(([key, label, Glyph]) => <li key={key}><a href={'#/settings/' + key} aria-current={show === key ? 'page' : undefined}><Glyph size={20} aria-hidden="true" />{label}<CaretRight size={16} aria-hidden="true" /></a></li>)}</ul></nav>
     <div className="section"><Loaded load={load}>{(data) =>
       show === 'mailboxes' ? <Mailboxes data={data} onDone={done} /> : show === 'accounts' ? <Accounts lists={lists} onDone={done} /> : show === 'senders' ? <Senders data={data} onDone={done} />
-        : show === 'limits' ? <LimitSettings lists={lists} /> : show === 'backups' ? <BackupSettings /> : show === 'categories' ? <Categories lists={lists} onDone={done} /> : <People hello={hello} onDone={reloadHello} />}</Loaded></div>
+        : show === 'limits' ? <LimitSettings lists={lists} /> : show === 'backups' ? <BackupSettings /> : show === 'categories' ? <Categories lists={lists} onDone={done} /> : <PeopleAndGroups hello={hello} onDone={reloadHello} reloadLists={reloadLists} />}</Loaded></div>
   </div>
 }

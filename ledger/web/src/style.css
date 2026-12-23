@@ -1,10 +1,10 @@
 /* Warm cream, one ginger accent, one dark panel. --ginger is for marks and stripes; --accent is the deeper shade that carries text. */
 :root { color-scheme: light; --bg: #faf9f5; --card: #f2ede3; --field: #fffdf9; --ink: #1c1a17; --body: #3d3b36; --mut: #625f57; --line: #e3dccf; --hover: #e9e2d4; --edge: #8b8578;
-  --accent: #a34c2f; --press: #8a3d24; --on: #fffdf9; --ginger: #cc785c; --good: #2f6b3c; --bad: #a8322a; --badbg: #f9e6e0; --mark: #86500a; --one: #41648a; --two: #7a4d78;
+  --accent: #a34c2f; --press: #8a3d24; --on: #fffdf9; --ginger: #cc785c; --good: #2f6b3c; --bad: #a8322a; --badbg: #f9e6e0; --mark: #86500a; --blue: #41648a; --plum: #7a4d78; --green: #3f6f4a; --rust: #a34c2f; --teal: #2a6e6c; --gold: #7d6212; --rose: #a8476a; --slate: #5b6068;
   --panel: #211e1a; --panelink: #faf9f5; --panelmut: #b5aea2; --panelline: #4a443c; --ringing: #a34c2f;
   --serif: "Source Serif 4 Variable", ui-serif, Georgia, serif; --sans: system-ui, -apple-system, sans-serif }
 @media (prefers-color-scheme: dark) { :root { color-scheme: dark; --bg: #181613; --card: #25221e; --field: #1e1b18; --ink: #f7f3ea; --body: #ddd7cb; --mut: #aea799; --line: #38332c; --hover: #322d27; --edge: #7b7467;
-  --accent: #e39677; --press: #eeaa8e; --on: #221510; --ginger: #d98566; --good: #8cc894; --bad: #f0998d; --badbg: #3a221e; --mark: #e5b063; --one: #9dbbdb; --two: #d3a8d0;
+  --accent: #e39677; --press: #eeaa8e; --on: #221510; --ginger: #d98566; --good: #8cc894; --bad: #f0998d; --badbg: #3a221e; --mark: #e5b063; --blue: #9dbbdb; --plum: #d3a8d0; --green: #9ccaa5; --rust: #e39677; --teal: #86c5c1; --gold: #d9bd6c; --rose: #eba3bb; --slate: #b9bec6;
   --panel: #2b2722; --panelline: #4d463d; --ringing: #e39677 } }
 * { box-sizing: border-box }
 html { -webkit-text-size-adjust: 100% }
@@ -41,8 +41,15 @@ main:focus { outline: none }
 .top nav a[aria-current] { color: var(--ink); background: var(--card) }
 .top nav a[aria-current] svg { color: var(--accent) }
 .me { justify-self: end; display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--ink); text-decoration: none; font-weight: 550 }
-.face { flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--one); color: var(--bg); font: 600 .9375rem var(--sans) }
-.face.orange { background: var(--two) }
+.face { flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--slate); color: var(--bg); font: 600 .9375rem var(--sans) }
+/* The names are in people.py, COLORS. */
+.face.blue { background: var(--blue) }
+.face.plum { background: var(--plum) }
+.face.green { background: var(--green) }
+.face.rust { background: var(--rust) }
+.face.teal { background: var(--teal) }
+.face.gold { background: var(--gold) }
+.face.rose { background: var(--rose) }
 .app > main { width: 100%; max-width: 1200px; margin: 0 auto; padding: 44px 32px 96px }
 .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 20px; margin-bottom: 14px }
 .head h2 { margin: 0 }
@@ -171,12 +178,19 @@ textarea { display: block; resize: vertical }
 .link small { display: block }
 .link > svg { color: var(--mut) }
 .digits { font-variant-numeric: tabular-nums; color: var(--mut); text-align: right }
-.group { margin: 28px 0 10px }
+.lot { margin-top: 36px }
+.lot h3 + .quiet { margin-bottom: 6px }
+.lot h4 { font-size: .875rem; font-weight: 600; color: var(--mut); margin: 16px 0 8px }
+.myself { display: flex; align-items: center; gap: 14px; margin-bottom: 16px }
+.myself small { display: block }
+.plainlist + .actions { margin-top: 12px }
+.colors { border: 0; margin: 0 0 20px; padding: 0 }
+.colors div { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 4px }
+.colors label { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer }
+.colors input { margin: 0; accent-color: var(--accent); width: 18px; height: 18px }
 .chips { display: flex; flex-wrap: wrap; gap: 8px }
 .chips li { display: flex; align-items: center; gap: 8px; padding: 4px 16px 4px 6px; border-radius: 12px; background: var(--card); color: var(--ink) }
 .chips .badge { width: 34px; height: 34px; background: none }
-.invite { max-width: none }
-.invite code { display: block; overflow-wrap: anywhere; padding: 12px 14px; margin: 8px 0; border-radius: 8px; background: var(--card) }
 
 .settings { display: grid; grid-template-columns: 240px minmax(0, 680px); gap: 32px 64px }
 .settings > h1 { grid-column: 1 / -1 }
@@ -207,10 +221,7 @@ dialog::backdrop { background: rgb(24 20 16 / .5) }
 .door .brand { margin-bottom: 44px }
 .door h1 { margin-bottom: 22px }
 .door .main { width: 100% }
-.people { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 12px; margin-bottom: 24px }
-.people button { flex-direction: column; gap: 12px; padding: 24px 12px 20px; border: 2px solid transparent; border-radius: 12px; background: var(--card); font-size: 1.0625rem }
-.people .face { width: 60px; height: 60px; font: 430 1.75rem var(--serif) }
-.people button[aria-pressed=true] { border-color: var(--accent) }
+.door form + .quiet { margin-top: 24px }
 
 .waiting { display: grid; gap: 12px; margin-top: 26px }
 .waiting i { height: 56px; border-radius: 12px; background: var(--card) }

@@ -6,7 +6,7 @@ from psycopg import sql
 READER, WORKER, WEB = 'imap_receiver_runtime', 'tabby_worker', 'tabby_web'
 OWNED = ('ledger.accounts', 'ledger.account_numbers', 'ledger.payees', 'ledger.payee_keys', 'ledger.entries',
          'ledger.postings', 'ledger.email_results', 'ledger.evidence', 'ledger.audit', 'mailroom.mailboxes',
-         'mailroom.senders', 'mailroom.unlisted_senders')
+         'mailroom.senders', 'mailroom.unlisted_senders', 'ledger.categories', 'ledger.group_members')
 
 
 def login(db, role, password_file):
@@ -45,7 +45,7 @@ def provision(db, worker_password_file, web_password_file):
             db.execute(sql.SQL('GRANT EXECUTE ON FUNCTION ledger.me() TO {}').format(name))
         for role in (WORKER, WEB):
             db.execute(sql.SQL('GRANT USAGE ON SCHEMA ledger TO {}').format(sql.Identifier(role)))
-            db.execute(sql.SQL('GRANT EXECUTE ON FUNCTION ledger.record(uuid,text,text,text,jsonb), ledger.audit_break() TO {}')
+            db.execute(sql.SQL('GRANT EXECUTE ON FUNCTION ledger.record(uuid,text,text,text,jsonb), ledger.audit_break(), ledger.my_groups() TO {}')
                        .format(sql.Identifier(role)))
 
         # Reader: the only one that can see a sealed login.
@@ -55,14 +55,14 @@ def provision(db, worker_password_file, web_password_file):
         for table in ('mailroom.mailboxes', 'mailroom.senders', 'mailroom.unlisted_senders'):
             policy(db, table, READER)
 
-        # Worker: files mail for both people. Cannot change mail, logins or people.
+        # Worker: files mail for everybody. Cannot change mail, logins or people.
         db.execute(f'GRANT USAGE ON SCHEMA imap_receiver TO {WORKER}')
         db.execute(f'GRANT SELECT ON imap_receiver.emails TO {WORKER}')
         db.execute(f'GRANT SELECT(id,account_id) ON imap_receiver.mailboxes TO {WORKER}')
         db.execute(f'GRANT SELECT(id,imap_host) ON imap_receiver.accounts TO {WORKER}')
         db.execute(f'GRANT SELECT ON mailroom.mailboxes,mailroom.senders TO {WORKER}')
         db.execute(f'GRANT SELECT(id,name) ON ledger.people TO {WORKER}')
-        db.execute(f'GRANT SELECT ON ledger.accounts,ledger.account_numbers,ledger.categories,ledger.payees,ledger.payee_keys TO {WORKER}')
+        db.execute(f'GRANT SELECT ON ledger.accounts,ledger.account_numbers,ledger.categories,ledger.group_members,ledger.payees,ledger.payee_keys TO {WORKER}')
         db.execute(f'GRANT SELECT,INSERT ON ledger.entries,ledger.postings,ledger.evidence TO {WORKER}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE,DELETE ON ledger.email_results TO {WORKER}')
         for table in OWNED:
@@ -71,8 +71,13 @@ def provision(db, worker_password_file, web_password_file):
 
         # Web app: the signed-in person's rows. No access to stored mail except through the view.
         db.execute(f'GRANT SELECT ON ledger.people,ledger.categories,ledger.my_emails,mailroom.my_mailboxes TO {WEB}')
-        db.execute(f'GRANT UPDATE(password_hash) ON ledger.people TO {WEB}')
+        db.execute(f'GRANT UPDATE(password_hash,name,color) ON ledger.people TO {WEB}')
         db.execute(f'GRANT INSERT ON ledger.categories TO {WEB}')
+        # The rules on these two tables decide which rows: see migration 003.
+        db.execute(f'GRANT SELECT,UPDATE(name) ON ledger.groups TO {WEB}')
+        db.execute(f'GRANT SELECT,INSERT,UPDATE(joined_at),DELETE ON ledger.group_members TO {WEB}')
+        db.execute(f'GRANT SELECT ON ledger.my_group_people,ledger.my_invitations TO {WEB}')
+        db.execute(f'GRANT EXECUTE ON FUNCTION ledger.make_group(text),ledger.leave_group(uuid) TO {WEB}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE,DELETE ON ledger.sessions,ledger.invites TO {WEB}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE ON ledger.accounts,ledger.account_numbers,ledger.payees,ledger.payee_keys,ledger.entries TO {WEB}')
         db.execute(f'GRANT SELECT,INSERT,DELETE ON ledger.postings TO {WEB}')

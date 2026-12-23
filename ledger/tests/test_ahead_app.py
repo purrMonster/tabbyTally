@@ -1,15 +1,15 @@
-"""Balance ahead, dates, limits and backups in the web app, used as two people."""
+"""Balance ahead, dates, limits and backups in the web app, used as different people."""
 from datetime import datetime, timedelta
 from unittest import mock
 
 from tabby_ledger import ahead_api, private_import
 from .support import IST, card, mail, upi
-from .test_api import Web
+from .test_api import WebCase
 
 NOW = datetime(2026, 12, 23, 10, 30, tzinfo=IST)
 
 
-class AheadApp(Web):
+class AheadApp(WebCase):
     def setUp(self):
         super().setUp()
         patch = mock.patch.object(ahead_api, 'now', lambda: NOW)
@@ -110,9 +110,11 @@ class AheadApp(Web):
         other = self.ask('GET', 'ahead', app=self.ravi_app)
         self.assertEqual((other['items'], other['plans'], [a['now'] for a in other['accounts']]), ([], [], [None]))
         self.assertEqual(self.ask('GET', 'limits', app=self.ravi_app)['limits'], [])
+        his = self.ask('POST', 'categories', dict(name='Fruit'), app=self.ravi_app)['id']
         for method, path, body, status in (('POST', f'plans/{plan}/remove', {}, 404), ('POST', f'plans/{plan}/mark', dict(due_on='2027-01-10', state='paid'), 404),
                                            ('PUT', f'plans/{plan}', dict(name='x', kind='date', first_on='2027-01-01'), 404), ('POST', f'limits/{limit}/remove', {}, 404),
-                                           ('PUT', f'limits/{limit}', dict(name='x', amount='5', every='week', category_ids=[groceries]), 404),
+                                           ('PUT', f'limits/{limit}', dict(name='x', amount='5', every='week', category_ids=[his]), 404),
+                                           ('POST', 'limits', dict(name='x', amount='5', every='week', category_ids=[groceries]), 400),
                                            ('POST', f'accounts/{self.bank}/balance', {'amount': '1'}, 400), ('POST', f'accounts/{self.bank}/floor', {'amount': '1'}, 400)):
             self.ask(method, path, body, self.ravi_app, status)
         self.plan(self.ravi_app, 400)
@@ -151,13 +153,10 @@ class AheadApp(Web):
         self.assertEqual(self.ask('GET', 'backups')['late'], True)
 
     def test_a_private_list_starts_it_once(self):
-        data = dict(categories=[dict(name='Pocket money', kind='spending')], people=[dict(name='Asha', balances=[dict(account='HDFC savings', paise=123400, counted_at='2026-12-20T18:00:00+05:30')],
+        data = dict(people=[dict(name='Asha', categories=[dict(name='Pocket money', kind='spending')], balances=[dict(account='HDFC savings', paise=123400, counted_at='2026-12-20T18:00:00+05:30')],
             plans=[dict(name='Rent', kind='bill', account='HDFC savings', paise=100000, first_on='2027-01-01'), dict(name='Renewal', kind='date', every='once', first_on='2027-04-30')],
             limits=[dict(name='Pocket money', paise=310000, every='month', categories=['Pocket money'])])])
         self.assertEqual({k: v for k, v in private_import.load(self.db, data).items() if v}, dict(categories=1, balances=1, plans=2, limits=1))
         self.ask('POST', f"plans/{next(p['id'] for p in self.view()[0]['plans'] if p['name'] == 'Rent')}/remove", {})
         self.assertEqual({k: v for k, v in private_import.load(self.db, data).items() if v}, {})
         self.assertEqual((self.view()[1]['now'], [p['name'] for p in self.view()[0]['plans']]), (123400, ['Renewal']))
-
-
-del Web
