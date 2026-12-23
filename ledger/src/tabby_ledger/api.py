@@ -20,8 +20,8 @@ from .database import record
 
 SITE = os.environ.get('WEB_URL', 'http://localhost:8790').rstrip('/')
 SECURE = SITE.startswith('https://')
-# The container's own health check asks for localhost.
-HOSTS = {'localhost', '127.0.0.1', urlsplit(SITE).hostname}
+# The container's own health check asks for localhost. ALSO_CALLED is for other containers next to this one, such as tabbytally.
+HOSTS = {'localhost', '127.0.0.1', urlsplit(SITE).hostname, *os.environ.get('ALSO_CALLED', '').lower().split()}
 # Two ways to sign in. Each can be off, but not both.
 PASSWORDS = os.environ.get('PASSWORD_SIGN_IN', '1') != '0'
 PROVIDER = oidc.from_settings(SITE)

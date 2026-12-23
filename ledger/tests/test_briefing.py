@@ -128,3 +128,9 @@ class Briefing(WebCase):
         third = self.script('briefing-key', 'asha')
         people.lock(self.db, self.asha)
         self.read(third, 401)
+
+    def test_a_program_next_to_it_may_use_the_container_name(self):
+        ask = lambda host: self.browser().get('/api/briefing', headers={'host': host}).status_code
+        self.assertEqual(ask('tabbytally:8790'), 421)
+        with mock.patch.object(api, 'HOSTS', api.HOSTS | {'tabbytally'}):
+            self.assertEqual((ask('tabbytally:8790'), ask('evil.example:8790')), (401, 421))

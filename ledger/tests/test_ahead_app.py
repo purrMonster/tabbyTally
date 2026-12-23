@@ -149,7 +149,9 @@ class AheadApp(WebCase):
         self.assertEqual(self.view()[0]['quiet'], [{'account': 'HDFC card', 'days': 16, 'usual': 1, 'last': '2026-12-07'}])
 
     def test_backups_are_shown_and_missed(self):
-        self.assertEqual(self.ask('GET', 'backups'), {'copies': [], 'late': True})
+        self.assertEqual(self.ask('GET', 'backups'), {'copies': [], 'elsewhere': None, 'late': True})
+        with mock.patch.object(ahead_api, 'BACKUPS_BY', 'the nightly job'):
+            self.assertEqual(self.ask('GET', 'backups'), {'copies': [], 'elsewhere': 'the nightly job', 'late': False})
         self.db.execute("INSERT INTO ledger.backups(taken_at,file,bytes,checked) VALUES (%s,'ledger-1.dump',5,true)", (NOW - timedelta(hours=8),))
         self.assertEqual(self.ask('GET', 'backups')['late'], False)
         self.db.execute("INSERT INTO ledger.backups(taken_at,file,bytes,checked) VALUES (%s,'ledger-2.dump',5,false)", (NOW,))

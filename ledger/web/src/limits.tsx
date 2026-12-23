@@ -58,6 +58,7 @@ const size = (bytes: number) => (bytes < 1e6 ? `${Math.max(1, Math.round(bytes /
 
 export function BackupSettings() {
   const load = useLoad<Backups>('backups', 60)
+  if (load.data?.elsewhere) return <><h2>Backups</h2><p>Copies of your records are made outside the app, by {load.data.elsewhere}. The app cannot see whether they worked, so check them there.</p><p className="quiet">Mailbox passwords are sealed inside them. After a restore on another computer they are typed in again.</p></>
   return <><h2>Backups</h2><p className="quiet">Every night this Mac saves a copy of your records, then opens it again to check that it works. If the Mac is asleep, the copy is made after it wakes.</p>
     <Loaded load={load}>{(data) => <>{data.late && <div className="ask bad"><h3>{data.copies.length ? 'The last good copy is more than two days old' : 'No copy yet'}</h3><p>Turn nightly copies on with <code>nightly.sh on</code> in the app’s ledger folder.</p></div>}
       {data.copies.length > 0 && <ul className="plainlist card">{data.copies.map((c) => <li key={c.taken_at}><span><b>{moment(c.taken_at)}</b><small>{c.file}, {size(c.bytes)}</small></span><span className={c.checked ? undefined : 'mark'}>{c.checked ? 'Opened and checked' : 'Could not be opened'}</span></li>)}</ul>}

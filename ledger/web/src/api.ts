@@ -61,7 +61,7 @@ export type Limit = {
   period: number; following: number | null; state: 'fine' | 'close' | 'over'; even: number | null; weeks: { first: string; paise: number }[]
 }
 export type Limits = { limits: Limit[]; unsorted: { n: number; paise: number }; started: boolean; today: string }
-export type Backups = { copies: { taken_at: string; file: string; bytes: number; checked: boolean }[]; late: boolean }
+export type Backups = { copies: { taken_at: string; file: string; bytes: number; checked: boolean }[]; elsewhere: string | null; late: boolean }
 export type Email = { subject: string | null; sender: string | null; arrived: string | null; text: string }
 
 export class Failure extends Error {

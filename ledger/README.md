@@ -62,6 +62,13 @@ There are two ways, and either can be switched off. The settings go in a file ca
 | `OIDC_NAME` | The name on the button | `Authelia` |
 | `OIDC_SIGNUP` | `1` makes an empty account for everyone the provider lets in | Only people added with `people.sh` |
 
+On a server, two more settings of the web service help. They are not in `compose.yaml`; a stack of your own sets them:
+
+| Setting | What it does | Without it |
+|--|--|--|
+| `ALSO_CALLED` | Other names the app answers to, with spaces between, such as `tabbytally` for a container next to it | Only `WEB_URL`'s name and localhost |
+| `BACKUPS_BY` | Who makes the copies there, in words for the page. Today stops asking for `backup.sh`'s own | The app expects `backup.sh` |
+
 The app does not start when both ways are off, or when `OIDC_ISSUER` is set without a secret. Without Compose, the image also takes `OIDC_CLIENT_SECRET_FILE`, the path of a file with the secret.
 
 **The client in Authelia.** Make the secret with `authelia crypto hash generate pbkdf2 --variant sha512 --random --random.length 72`. Authelia keeps the hash, the app gets the secret itself.

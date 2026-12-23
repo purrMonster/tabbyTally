@@ -1,5 +1,6 @@
 """Balance ahead, important dates, limits and the last backup."""
 from datetime import date, datetime, timedelta
+import os
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -12,6 +13,8 @@ from .database import record
 
 routes = APIRouter(prefix='/api')
 RUPEES = r'^[0-9][0-9,]{0,17}(\.[0-9]{1,2})?$'
+# Who makes the copies when it is not backup.sh, in words for the page. The app cannot see those copies, so it does not call them late.
+BACKUPS_BY = os.environ.get('BACKUPS_BY', '').strip()
 KINDS = '^(in|bill|card|loan|move|everyday|date)$'
 
 
@@ -294,4 +297,4 @@ def remove_limit(limit_id: UUID, me=Depends(signed_in), db=Depends(database)):
 @routes.get('/backups')
 def backups(me=Depends(signed_in), db=Depends(database)):
     rows = db.execute('SELECT taken_at,file,bytes,checked FROM ledger.backups ORDER BY id DESC LIMIT 14').fetchall()
-    return {'copies': rows, 'late': not rows or not rows[0]['checked'] or now() - rows[0]['taken_at'] > timedelta(hours=50)}
+    return {'copies': rows, 'elsewhere': BACKUPS_BY or None, 'late': not BACKUPS_BY and (not rows or not rows[0]['checked'] or now() - rows[0]['taken_at'] > timedelta(hours=50))}

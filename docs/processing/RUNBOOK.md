@@ -2172,6 +2172,9 @@ its `docs/INTEGRATIONS.md`.
   Ahead and Limits pages, so the numbers cannot drift apart.
 - *A key of its own.* `people.sh briefing-key NAME` prints it once. The database keeps a
   fingerprint (migration 005). A new key replaces the old one; `--off` and `lock` stop it.
+- *Two settings for a server.* `ALSO_CALLED` lets a container next to the app, such as luwak,
+  use its container name. `BACKUPS_BY` says who else makes the copies, so that Today does not
+  say "Your records are not backed up" where the fleet's own backup does it.
 - *A test that broke with the calendar.* `test_one_time_paid_changed_and_undone` failed from 24
   December on `main` too, because it marked a payment as made the day before the database's
   clock said the plan was typed in. The test now sets that moment itself. The app was right.
