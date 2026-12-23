@@ -2153,8 +2153,9 @@ actionlint finds no errors in the two workflows.
 **How to undo.** Before the tag: `git revert`. After it: delete the GitHub release and the
 package version, which does not reach copies people already downloaded.
 
-**Not checked.** The workflows on GitHub, because nothing was pushed. An upgrade from one
+**Not checked.** The release workflow on GitHub, which only runs for a tag. An upgrade from one
 published version to the next, because there is only one.
 
-**Where we stopped / next step, all by the owner:** say whether to push the branch; merge it;
-push the tag `v0.1.0`; make the package public once. Then the stack for a node can be written.
+**Where we stopped / next step, all by the owner:** the owner asked for the pull request on
+23 December 2026, after one more full check. Merge it; push the tag `v0.1.0`; make the package
+public once. Then the stack for a node can be written.
