@@ -2,7 +2,7 @@
 
 The household ledger: a mail reader that opens only listed senders, a double-entry ledger built from bank alerts, and a web app. For two people from the start, on one computer for now.
 
-Status: stage 1, built and tested with made-up mail. It has not yet read a real mailbox.
+Status: stage 1 and the first part of the next step (balance ahead, dates, limits, nightly copies), built and tested with made-up mail. It has not yet read a real mailbox.
 
 ## Start it
 
@@ -14,7 +14,30 @@ You need Docker Desktop.
 
 It opens `http://localhost:8790`. Only this computer can reach that address. `./start.sh seed.json` also loads people, accounts, categories and payee names from a private file; its shape is in `src/tabby_ledger/private_import.py`. Without a seed file, add the first person with `docker compose run --rm setup person "Name"`, then run `./start.sh` again.
 
-`./backup.sh FOLDER` saves everything recorded so far.
+## Copies
+
+On a Mac, `./nightly.sh on` makes a copy every night and `./nightly.sh off` stops it. `./nightly.sh now` makes one at once. The copies are in `~/Library/Application Support/tabbyTally/backups`: the newest 14, and the first of each month for a year. If the Mac was asleep or Docker was closed, the copy is made at the next chance.
+
+Every copy is opened again in a throwaway database without network, and its records are counted against the ledger. The result is shown under Settings, Backups, and Today warns when there has been no good copy for two days. The copies are on the same disk as the ledger, so take one to another disk now and then.
+
+`./backup.sh FOLDER` makes and checks a single copy in any folder.
+
+To restore one, start the app on the new computer, then:
+
+```bash
+docker compose stop web worker reader
+docker compose exec -T postgres pg_restore -U postgres -d tabbytally --clean --if-exists < COPY.dump
+docker compose up -d
+```
+
+Mailbox passwords in a copy stay sealed. On another computer they are typed in again.
+
+## Balance ahead, dates and limits
+
+- **Ahead** starts from a balance you type and adds pay, bills, card bills, instalments and everyday spending day by day. The careful line counts bills before money in, uses the higher amount for a bill and the lower for income, and leaves out late income. It warns when an account that pays bills goes under the least you want to keep in it (5,000 rupees until you change it).
+- A payment in the ledger within 10 days and 2% of a planned one marks it as paid. Once an account's bank emails are read, the ledger keeps its balance current.
+- **Limits** are for a week, a month or a year. A monthly limit is shared out over the weeks that are left, so a costly week makes the next ones smaller. Only the person's own payments count.
+- Reminders are shown on the page only.
 
 ## How an email becomes an entry
 
@@ -63,4 +86,4 @@ After adding a template: `docker compose run --rm setup read-again`.
 
 ## Not here yet
 
-Bills and pings, shared costs, budgets, statements closing the month, and hosting. A foreign-currency purchase is listed without a rupee amount, and is not in the month's total, until there is one.
+Bills and pings, reminders on the phone, shared costs, search and export, statements closing the month, and hosting. A foreign-currency purchase is listed without a rupee amount, and is not in the month's total, until there is one.

@@ -46,6 +46,7 @@ main:focus { outline: none }
 .app > main { width: 100%; max-width: 1200px; margin: 0 auto; padding: 44px 32px 96px }
 .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 20px; margin-bottom: 14px }
 .head h2 { margin: 0 }
+.head > a:not(.button) { display: inline-flex; align-items: center; min-height: 44px }
 
 button, .button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: 600 .9375rem/1.3 var(--sans); color: var(--ink); background: var(--bg); border: 1px solid var(--edge); border-radius: 8px;
   min-height: 44px; padding: 8px 18px; cursor: pointer; text-decoration: none; touch-action: manipulation }
@@ -166,7 +167,7 @@ textarea { display: block; resize: vertical }
 .link:is(button) { display: flex; justify-content: flex-start; gap: 14px; width: 100%; padding: 9px 14px; border: 0; background: none; font: inherit; color: var(--body); text-align: left }
 .link .badge { background: var(--bg) }
 .link:is(button):hover { background: var(--hover) }
-.link > span:nth-child(2) { flex: 1; min-width: 0 }
+.link > span:nth-child(2):not(.amount) { flex: 1; min-width: 0 }
 .link small { display: block }
 .link > svg { color: var(--mut) }
 .digits { font-variant-numeric: tabular-nums; color: var(--mut); text-align: right }
@@ -262,4 +263,88 @@ dialog::backdrop { background: rgb(24 20 16 / .5) }
   @keyframes arrive { from { transform: translateX(40px); opacity: 0 } }
   @media (max-width: 760px) { dialog[open] { animation-name: rise } }
   @keyframes rise { from { transform: translateY(60px); opacity: 0 } }
+}
+
+/* ahead: the balance line, what is due, and what is left to spend */
+.controls { display: flex; flex-wrap: wrap; gap: 0 28px; align-items: flex-end; margin-top: 22px }
+.controls .field { flex: 0 1 280px }
+.controls + .panel { margin-top: 6px }
+.panel:has(.ahead) { grid-template-columns: minmax(230px, 1fr) 3fr; align-items: center }
+.panel.start { grid-template-columns: 1fr }
+.start h2 { font-size: 2rem; color: var(--panelink) }
+.start p { max-width: 54ch; margin-bottom: 24px }
+.start .main { background: var(--ginger); border-color: var(--ginger); color: #221510 }
+.start .main:hover { background: #dd9076; border-color: #dd9076 }
+.ahead { margin: 0; min-width: 0 }
+.plot { position: relative; height: 230px; padding-left: 52px }
+.plot .field { position: relative; height: 100%; margin: 0; touch-action: pan-y; cursor: crosshair }
+.plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible }
+.plot path, .plot line { fill: none; vector-effect: non-scaling-stroke; stroke-width: 2; stroke-linejoin: round }
+.plot .careful { stroke: var(--ginger) }
+.plot .likely { stroke: var(--panelmut) }
+.plot .wash { fill: var(--ginger); fill-opacity: .1; stroke: none }
+.plot .floor { stroke: var(--panelmut); stroke-width: 1.5; stroke-dasharray: 6 4 }
+.grid { position: absolute; left: 52px; right: 0; border-top: 1px solid var(--panelline); opacity: .7 }
+.grid.zero { opacity: 1 }
+.grid b { position: absolute; right: calc(100% + 10px); top: -.7em; font: 400 .8125rem/1.4 var(--sans); color: var(--panelmut); font-variant-numeric: tabular-nums }
+.low { position: absolute; width: 12px; height: 12px; margin: -6px; border-radius: 50%; background: var(--ginger); border: 2px solid var(--panel); pointer-events: none }
+.cross { position: absolute; inset: 0 auto 0; border-left: 1px solid var(--panelink); pointer-events: none }
+.tip { position: absolute; top: 0; z-index: 2; width: max-content; max-width: min(230px, 48%); padding: 10px 12px; border-radius: 8px; background: var(--bg); font-size: .875rem; pointer-events: none; box-shadow: 0 6px 20px rgb(0 0 0 / .35) }
+.panel .tip p { margin: 0; color: var(--body) }
+.tip b { font-variant-numeric: tabular-nums }
+.tip .what { font-size: .8125rem }
+.key { display: inline-flex; align-items: center; gap: 8px }
+.tip .key { display: flex }
+.key::before { content: ''; flex: none; width: 16px; border-top: 2px solid var(--ginger) }
+.key.likely::before { border-color: var(--panelmut) }
+.key.least::before { border-top: 1.5px dashed var(--panelmut) }
+.when { position: relative; height: 1.4rem; margin: 6px 0 0 52px; font-size: .8125rem; color: var(--panelmut) }
+.when span { position: absolute; white-space: nowrap }
+.when .end { right: 0 }
+.ahead figcaption { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 8px 0 0 52px; font-size: .875rem; color: var(--panelmut) }
+.ahead details { margin: 4px 0 0 52px; font-size: .875rem; color: var(--panelmut) }
+.ahead summary { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px }
+.ahead table { width: 100%; border-collapse: collapse; color: var(--panelink); font-variant-numeric: tabular-nums }
+.ahead th, .ahead td { padding: 5px 0; text-align: right; font-weight: 400; border-top: 1px solid var(--panelline) }
+.ahead th:first-child { text-align: left }
+.ahead thead th { color: var(--panelmut); border: 0 }
+.due li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px }
+.due .link:is(button) { flex: 1 1 200px; width: auto; min-width: 0; margin: 0 -12px; padding: 8px 12px; border-radius: 12px }
+.due .link > .amount { margin-left: auto }
+.due .link > span:not(.on, .amount) { flex: 1; min-width: 0 }
+.on:is(span) { flex: 0 0 3.6rem }
+.on b { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap }
+.due .link small.mark { color: var(--mark) }
+.due .problem { flex-basis: 100% }
+.due .over b, .due .over .amount { color: var(--mut); font-weight: 450 }
+.ask .due { margin: 2px 0 -6px }
+.pair { display: grid; grid-template-columns: 3fr 2fr; gap: 0 12px; align-items: start; border: 0; margin: 0 0 10px; padding: 0 }
+.pair legend { font-size: 1rem; color: var(--ink) }
+.weekly { margin-top: 40px }
+.limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 28px 40px }
+.limits li { display: flex; flex-direction: column }
+.limits h3 { margin: 0 }
+.limits .grand { font-size: 2.5rem; line-height: 1.15; letter-spacing: -.025em; margin: 4px 0 0; font-variant-numeric: lining-nums }
+.limits .grand small { font: 550 1rem var(--sans); color: var(--mut) }
+.limits .over .grand, .limits .over .grand small { color: var(--bad) }
+.limits .until { margin: 0 0 12px; color: var(--mut) }
+.gauge { height: 6px; margin-bottom: 12px; border-radius: 9px; background: var(--hover) }
+.gauge i { display: block; height: 100%; border-radius: 9px; background: var(--ginger) }
+.close .gauge i { background: var(--mark) }
+.over .gauge i { background: var(--bad) }
+.limits .weeks { display: grid; grid-template-columns: repeat(4, 14px) 1fr; gap: 4px; align-items: end; height: 40px; margin-top: auto }
+.weeks span { display: flex; align-items: flex-end; height: 100% }
+.weeks span i { width: 100%; border-radius: 3px 3px 0 0; background: var(--edge); opacity: .65 }
+.weeks span:nth-child(4) i { opacity: 1 }
+.weeks small { margin-left: 10px; line-height: 1.3 }
+.picks { border: 0; margin: 0 0 16px; padding: 0 }
+.picks .check { margin: 0 }
+@media (max-width: 1020px) { .panel:has(.ahead) { grid-template-columns: minmax(0, 1fr) } }
+@media (max-width: 760px) {
+  .controls .field { flex-basis: 100% }
+  .plot { height: 200px; padding-left: 42px }
+  .grid { left: 42px }
+  .when, .ahead figcaption, .ahead details { margin-left: 42px }
+  .tip { max-width: 78% }
+  .when span:nth-child(3) { display: none }
 }

@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react'
-import { boxState, call, day, moment, money, REASONS, type Entry, type Lists, type Question, type Today, type Totals, type Unlisted } from './api'
+import { accountNames, dueWords, ItemRow, shortfall, useItemSheets } from './ahead'
+import { boxState, call, date, day, moment, money, REASONS, type Ahead, type Backups, type Entry, type Limits, type Lists, type Question, type Today, type Totals, type Unlisted } from './api'
 import { EntryList, EntrySheet, PaymentSheet, QuestionCard, ShowEmail } from './entries'
 import { CaretLeft, CaretRight, Cat, Plus } from './icons'
+import { LimitCards } from './limits'
 import { MonthPanel, WhereItWent } from './month'
 import { Field, Loaded, Problem, Sheet, useAction, useLoad } from './ui'
 
@@ -24,25 +26,40 @@ function SetAside({ onClose }: { onClose: () => void }) {
 
 export function TodayPage({ lists, reloadLists }: { lists: Lists; reloadLists: () => void }) {
   const load = useLoad<Today>('today', 20)
+  const ahead = useLoad<Ahead>('ahead?days=30', 60)
+  const limits = useLoad<Limits>('limits', 60)
+  const backups = useLoad<Backups>('backups', 600)
+  const names = accountNames(lists)
+  const { openItem, sheets } = useItemSheets(ahead.data, names, () => void ahead.reload())
   const [entry, setEntry] = useState<string>()
   const [aside, setAside] = useState(false)
   const [all, setAll] = useState(false)
-  const done = () => { void load.reload(); reloadLists() }
+  const done = () => { void load.reload(); void ahead.reload(); void limits.reload(); reloadLists() }
   return <Loaded load={load}>{(t) => {
     const month = new Date(t.date + 'T00:00:00').toLocaleDateString('en-IN', { month: 'long' })
     const broken = t.mailboxes.filter((b) => boxState(b).tone === 'bad')
     const questions = all ? t.questions : t.questions.slice(0, 5)
-    const waiting = broken.length + t.questions.length + t.unlisted.length + (t.chain_ok ? 0 : 1)
+    const due = (ahead.data?.items ?? []).filter((i) => i.state === 'open' && (i.late || i.soon))
+    const next = (ahead.data?.items ?? []).filter((i) => i.state === 'open' && !i.late && !i.soon).slice(0, 5)
+    const low = (ahead.data?.accounts ?? []).flatMap((a) => { const found = shortfall(a, t.date); return found ? [{ id: a.id, ...found }] : [] })
+    const quiet = ahead.data?.quiet ?? []
+    const unsaved = backups.data?.late && t.recent.length > 0
+    const waiting = broken.length + t.questions.length + t.unlisted.length + (t.chain_ok ? 0 : 1) + due.length + low.length + quiet.length + (unsaved ? 1 : 0)
     return <>
       <h1>{day(t.date, true)}</h1>
       {t.mailboxes.length || t.recent.length || t.month.days.length ? <MonthPanel month={t.date.slice(0, 7)} today={t.date} totals={t.month} name={month} />
         : <section className="panel welcome"><div><h2>Connect a mailbox to begin</h2>
           <p>The app reads bank alerts from your mailbox and writes the ledger from them. It opens only mail from the senders on your list.</p>
           <a className="button main" href="#/settings/mailboxes">Connect a mailbox</a></div><Cat size={220} weight="fill" aria-hidden="true" /></section>}
+      {limits.data && limits.data.limits.length > 0 && limits.data.started && <LimitCards data={limits.data} />}
       <div className="split"><div>
         {waiting > 0 && <section aria-labelledby="needs"><h2 id="needs">Needs you</h2><ul className="asks">
           {!t.chain_ok && <li className="ask bad"><h3>The history was altered</h3><p>A past record no longer matches its fingerprint. Someone or something changed the database outside this app. Restore the last backup.</p></li>}
           {broken.map((b) => <li className="ask bad" key={b.id}><h3>{b.username}</h3><p>{boxState(b).text}</p><div className="actions"><a className="button" href="#/settings/mailboxes">Open settings</a></div></li>)}
+          {low.map((w) => <li className="ask bad" key={w.id}><h3>{w.title}</h3><p>{w.text}</p><div className="actions"><a className="button" href="#/ahead">See the days</a></div></li>)}
+          {due.length > 0 && <li className="ask"><h3>Due about now</h3><ul className="due">{due.map((i) => <ItemRow key={i.plan_id + i.due_on} item={i} names={names} onOpen={openItem} onDone={() => void ahead.reload()} />)}</ul></li>}
+          {quiet.map((q) => <li className="ask" key={q.account}><h3>{q.account} has gone quiet</h3><p>No payment email for {q.days} days, since {date(q.last)}. Before this it was never more than {q.usual}. If you did use it, the bank may have changed or stopped its emails.</p></li>)}
+          {unsaved && <li className="ask bad"><h3>Your records are not backed up</h3><p>There is no good copy from the last two days.</p><div className="actions"><a className="button" href="#/settings/backups">See backups</a></div></li>}
           {questions.map((q) => <QuestionCard key={q.email_id} question={q} lists={lists} onDone={done} />)}
           {t.questions.length > questions.length && <li><button onClick={() => setAll(true)}>Show {t.questions.length - questions.length} more</button></li>}
           {t.unlisted.length > 0 && <li className="ask"><h3>New senders that may be banks or shops</h3><p>Their emails have not been opened. Allow the ones that tell you about payments.</p>
@@ -51,6 +68,8 @@ export function TodayPage({ lists, reloadLists }: { lists: Lists; reloadLists: (
         <section><h2>Last seven days</h2>
           {t.recent.length ? <EntryList entries={t.recent} onOpen={setEntry} /> : <p className="quiet">{t.mailboxes.length ? 'No payments in the last seven days.' : 'Payments appear here once a mailbox is connected.'}</p>}</section>
       </div><aside>
+        {ahead.data && <section><div className="head"><h2>Coming up</h2><a href="#/ahead">See ahead</a></div>{next.length ? <ul className="plainlist">{next.map((i) => <li key={i.plan_id + i.due_on}><span><b>{i.name}</b><small>{dueWords(i, t.date).replace(/^on /, '').replace(/^t/, 'T')}</small></span>{i.paise !== null && <span className={i.kind === 'in' ? 'amount in' : 'amount'}>{i.kind === 'in' && '+'}{money(i.paise).replace('.00', '')}</span>}</li>)}</ul>
+          : <p className="quiet">{ahead.data.plans.length ? 'Nothing else in the next 30 days.' : 'Add your pay, bills and card dates to see tight days before they come.'}</p>}</section>}
         {t.month.categories.length > 0 && <WhereItWent categories={t.month.categories} />}
         {t.mailboxes.length > 0 ? <section><h2>Mail</h2>
           <ul className="plainlist">{t.mailboxes.map((b) => <li key={b.id}><span><b>{b.username}</b><small>{boxState(b).text}. {b.stored} {b.stored === 1 ? 'email' : 'emails'} kept.</small></span></li>)}</ul>
@@ -58,6 +77,7 @@ export function TodayPage({ lists, reloadLists }: { lists: Lists; reloadLists: (
         </section> : <section><h2>Ready and waiting</h2><p className="quiet">{lists.accounts.length} accounts and cards, {lists.payees.length} payee names and {lists.categories.filter((c) => !c.to_sort).length} categories are loaded.</p>
           <p><a href="#/settings/accounts">See your accounts</a></p></section>}
       </aside></div>
+      {sheets}
       {entry && <EntrySheet id={entry} lists={lists} onClose={() => setEntry(undefined)} onChange={done} />}
       {aside && <SetAside onClose={() => setAside(false)} />}
     </>

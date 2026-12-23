@@ -34,6 +34,31 @@ export type Detail = {
   proof: { email_id: string; rule: string; inferred: string[] | null; subject: string; sender: string; arrived: string }[]
   history: { at: string; actor: string; action: string; detail: Record<string, unknown> }[]
 }
+export type Plan = {
+  id: string; name: string; kind: string; account_id: string | null; to_account_id: string | null; paise: number | null; careful_paise: number | null
+  every: string; first_on: string; last_on: string | null; weekend: string; remind_days: number; note: string
+}
+export type Item = {
+  plan_id: string; due_on: string; day: string; name: string; kind: string; every: string; account_id: string | null; to_account_id: string | null
+  paise: number | null; careful: number | null; changed: boolean; state: 'open' | 'paid' | 'skipped' | 'seen'; late: boolean; soon: boolean; note: string
+}
+export type Point = { day: string; likely: number; careful: number }
+export type Line = {
+  now: number; points: Point[]; floor: number; lowest: { day: string; paise: number }; likely_lowest: { day: string; paise: number }
+  short_on: string | null; short_by: number; dip: { day: string; paise: number } | null
+}
+export type AheadAccount = { id: string; name: string; bank: string; kind: string; counted: number | null; counted_at: string | null; followed: boolean; floor: number; now: number | null } & Partial<Omit<Line, 'now' | 'floor'>>
+export type Ahead = {
+  today: string; days: number; accounts: AheadAccount[]; together: Line | null; items: Item[]; plans: Plan[]
+  later: { plan_id: string; name: string; kind: string; day: string; paise: number | null; every: string; note: string }[]
+  quiet: { account: string; days: number; usual: number; last: string }[]
+}
+export type Limit = {
+  id: string; name: string; paise: number; every: 'week' | 'month' | 'year'; category_ids: string[]; first: string; last: string; share: number; used: number; left: number
+  period: number; following: number | null; state: 'fine' | 'close' | 'over'; even: number | null; weeks: { first: string; paise: number }[]
+}
+export type Limits = { limits: Limit[]; unsorted: { n: number; paise: number }; started: boolean; today: string }
+export type Backups = { copies: { taken_at: string; file: string; bytes: number; checked: boolean }[]; late: boolean }
 export type Email = { subject: string | null; sender: string | null; arrived: string | null; text: string }
 
 export class Failure extends Error {
@@ -60,6 +85,11 @@ export async function call<T>(path: string, body?: unknown, method = body === un
 
 const rupees = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 export const money = (paise: number) => '₹' + rupees.format(Math.abs(paise) / 100)
+const rounded = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 })
+/** For amounts to plan with, where paise only get in the way. A minus sign stays: an overdrawn account must look overdrawn. */
+export const whole = (paise: number) => (Math.round(paise / 100) < 0 ? '−\u2060₹' : '₹') + rounded.format(Math.abs(Math.round(paise / 100)))
+/** Rupees for a text box, the way a person would type them. */
+export const typed = (paise: number | null) => (paise === null ? '' : String(paise / 100))
 export const signed = (paise: number) => (paise < 0 ? '−' : '+') + money(paise)
 export const foreign = (minor: number, currency: string) => {
   const digits = new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2
@@ -67,6 +97,11 @@ export const foreign = (minor: number, currency: string) => {
 }
 export const day = (iso: string, long = false) => new Date(iso + 'T00:00:00').toLocaleDateString('en-IN',
   long ? { weekday: 'long', day: 'numeric', month: 'long' } : { day: 'numeric', month: 'short', year: 'numeric' })
+export const date = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'long' })
+/** The day and month, and the weekday, for a narrow date column. */
+export const dateBlock = (iso: string) => { const d = new Date(iso + 'T00:00:00'); return [d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), d.toLocaleDateString('en-IN', { weekday: 'short' })] as const }
+export const weekday = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long' })
+export const nextDay = (iso: string, by = 1) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + by); return d.toISOString().slice(0, 10) }
 const clock: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }
 export const time = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', clock)
 export const moment = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', ...clock })

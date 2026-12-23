@@ -1,5 +1,4 @@
 """The web app's server. Every request runs as one person, and the database enforces what they see."""
-from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from importlib import resources
 import os
@@ -14,10 +13,10 @@ import psycopg
 from pydantic import BaseModel, Field
 from tabby_processing import normalize
 
-from . import auth, books, reading, senders
-from .database import acting_as, connect, record
+from . import ahead_api, auth, books, reading, senders
+from .access import COOKIE, as_person, database, signed_in
+from .database import record
 
-COOKIE = 'tabby_session'
 HOSTS = set(filter(None, os.environ.get('WEB_HOSTS', 'localhost,127.0.0.1').split(',')))
 PUBLIC_KEY_FILE = os.environ.get('MAILROOM_PUBLIC_KEY_FILE', '/run/secrets/mail_key_public')
 RECORDS_START = date.fromisoformat(os.environ.get('RECORDS_START', '2027-01-01'))
@@ -49,24 +48,6 @@ async def guard(request: Request, call_next):
 @app.exception_handler(books.Refused)
 async def refused(_, error):
     return JSONResponse({'detail': str(error)}, 400)
-
-
-def database():
-    with connect() as db:
-        yield db
-
-
-def signed_in(request: Request, db=Depends(database)):
-    person = auth.person_for(db, request.cookies.get(COOKIE))
-    if not person:
-        raise HTTPException(401, 'Please sign in.')
-    return person
-
-
-@contextmanager
-def as_person(db, person):
-    with acting_as(db, person['id']):
-        yield db
 
 
 def sign_in(db, response, person_id):
@@ -534,6 +515,9 @@ def add_category(body: Name, me=Depends(signed_in), db=Depends(database)):
             raise books.Refused('That category already exists.') from None
         record(db, me['id'], me['name'], 'category_added', row['id'], name=body.name.strip())
     return {'id': row['id']}
+
+
+app.include_router(ahead_api.routes)
 
 
 @app.get('/api/health')

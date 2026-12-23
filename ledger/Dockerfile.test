@@ -23,8 +23,31 @@ COPY --from=web /web/src/tabby_ledger/static /app/ledger/src/tabby_ledger/static
 RUN pip install --no-cache-dir --no-deps /app/processing /app/ledger
 WORKDIR /app/ledger
 
+# Each part has its own database, so Docker runs them side by side.
+FROM base AS part-web
+RUN sh tests/services.sh python -m unittest -v tests.test_api && touch /passed
+FROM base AS part-ahead
+RUN sh tests/services.sh python -m unittest -v tests.test_ahead_app tests.test_ahead_sums tests.test_compare tests.test_reading && touch /passed
+FROM base AS part-worker
+RUN sh tests/services.sh python -m unittest -v tests.test_worker && touch /passed
+FROM base AS part-mail-0
+RUN sh tests/services.sh python -m tests.part 0 4 && touch /passed
+FROM base AS part-mail-1
+RUN sh tests/services.sh python -m tests.part 1 4 && touch /passed
+FROM base AS part-mail-2
+RUN sh tests/services.sh python -m tests.part 2 4 && touch /passed
+FROM base AS part-mail-3
+RUN sh tests/services.sh python -m tests.part 3 4 && touch /passed
 FROM base AS tests
-RUN sh tests/services.sh python -m unittest discover -s tests -t . -v
+COPY --from=part-web /passed /passed/web
+COPY --from=part-ahead /passed /passed/ahead
+COPY --from=part-worker /passed /passed/worker
+COPY --from=part-mail-0 /passed /passed/mail-0
+COPY --from=part-mail-1 /passed /passed/mail-1
+COPY --from=part-mail-2 /passed /passed/mail-2
+COPY --from=part-mail-3 /passed /passed/mail-3
+# A new test file that no part runs must not go unnoticed.
+RUN test "$(ls tests/test_*.py | wc -l)" = 7
 
 # The older parts of the project, against the same kind of database.
 FROM base AS older

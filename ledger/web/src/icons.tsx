@@ -1,5 +1,5 @@
 import {
-  AirplaneTilt, ArrowsLeftRight, Bank, Basket, BowlFood, Briefcase, Broom, Bus, CalendarBlank, Car, ChartLineUp, Coffee, Coins, CreditCard, FilmSlate, ForkKnife,
+  AirplaneTilt, ArrowsLeftRight, Bank, Basket, BowlFood, Briefcase, Broom, Bus, Binoculars, CalendarBlank, Car, ChartLineUp, Coffee, Coins, CreditCard, FilmSlate, ForkKnife,
   Gear, Gift, Hammer, HandCoins, Heartbeat, House, Lightning, Moped, PawPrint, Percent, Question, Receipt, Repeat, Scissors, ShieldCheck, ShoppingBag, Stamp, Tag, UsersThree, Wallet,
   type Icon,
 } from '@phosphor-icons/react'
@@ -19,5 +19,5 @@ export function CategoryIcon({ name, unsorted }: { name: string | null; unsorted
   return <span className={unsorted ? 'badge open' : 'badge'} aria-hidden="true"><Found size={20} /></span>
 }
 
-export { CalendarBlank as TodayIcon, Receipt as LedgerIcon, Gear as SettingsIcon }
-export { Bank, CaretLeft, CaretRight, Cat, CreditCard, EnvelopeSimple, MagnifyingGlass, Plus, Tag, UsersThree, Warning, X } from '@phosphor-icons/react'
+export { CalendarBlank as TodayIcon, Binoculars as AheadIcon, Receipt as LedgerIcon, Gear as SettingsIcon }
+export { Bank, CaretLeft, CaretRight, Cat, CreditCard, ClockCounterClockwise, EnvelopeSimple, Gauge, MagnifyingGlass, Plus, Tag, UsersThree, Warning, X } from '@phosphor-icons/react'

@@ -2,14 +2,15 @@ import '@fontsource-variable/source-serif-4/wght.css'
 import type { Icon } from '@phosphor-icons/react'
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { AheadPage } from './ahead'
 import { call, type Hello, type Lists } from './api'
-import { Cat, LedgerIcon, SettingsIcon, TodayIcon } from './icons'
+import { AheadIcon, Cat, LedgerIcon, SettingsIcon, TodayIcon } from './icons'
 import { LedgerPage, TodayPage } from './pages'
 import { SettingsPage } from './settings'
 import './style.css'
 import { Face, Field, Loaded, Problem, submit, useAction, useLoad } from './ui'
 
-const NAV: [string, string, Icon][] = [['today', 'Today', TodayIcon], ['ledger', 'Ledger', LedgerIcon], ['settings', 'Settings', SettingsIcon]]
+const NAV: [string, string, Icon][] = [['today', 'Today', TodayIcon], ['ahead', 'Ahead', AheadIcon], ['ledger', 'Ledger', LedgerIcon], ['settings', 'Settings', SettingsIcon]]
 const Brand = () => <p className="brand"><Cat size={30} weight="fill" aria-hidden="true" />tabbyTally</p>
 
 function useHash() {
@@ -64,7 +65,7 @@ function App() {
       <a className="me" href="#/settings/people" aria-label={`${hello.data.me.name}, sign out or change password`}><Face person={hello.data.me} /><span>{hello.data.me.name}</span></a></header>
     <main id="main" tabIndex={-1}><Loaded load={lists}>{(data) => <>
       <datalist id="payees">{data.payees.map((p) => <option key={p} value={p} />)}</datalist>
-      {page === 'today' ? <TodayPage lists={data} reloadLists={reloadLists} /> : page === 'ledger' ? <LedgerPage lists={data} reloadLists={reloadLists} />
+      {page === 'today' ? <TodayPage lists={data} reloadLists={reloadLists} /> : page === 'ahead' ? <AheadPage lists={data} /> : page === 'ledger' ? <LedgerPage lists={data} reloadLists={reloadLists} />
         : <SettingsPage section={section} hello={hello.data!} lists={data} reloadLists={reloadLists} reloadHello={refresh} />}
     </>}</Loaded></main>
   </div>

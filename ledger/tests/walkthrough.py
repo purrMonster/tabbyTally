@@ -1,9 +1,11 @@
 """Uses the whole app in a browser the way two people would, on made-up mail, and saves pictures of every page.
 
 Reader, worker and web app run as the same separate programs, with the same database logins, as in real use."""
+from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timedelta
 import imaplib
 import json
+import multiprocessing
 import os
 from pathlib import Path
 import ssl
@@ -19,10 +21,25 @@ from .support import BAD, IST, card, mail, upi
 NOW = datetime.now(IST).replace(microsecond=0)
 PICTURES, KEYS, SITE = Path('/pictures'), Path('/keys'), 'http://localhost:8790'
 PASSWORD = 'a made-up test password'
+TODAY = NOW.date()
+def on(days):
+    return str(TODAY + timedelta(days=days))
+
+
+COMING = dict(
+    balances=[dict(account='HDFC savings', paise=4125050, counted_at=str(NOW - timedelta(days=2)))],
+    plans=[dict(name='Rent', kind='bill', account='HDFC savings', paise=2200000, first_on=on(4)),
+           dict(name='HDFC card bill', kind='card', account='HDFC savings', paise=1350000, careful_paise=1600000, first_on=on(9), note='The statement comes on the 21st.'),
+           dict(name='Pay', kind='in', account='HDFC savings', paise=6500000, first_on=on(12), weekend='before'),
+           dict(name='Electricity', kind='bill', account='HDFC savings', paise=185000, first_on=on(1)),
+           dict(name='Money for daily things', kind='everyday', account='HDFC savings', paise=600000, first_on=on(0)),
+           dict(name='Ask the bank for a better loan rate', kind='date', every='once', first_on=on(200), remind_days=30)],
+    limits=[dict(name='Eating out', paise=600000, every='month', categories=['Eating out']), dict(name='Groceries', paise=250000, every='week', categories=['Groceries']),
+            dict(name='Health', paise=1800000, every='year', categories=['Health'])])
 SEED = dict(
     categories=[dict(name=n, kind=k) for n, k in (('Groceries', 'spending'), ('Eating out', 'spending'), ('Health', 'spending'), ('Transport', 'spending'),
                                                   ('Subscriptions', 'spending'), ('Salary', 'income'), ('Interest', 'income'))],
-    people=[dict(name='Asha', color='blue', accounts=[
+    people=[dict(name='Asha', color='blue', **COMING, accounts=[
         dict(name='HDFC savings', bank='HDFC Bank', kind='bank', numbers=[dict(product='account', last4='1111')]),
         dict(name='HDFC card', bank='HDFC Bank', kind='card', numbers=[dict(product='card', last4='2222')]),
         dict(name='Axis card', bank='Axis Bank', kind='card', numbers=[dict(product='card', last4='7777')])],
@@ -100,6 +117,55 @@ class Tour:
         self.page.screenshot(path=PICTURES / f'{self.name}-{self.count:02}-{what}.png', full_page=not self.page.locator('dialog[open]').count())
 
 
+LOOKS = (('dark', dict(viewport=dict(width=1280, height=860), color_scheme='dark')),
+         ('phone', dict(viewport=dict(width=390, height=844), has_touch=True)),
+         ('small-phone', dict(viewport=dict(width=320, height=640), has_touch=True, color_scheme='dark')))
+
+
+def visit(look):
+    """One person on one kind of screen. Each runs as its own program, at the same time as the others."""
+    name, options = look
+    with sync_playwright() as play:
+        browser = play.chromium.launch(executable_path='/usr/bin/chromium', args=['--no-sandbox'])
+        tour = None
+        try:
+            context = browser.new_context(locale='en-IN', timezone_id='Asia/Kolkata', **options)
+            page = context.new_page()
+            tour = Tour(page, name)
+            page.goto(SITE)
+            page.get_by_role('button', name='Asha').click()
+            page.get_by_label('Password for Asha').fill(PASSWORD)
+            tour.look('sign-in')
+            page.get_by_role('button', name='Sign in').click()
+            expect(page.locator('.row').first).to_be_visible()
+            tour.look('today')
+            page.get_by_role('link', name='Ahead', exact=True).click()
+            expect(page.get_by_text('HDFC savings, lowest on')).to_be_visible()
+            page.get_by_role('slider').press('ArrowRight')
+            tour.look('ahead')
+            page.locator('.due li .link').first.click()
+            expect(page.locator('dialog')).to_be_visible()
+            tour.look('one-time')
+            page.keyboard.press('Escape')
+            page.get_by_role('link', name='Ledger').click()
+            expect(page.locator('.row').first).to_be_visible()
+            tour.look('ledger')
+            page.locator('.row', has_text='REALLY LONG').click()
+            expect(page.get_by_text('Where the money moved')).to_be_visible()
+            tour.look('entry')
+            page.keyboard.press('Escape')
+            expect(page.locator('dialog')).to_have_count(0)
+            page.get_by_role('link', name='Settings').click()
+            expect(page.get_by_role('link', name='Accounts and cards')).to_be_visible()
+            tour.look('settings')
+            page.get_by_role('link', name='Accounts and cards').click()
+            expect(page.get_by_role('heading', name='Accounts and cards')).to_be_visible()
+            tour.look('settings-accounts')
+        except Exception as error:
+            return [f'{name} stopped: {error}'] + (tour.faults if tour else [])
+        return [f'{name}: {fault}' for fault in tour.faults]
+
+
 def main():
     running = list(programs())
     for _ in range(100):
@@ -167,6 +233,60 @@ def main():
             page.get_by_role('button', name='Save changes').click()
             expect(page.locator('dialog')).to_have_count(0)
             expect(page.locator('.row', has_text='Book Shop')).to_contain_text('Eating out')
+            expect(page.get_by_role('heading', name='Left to spend')).to_be_visible()
+            due = page.locator('.due li', has_text='Electricity').first
+            due.get_by_role('button', name='Paid: Electricity').click()
+            expect(page.locator('.asks .due li', has_text='Electricity')).to_have_count(0)
+            page.get_by_role('link', name='Ahead', exact=True).click()
+            expect(page.get_by_text('HDFC savings, lowest on')).to_be_visible()
+            expect(page.locator('.due li', has_text='Electricity').first).to_contain_text('Paid')
+            tour.look('ahead')
+            page.get_by_role('slider').focus()
+            for _ in range(10):
+                page.keyboard.press('ArrowRight')
+            expect(page.locator('.tip')).to_contain_text('HDFC card bill')
+            tour.look('ahead-one-day')
+            page.get_by_text('See the days as a list').click()
+            page.get_by_role('button', name='Add a date').click()
+            page.get_by_label('Name', exact=True).fill('Insurance')
+            page.get_by_label('Usual amount in rupees').fill('30,000')
+            page.get_by_label('Paid from').select_option(label='HDFC savings')
+            page.get_by_label('First day').fill(on(6))
+            tour.look('add-a-date')
+            page.get_by_role('button', name='Add', exact=True).click()
+            expect(page.locator('dialog')).to_have_count(0)
+            expect(page.get_by_text('goes under ₹5,000')).to_be_visible()
+            tour.look('ahead-short')
+            page.locator('.due li', has_text='Insurance').first.locator('.link').click()
+            page.locator('dialog').get_by_label('Amount in rupees').fill('2,000')
+            tour.look('one-time')
+            page.get_by_role('button', name='Save this time').click()
+            expect(page.locator('.due li', has_text='Insurance').first).to_contain_text('amount set for this time')
+            page.get_by_role('button', name='Update').click()
+            page.locator('dialog').get_by_label('Balance now').fill('-250.75')
+            tour.look('balances')
+            page.get_by_role('button', name='Save balances').click()
+            expect(page.locator('.plainlist .amount', has_text='251')).to_be_visible()
+            page.get_by_role('button', name='Update').click()
+            page.locator('dialog').get_by_label('Balance now').fill('41,250')
+            page.get_by_role('button', name='Save balances').click()
+            expect(page.locator('dialog')).to_have_count(0)
+            page.get_by_role('link', name='Settings').click()
+            page.get_by_role('link', name='Limits').click()
+            page.get_by_role('button', name='Add a limit').click()
+            page.get_by_label('Name', exact=True).fill('Getting around')
+            page.get_by_label('Rupees').fill('1500')
+            page.locator('dialog').get_by_label('Transport').check()
+            tour.look('add-a-limit')
+            page.locator('dialog').get_by_role('button', name='Add limit').click()
+            expect(page.locator('.link', has_text='Getting around')).to_be_visible()
+            tour.look('settings-limits')
+            page.get_by_role('link', name='Backups').click()
+            expect(page.get_by_text('No copy yet')).to_be_visible()
+            subprocess.run(['psql', '-c', "INSERT INTO ledger.backups(file,bytes,checked) VALUES ('ledger-2026-12-22-0200.dump',184320,true)"], check=True, capture_output=True)
+            page.reload()
+            expect(page.get_by_text('Opened and checked')).to_be_visible()
+            tour.look('settings-backups')
             page.get_by_role('link', name='Ledger').click()
             page.get_by_role('button', name='Add an entry').click()
             page.get_by_label('Amount in rupees').fill('1,250.50')
@@ -195,38 +315,13 @@ def main():
             second.get_by_label('New password').fill(PASSWORD + ' two')
             second.get_by_role('button', name='Start').click()
             expect(second.get_by_text('Connect a mailbox to begin')).to_be_visible()
-            for secret in ('Green Grocer', 'Book Shop', 'asha@example.test'):
+            for secret in ('Green Grocer', 'Book Shop', 'asha@example.test', 'Rent', 'Left to spend'):
                 expect(second.get_by_text(secret)).to_have_count(0)
             faults += tour.faults
-            for name, options in (('dark', dict(viewport=dict(width=1280, height=860), color_scheme='dark')),
-                                  ('phone', dict(viewport=dict(width=390, height=844), has_touch=True)),
-                                  ('small-phone', dict(viewport=dict(width=320, height=640), has_touch=True, color_scheme='dark'))):
-                context = browser.new_context(locale='en-IN', timezone_id='Asia/Kolkata', **options)
-                page = context.new_page()
-                tour = Tour(page, name)
-                page.goto(SITE)
-                page.get_by_role('button', name='Asha').click()
-                page.get_by_label('Password for Asha').fill(PASSWORD)
-                tour.look('sign-in')
-                page.get_by_role('button', name='Sign in').click()
-                expect(page.locator('.row').first).to_be_visible()
-                tour.look('today')
-                page.get_by_role('link', name='Ledger').click()
-                expect(page.locator('.row').first).to_be_visible()
-                tour.look('ledger')
-                page.locator('.row', has_text='REALLY LONG').click()
-                expect(page.get_by_text('Where the money moved')).to_be_visible()
-                tour.look('entry')
-                page.keyboard.press('Escape')
-                expect(page.locator('dialog')).to_have_count(0)
-                page.get_by_role('link', name='Settings').click()
-                expect(page.get_by_role('link', name='Accounts and cards')).to_be_visible()
-                tour.look('settings')
-                page.get_by_role('link', name='Accounts and cards').click()
-                expect(page.get_by_role('heading', name='Accounts and cards')).to_be_visible()
-                tour.look('settings-accounts')
-                faults += [f'{name}: {fault}' for fault in tour.faults]
             browser.close()
+        with ProcessPoolExecutor(3, multiprocessing.get_context('spawn')) as pool:
+            for found in pool.map(visit, LOOKS):
+                faults += found
     except Exception as error:
         faults.append(f'stopped: {error}')
         try:
