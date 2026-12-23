@@ -108,7 +108,7 @@ The services do not run as root, except for the two short steps that make keys a
 
 **To update,** make a copy, put the new release's `compose.yaml` in place of the old one, and run `docker compose up -d`. The database is upgraded on the way. An older version does not start on a newer database, so going back needs that copy.
 
-**To make a release,** set the version in `pyproject.toml` and `compose.yaml`, add its section to `CHANGELOG.md`, and merge. `tests/version.sh VERSION` checks that the three agree. Then push the tag `vVERSION`: GitHub runs every test, publishes the image, starts it as a new user would, and makes the release with these files.
+**To make a release,** set the version in `pyproject.toml` and `compose.yaml`, add its section to `CHANGELOG.md`, and merge. `tests/version.sh VERSION` checks that the three agree. Then push the tag `vVERSION`, or make it on GitHub's releases page: GitHub runs every test, publishes the image, starts it as a new user would, and makes the release with these files.
 
 ## Copies
 
