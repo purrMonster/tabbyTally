@@ -6,7 +6,18 @@ Status: stage 1 and the first part of the next step (balance ahead, dates, limit
 
 ## Start it
 
-You need Docker Desktop.
+From a release, with nothing but Docker:
+
+```bash
+mkdir tabbytally && cd tabbytally
+curl -LO https://github.com/purrMonster/tabbyTally/releases/latest/download/compose.yaml
+docker compose up -d                       # downloads the image and starts the app
+docker compose run --rm setup people add   # adds the first person
+```
+
+Then open `http://localhost:8790`. The release also has `people.sh` and `backup.sh`, which go in the same folder and are used as described below, and `env.example`.
+
+From this repository, on a computer with Docker Desktop:
 
 ```bash
 ./start.sh
@@ -39,7 +50,7 @@ Nobody is built in. People are added on the computer the app runs on, and sign i
 
 ## Signing in
 
-There are two ways, and either can be switched off. The settings go in a file called `.env` in this folder; [`.env.example`](.env.example) has them all. Run `./start.sh` again after a change.
+There are two ways, and either can be switched off. The settings go in a file called `.env` in this folder; [`.env.example`](.env.example) has them all. Run `docker compose up -d` after a change.
 
 | Setting | What it does | Without it |
 |--|--|--|
@@ -79,11 +90,17 @@ Who may use the app is decided twice: Authelia's policy says who gets through, a
 - A sign-in through the provider lasts a week, one with a password a month. Removing someone at the provider does not end a sign-in that is already open; `./people.sh lock` does, at once.
 - Signing out leaves the app only, not the provider.
 
-## Running it elsewhere
+## The image, updates and releases
 
-`docker build --platform linux/amd64 -f ledger/Dockerfile -t tabbytally-ledger .` from the repository's root makes the image for the usual servers. One image runs the setup, the worker and the web app; `imap-receiver/` makes the reader's. They do not run as root, except for the two short steps that make keys and prepare the database, and the ones that keep running need no writable disk apart from `/tmp`. The web app listens on 8790, and `/api/health` answers only when the database does too.
+`ghcr.io/purrmonster/tabbytally:VERSION` is one image for everything except the database, for amd64 and arm64. There is no `latest`. In this repository, [`compose.override.yaml`](compose.override.yaml) makes Compose build it from the source instead of downloading it.
 
-[`compose.yaml`](compose.yaml) opens the port on its own computer only. Elsewhere, put something with `https` in front, such as Traefik, and set `WEB_URL` to that address: requests for any other name are refused. Keep the volumes with the keys: without them saved mailbox passwords cannot be opened.
+The services do not run as root, except for the two short steps that make keys and prepare the database, and the ones that keep running need no writable disk apart from `/tmp`. The web app listens on 8790, and `/api/health` answers only when the database does too.
+
+[`compose.yaml`](compose.yaml) opens the port on its own computer only; `LEDGER_ADDRESS` changes that. Elsewhere, put something with `https` in front, such as Traefik, and set `WEB_URL` to that address: requests for any other name are refused. Keep the volumes with the keys: without them saved mailbox passwords cannot be opened.
+
+**To update,** make a copy, put the new release's `compose.yaml` in place of the old one, and run `docker compose up -d`. The database is upgraded on the way. An older version does not start on a newer database, so going back needs that copy.
+
+**To make a release,** set the version in `pyproject.toml` and `compose.yaml`, add its section to `CHANGELOG.md`, and merge. `tests/version.sh VERSION` checks that the three agree. Then push the tag `vVERSION`: GitHub runs every test, publishes the image, starts it as a new user would, and makes the release with these files.
 
 ## Copies
 
@@ -153,7 +170,7 @@ After adding a template: `docker compose run --rm setup read-again`.
 ./test.sh
 ```
 
-`./test.sh older` runs the processing and receiver suites. `./test.sh pictures FOLDER` uses the whole app in a browser on made-up mail, checks contrast, button sizes and sideways scrolling, and saves a picture of every page. It also signs in through a real Authelia in the same throwaway build.
+`./test.sh image` builds the image, starts it with `compose.yaml` alone, signs in, and restores a copy on an empty installation. `./test.sh older` runs the processing and receiver suites. `./test.sh pictures FOLDER` uses the whole app in a browser on made-up mail, checks contrast, button sizes and sideways scrolling, and saves a picture of every page. It also signs in through a real Authelia in the same throwaway build.
 
 ## Not here yet
 

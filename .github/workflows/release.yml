@@ -1,0 +1,95 @@
+# release: a version tag (v0.1.0) runs every check, publishes the image to ghcr.io/purrmonster/tabbytally, starts that
+# image with the Compose file, and then makes the GitHub release. Nothing else publishes an image.
+#
+# First publish only: the package starts private. Make it public once (package settings, Change visibility), or
+# nobody can pull it without signing in.
+name: release
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/purrmonster/tabbytally  # GHCR names are lower case
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write   # the GitHub release
+      packages: write   # the image
+      id-token: write   # provenance attestation
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The tag matches the app, the Compose file and the changelog
+        run: sh ledger/tests/version.sh "${GITHUB_REF_NAME#v}"
+      # The pages are built once, and the Python packages are ready-made, so the second processor type is mostly unpacking.
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1  # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302  # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          # No latest: people and the fleet pin a version.
+          flavor: latest=false
+          tags: type=semver,pattern={{version}}
+          labels: |
+            org.opencontainers.image.title=tabbyTally
+            org.opencontainers.image.description=A self-hosted ledger built from bank alert emails
+            org.opencontainers.image.licenses=NOASSERTION
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: .
+          file: ledger/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: mode=max
+          sbom: true
+      - name: Attest the image
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+      - name: The published image starts, and a copy can be restored
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: sh ledger/tests/release.sh "${IMAGE}:${GITHUB_REF_NAME#v}@${DIGEST}"
+      - name: GitHub release with the Compose file, notes from CHANGELOG.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          version="${GITHUB_REF_NAME#v}" pin="${IMAGE}:${GITHUB_REF_NAME#v}@${DIGEST}"
+          mkdir files
+          # The Compose file of a release names exactly the image that was tested.
+          sed "s|${IMAGE}:${version}|${pin}|" ledger/compose.yaml > files/compose.yaml
+          grep -qF "$pin" files/compose.yaml
+          cp ledger/people.sh ledger/backup.sh files/
+          cp ledger/.env.example files/env.example  # GitHub does not keep names that begin with a dot
+          awk -v v="$version" 'index($0, "## [" v "]") == 1 {on=1; next} on && /^## \[/ {exit} on {print}' CHANGELOG.md > notes.md
+          printf '\n**Image:** `%s`\n' "$pin" >> notes.md
+          gh release create "$GITHUB_REF_NAME" files/* --title "tabbyTally $GITHUB_REF_NAME" --notes-file notes.md --verify-tag
+          printf '### %s published\n\n```yaml\nimage: %s\n```\n' "$GITHUB_REF_NAME" "$pin" >> "$GITHUB_STEP_SUMMARY"

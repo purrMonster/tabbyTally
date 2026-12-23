@@ -4,16 +4,20 @@
 
 TabbyTally reads bank alert emails and keeps a double-entry ledger from them, with a web app to look after it. It is self-hosted, works for any number of people in any groups they make, and runs in Docker.
 
-> **Status: early.** The app runs on one computer and has been tested on made-up mail only. It has not read a real mailbox yet, there is no published image, and it is not deployed anywhere else.
+> **Status: early.** 0.1.0 is the first release. It has been tested on made-up mail only and has not read a real mailbox yet. What is in it: [CHANGELOG](CHANGELOG.md).
 
 ## Start it
 
-You need Docker Desktop.
+You need Docker with Compose.
 
 ```bash
-ledger/start.sh          # builds and starts the app, then opens http://localhost:8790
-ledger/people.sh add     # adds the first person
+mkdir tabbytally && cd tabbytally
+curl -LO https://github.com/purrMonster/tabbyTally/releases/latest/download/compose.yaml
+docker compose up -d                       # downloads the image and starts the app
+docker compose run --rm setup people add   # adds the first person
 ```
+
+Then open `http://localhost:8790`. To build it from this repository instead, run `ledger/start.sh` and `ledger/people.sh add`.
 
 The [app's guide](ledger/README.md) covers people and groups, backups, limits, which bank emails are understood, and how to compare the ledger with a statement.
 
@@ -45,10 +49,11 @@ The Actual Budget path was the original plan. Its code is kept and still tested,
 ```bash
 ledger/test.sh                      # the app
 ledger/test.sh older                # the mail reader and processing suites
+ledger/test.sh image                # starts the image as a release is started, and restores a copy
 ledger/test.sh pictures FOLDER      # a full visit in a browser, also through a real Authelia, with a picture of every page
 ```
 
-They run inside throwaway Docker builds and cannot touch a running app or its data.
+They run in throwaway Docker builds and projects, and cannot touch a running app or its data. GitHub runs all of them on every pull request, and before a release.
 
 ## Reliability and data handling
 

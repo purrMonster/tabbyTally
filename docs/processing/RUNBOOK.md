@@ -2116,3 +2116,45 @@ the whole app on an amd64 computer, any provider other than Authelia, and any no
 **Where we stopped / next step:** publishing this branch waits for the owner's word. After
 that: a release workflow for the image, then a stack in `purrbrews-containers` with the
 Authelia client. Both need the owner's go-ahead.
+
+## 39. The first release, 0.1.0: one image and a Compose file — 23 December 2026
+
+**Done when:** a version tag makes a container image, and someone with only Docker can start
+the app from one Compose file. The owner asked to "include docker image creation so that it
+gets a container image and a normal docker compose for bringing it up", as "the first actual
+release".
+
+**What changed**
+
+- *One image.* The mail reader now runs from the app's own image, which already contained it.
+  `imap-receiver/Dockerfile` stays for the standalone receiver.
+- *Compose.* `ledger/compose.yaml` names `ghcr.io/purrmonster/tabbytally:0.1.0` and pins
+  PostgreSQL 17.12 by digest. `compose.override.yaml`, which only this repository has, builds
+  from source instead. `LEDGER_ADDRESS` can open the port to the network; it is closed by default.
+- *Workflows.* `ci.yml` runs all tests on pull requests and on `main`. `release.yml` runs on a
+  `v*` tag only, after persianPerch's example: checks, image for amd64 and arm64, attestation,
+  a trial start of the published image, then the GitHub release with the Compose file.
+- *Trial.* `ledger/test.sh image` starts the image with the release's files alone, signs in,
+  makes a copy, restores it on an empty installation and signs in again.
+
+**Decisions, open to change**
+
+- 0.1.0, not 1.0.0: no real mailbox has been read. 1.0.0 after a month that agrees with the
+  statements.
+- No `latest`, like the fleet's other images.
+- arm64 as well as amd64, because the owner's Mac runs it.
+
+**Evidence.** 23 December 2026, run locally: 256 tests pass and the browser visits show no
+faults. The image was built for amd64 and arm64, put in a throwaway registry, and pulled from
+there by the trial with the release's files alone: started, signed in, copied, restored on an
+empty installation, signed in again. It passed for arm64, and for amd64 under emulation.
+actionlint finds no errors in the two workflows.
+
+**How to undo.** Before the tag: `git revert`. After it: delete the GitHub release and the
+package version, which does not reach copies people already downloaded.
+
+**Not checked.** The workflows on GitHub, because nothing was pushed. An upgrade from one
+published version to the next, because there is only one.
+
+**Where we stopped / next step, all by the owner:** say whether to push the branch; merge it;
+push the tag `v0.1.0`; make the package public once. Then the stack for a node can be written.

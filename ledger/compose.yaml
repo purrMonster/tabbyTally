@@ -1,11 +1,10 @@
-# The ledger on one computer. Only this computer can open it: the port is bound to 127.0.0.1.
+# tabbyTally. Put this file in a folder of its own, then: docker compose up -d
+# Add the first person: docker compose run --rm setup people add
+# Only this computer can open it, at http://localhost:8790, until LEDGER_ADDRESS says otherwise.
 # Passwords and keys are made on first start and kept in Docker volumes, one per service, never in this folder.
 name: tabbytally
 x-app: &app
-  image: tabbytally-ledger
-  build:
-    context: ..
-    dockerfile: ledger/Dockerfile
+  image: ${TABBYTALLY_IMAGE:-ghcr.io/purrmonster/tabbytally:0.1.0}
 x-database: &database
   PGHOST: postgres
   PGDATABASE: tabbytally
@@ -26,7 +25,7 @@ services:
       - worker-keys:/keys/worker
       - web-keys:/keys/web
   postgres:
-    image: postgres:17
+    image: postgres:17.12@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
     environment:
       POSTGRES_DB: tabbytally
       POSTGRES_PASSWORD_FILE: /keys/postgres
@@ -55,8 +54,9 @@ services:
       postgres:
         condition: service_healthy
   reader:
-    build: ../imap-receiver
-    image: tabbytally-reader
+    <<: *app
+    entrypoint: [python, -m, src.cli]
+    working_dir: /app/imap-receiver
     command: [observe]
     read_only: true
     tmpfs: [/tmp]
@@ -110,7 +110,7 @@ services:
     volumes:
       - web-keys:/keys:ro
     ports:
-      - "127.0.0.1:${LEDGER_PORT:-8790}:8790"
+      - "${LEDGER_ADDRESS:-127.0.0.1}:${LEDGER_PORT:-8790}:8790"
     healthcheck:
       test: [CMD, python, -c, "import urllib.request as u; u.urlopen(u.Request('http://127.0.0.1:8790/api/health', headers={'Host': 'localhost'}), timeout=4)"]
       interval: 5s
