@@ -5,7 +5,8 @@ import sys
 
 from . import people
 
-SITE = os.environ.get('SITE', 'http://localhost:8790')
+SITE = os.environ.get('WEB_URL', 'http://localhost:8790').rstrip('/')
+PROVIDER = os.environ.get('OIDC_NAME') or 'Authelia'
 
 
 def arguments(parser):
@@ -18,6 +19,10 @@ def arguments(parser):
     password.add_argument('username')
     for command in (add, password):
         command.add_argument('--link', action='store_true', help='Print a one-time link instead, so they choose the password themselves')
+    add.add_argument('--oidc', action='store_true', help=f'No password: they sign in through {PROVIDER}, where they have the same username')
+    provider = commands.add_parser('oidc', help=f'Let someone sign in through {PROVIDER}, where they have the same username')
+    provider.add_argument('username')
+    provider.add_argument('--off', action='store_true', help='Stop that, and sign them out')
     commands.add_parser('lock', help='Stop someone from signing in. Their records stay').add_argument('username')
     group = commands.add_parser('group', help='Put people in a group. A new name makes a new group')
     group.add_argument('group')
@@ -44,22 +49,31 @@ def new_password(username):
             print('The two were different.')
 
 
+def ways(row):
+    if row['connected'] or row['oidc_open']:
+        return ('can sign in, also' if row['ready'] else 'can sign in') + f' through {PROVIDER}' + ('' if row['connected'] else ' (not used yet)')
+    return 'can sign in' if row['ready'] else 'has no password yet'
+
+
 def show(db):
-    rows = db.execute('SELECT username,name,color,password_hash IS NOT NULL AS ready FROM ledger.people ORDER BY created_at,username').fetchall()
+    rows = db.execute('SELECT username,name,password_hash IS NOT NULL AS ready,oidc_subject IS NOT NULL AS connected,oidc_open FROM ledger.people ORDER BY created_at,username').fetchall()
     if not rows:
         print('Nobody yet. Add the first person with: people.sh add')
         return
     wide = max(len(r['username']) for r in rows)
     print('People')
     for r in rows:
-        print(f"  {r['username']:<{wide}}  {r['name']}, {'can sign in' if r['ready'] else 'has no password yet'}")
+        print(f"  {r['username']:<{wide}}  {r['name']}, {ways(r)}")
     print('Groups')
     for g in people.groups(db):
         print(f"  {g['name']}: {', '.join(g['people'] or ['nobody yet'])}")
 
 
 def give_access(db, person, args):
-    if args.link:
+    if getattr(args, 'oidc', False):
+        people.expect_provider(db, person['id'])
+        print(f"{person['name']} can sign in at {SITE} through {PROVIDER}, where the username has to be {person['username']} too.")
+    elif args.link:
         print(f"Send this link to {person['name']}. It works once, for seven days, and only where the app can be reached:")
         print(SITE + people.link(db, person['id']))
     else:
@@ -104,6 +118,8 @@ def run(db, args):
             add(db, args)
         elif args.action == 'password':
             give_access(db, people.find(db, args.username), args)
+        elif args.action == 'oidc':
+            people.expect_provider(db, people.find(db, args.username)['id'], not args.off)
         elif args.action == 'lock':
             people.lock(db, people.find(db, args.username)['id'])
         elif args.action == 'group':

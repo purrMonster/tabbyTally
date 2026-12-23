@@ -1,8 +1,8 @@
 """People and groups. Nothing here knows who uses the app: people are added with people.sh, and groups get the names people give them."""
 import re
 
-from . import auth, senders
-from .database import record
+from . import auth, oidc, senders
+from .database import acting_as, record
 
 # Each has a light and a dark shade in web/src/style.css.
 COLORS = ('blue', 'plum', 'green', 'rust', 'teal', 'gold', 'rose', 'slate')
@@ -34,6 +34,11 @@ def find(db, text):
     return row
 
 
+def free_color(db):
+    used = {r['color']: r['n'] for r in db.execute('SELECT color,count(*) AS n FROM ledger.people GROUP BY color').fetchall()}
+    return min(COLORS, key=lambda c: used.get(c, 0))
+
+
 def add(db, user, name=None, color=None, ref=None):
     """A person with the usual banks already on their sender list. Without a colour, they get the one used least."""
     user = username(user)
@@ -43,9 +48,7 @@ def add(db, user, name=None, color=None, ref=None):
     if color and color not in COLORS:
         raise Problem('Choose one of these colours: ' + ', '.join(COLORS) + '.')
     with db.transaction():
-        if not color:
-            used = {r['color']: r['n'] for r in db.execute('SELECT color,count(*) AS n FROM ledger.people GROUP BY color').fetchall()}
-            color = min(COLORS, key=lambda c: used.get(c, 0))
+        color = color or free_color(db)
         row = db.execute('INSERT INTO ledger.people(username,name,color,ref) VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id',
                          (user, name, color, ref)).fetchone()
         if not row:
@@ -77,12 +80,46 @@ def link(db, person_id):
 
 
 def lock(db, person_id):
-    """They cannot sign in until they get a new password. Their records stay."""
+    """They cannot sign in, in any way, until the script lets them again. Their records stay."""
     with db.transaction():
-        db.execute('UPDATE ledger.people SET password_hash=NULL WHERE id=%s', (person_id,))
+        db.execute('UPDATE ledger.people SET password_hash=NULL,oidc_issuer=NULL,oidc_subject=NULL,oidc_open=false WHERE id=%s', (person_id,))
         db.execute('DELETE FROM ledger.sessions WHERE person_id=%s', (person_id,))
         db.execute('DELETE FROM ledger.invites WHERE person_id=%s AND used_at IS NULL', (person_id,))
         record(db, person_id, 'setup', 'locked', person_id)
+
+
+def expect_provider(db, person_id, allow=True):
+    """The next sign-in through the provider under this username is theirs, and from then on only that account there. Or never again."""
+    with db.transaction():
+        db.execute('UPDATE ledger.people SET oidc_issuer=NULL,oidc_subject=NULL,oidc_open=%s WHERE id=%s', (allow, person_id))
+        if not allow:
+            db.execute('DELETE FROM ledger.sessions WHERE person_id=%s', (person_id,))
+        record(db, person_id, 'setup', 'oidc_allowed' if allow else 'oidc_removed', person_id)
+
+
+def from_provider(db, provider, subject, user, name):
+    """The person behind an account at the provider. A username alone never opens an existing person's records."""
+    user = user.strip().lower()
+    with db.transaction():
+        row = db.execute('SELECT id FROM ledger.people WHERE oidc_issuer=%s AND oidc_subject=%s', (provider.issuer, subject)).fetchone()
+        if row:
+            return row['id']
+        row = db.execute('UPDATE ledger.people SET oidc_issuer=%s,oidc_subject=%s,oidc_open=false WHERE username=%s AND oidc_open RETURNING id',
+                         (provider.issuer, subject, user)).fetchone()
+        if row:
+            record(db, row['id'], 'person', 'oidc_connected', row['id'])
+            return row['id']
+        if not provider.signup or not USERNAME.fullmatch(user):
+            raise oidc.Trouble('unknown')
+        made = db.execute('SELECT ledger.open_account(%s,%s,%s) AS id', (user, name.strip()[:60] or user.capitalize(), free_color(db))).fetchone()['id']
+        if not made:
+            raise oidc.Trouble('taken')
+        db.execute('UPDATE ledger.people SET oidc_issuer=%s,oidc_subject=%s WHERE id=%s', (provider.issuer, subject, made))
+        with acting_as(db, made):
+            for pattern, label in senders.BANKS:
+                db.execute('SELECT mailroom.set_sender(%s,%s,true)', (pattern, label))
+        record(db, made, 'person', 'person_added', made)
+        return made
 
 
 def groups(db):

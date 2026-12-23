@@ -70,7 +70,7 @@ export function PeopleAndGroups({ hello, onDone, reloadLists }: { hello: Hello; 
   return <><Heading title="People and groups" />
     <div className="card pad"><div className="myself"><Face person={me} /><span><b>{me.name}</b><small>You sign in as {me.username}</small></span></div>
       <Problem>{error}</Problem>{changed && <p role="status">Your password is changed.</p>}
-      <div className="actions"><button onClick={() => setOpen('me')}>Name and colour</button><button onClick={() => { setChanged(false); setOpen('password') }}>Change password</button>
+      <div className="actions"><button onClick={() => setOpen('me')}>Name and colour</button>{hello.ways.password && me.has_password && <button onClick={() => { setChanged(false); setOpen('password') }}>Change password</button>}
         <button disabled={busy} onClick={() => leave(false)}>Sign out</button><button disabled={busy} onClick={() => leave(true)}>Sign out everywhere</button></div></div>
     <section className="lot"><Heading title="Groups" action="Make a group" onAction={() => setOpen('group')}>A home, a family, a trip: anything you want to name. People in a group share its categories. Nobody sees anyone else’s accounts, payments or emails.</Heading>
       <Loaded load={load}>{({ groups, invitations }) => <ul className="asks">

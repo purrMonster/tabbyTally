@@ -10,6 +10,8 @@ dependencies = [
   "tabby-processing",
   "psycopg[binary]==3.3.3",
   "PyNaCl==1.6.2",
+  "PyJWT==2.15.1",
+  "cryptography==51.0.1",
   "fastapi==0.168.4",
   "uvicorn==0.58.0",
 ]

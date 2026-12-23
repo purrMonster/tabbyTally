@@ -31,15 +31,25 @@ function Join({ token, onDone }: { token: string; onDone: () => void }) {
       <Problem>{error}</Problem><button className="main" disabled={busy}>Start</button></form></>}</Loaded></main>
 }
 
-function SignIn({ onDone }: { onDone: () => void }) {
+/** What went wrong at the provider, in words. The code comes back in the address. */
+const DOOR: Record<string, (name: string) => string> = {
+  unknown: (name) => `${name} knows you, but this app does not yet. Ask the person who runs it to add you.`,
+  taken: () => 'Someone here already has your username. Ask the person who runs this app to connect the two.',
+  refused: (name) => `${name} did not let you in to this app.`, expired: () => 'That took too long, or started in another window. Try again.',
+  down: (name) => `${name} does not answer right now. Try again in a moment.`, failed: (name) => `Signing in with ${name} did not work. Try again.`,
+}
+
+function SignIn({ ways, trouble, onDone }: { ways: Hello['ways']; trouble?: string; onDone: () => void }) {
   const [form, setForm] = useState({ username: '', password: '' })
   const { busy, error, run } = useAction()
   return <main className="door"><Brand /><h1>Sign in</h1>
-    <form onSubmit={submit(() => run(async () => { await call('sign-in', form); onDone() }))}>
-      <Field label="Username">{(id) => <input id={id} required autoFocus maxLength={100} autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />}</Field>
+    {ways.oidc && <><Problem>{trouble && (DOOR[trouble] ?? DOOR.failed)!(ways.oidc)}</Problem><a className="button main" href="/api/oidc/start">Sign in with {ways.oidc}</a></>}
+    {ways.oidc && ways.password && <p className="or">or with a password</p>}
+    {ways.password && <form onSubmit={submit(() => run(async () => { await call('sign-in', form); onDone() }))}>
+      <Field label="Username">{(id) => <input id={id} required autoFocus={!ways.oidc} maxLength={100} autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />}</Field>
       <Field label="Password">{(id) => <input id={id} type="password" required maxLength={200} autoComplete="current-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />}</Field>
-      <Problem>{error}</Problem><button className="main" disabled={busy}>Sign in</button></form>
-    <p className="quiet">New here, or forgot your password? Ask the person who runs this app.</p></main>
+      <Problem>{error}</Problem><button className={ways.oidc ? undefined : 'main'} disabled={busy}>Sign in</button></form>}
+    <p className="quiet">{ways.password ? 'New here, or forgot your password?' : 'New here?'} Ask the person who runs this app.</p></main>
 }
 
 function App() {
@@ -51,7 +61,7 @@ function App() {
   const refresh = () => void hello.reload()
   if (join) return <Join token={join[1]!} onDone={refresh} />
   if (!hello.data) return <main className="door"><Loaded load={hello}>{() => null}</Loaded></main>
-  if (!hello.data.me) return <SignIn onDone={refresh} />
+  if (!hello.data.me) return <SignIn ways={hello.data.ways} trouble={/^sign-in\/(\w+)$/.exec(route)?.[1]} onDone={refresh} />
   const [first, section] = route.split('/') as [string, string | undefined]
   const page = NAV.some(([key]) => key === first) ? first : 'today'
   const reloadLists = () => void lists.reload()

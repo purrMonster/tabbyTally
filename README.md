@@ -22,6 +22,7 @@ The [app's guide](ledger/README.md) covers people and groups, backups, limits, w
 - Reads several mailboxes over IMAP, and opens only emails from senders on each person's list.
 - Turns alerts into entries with exact templates. No language model is used. What it does not know becomes a question.
 - Shows the month, the ledger, the balance ahead and spending limits.
+- Signs people in with a password, through [Authelia](https://www.authelia.com/) or another OpenID Connect provider, or either.
 - Lets people make their own groups, which share categories. Nobody sees anyone else's accounts or payments.
 - Makes and checks a copy of the ledger every night, on a Mac.
 
@@ -44,7 +45,7 @@ The Actual Budget path was the original plan. Its code is kept and still tested,
 ```bash
 ledger/test.sh                      # the app
 ledger/test.sh older                # the mail reader and processing suites
-ledger/test.sh pictures FOLDER      # a full visit in a browser, with a picture of every page
+ledger/test.sh pictures FOLDER      # a full visit in a browser, also through a real Authelia, with a picture of every page
 ```
 
 They run inside throwaway Docker builds and cannot touch a running app or its data.

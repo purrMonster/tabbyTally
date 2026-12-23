@@ -9,6 +9,11 @@ x-app: &app
 x-database: &database
   PGHOST: postgres
   PGDATABASE: tabbytally
+# Optional settings, from a file called .env in this folder: see .env.example.
+x-sign-in: &sign-in
+  WEB_URL: ${WEB_URL:-http://localhost:${LEDGER_PORT:-8790}}
+  PASSWORD_SIGN_IN: ${PASSWORD_SIGN_IN:-1}
+  OIDC_NAME: ${OIDC_NAME:-Authelia}
 services:
   keys:
     <<: *app
@@ -42,7 +47,7 @@ services:
     command: [setup]
     user: root
     environment:
-      <<: *database
+      <<: [*database, *sign-in]
       PGUSER: postgres
       PGPASSWORD_FILE: /keys/admin/postgres
     volumes: *all-keys
@@ -53,6 +58,10 @@ services:
     build: ../imap-receiver
     image: tabbytally-reader
     command: [observe]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     environment:
       <<: *database
       PGUSER: imap_receiver_runtime
@@ -68,6 +77,10 @@ services:
   worker:
     <<: *app
     command: [worker]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     environment:
       <<: *database
       PGUSER: tabby_worker
@@ -81,8 +94,16 @@ services:
   web:
     <<: *app
     command: [web]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     environment:
-      <<: *database
+      <<: [*database, *sign-in]
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-tabbytally}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_SIGNUP: ${OIDC_SIGNUP:-0}
       PGUSER: tabby_web
       PGPASSWORD_FILE: /keys/database
       MAILROOM_PUBLIC_KEY_FILE: /keys/mail_key_public

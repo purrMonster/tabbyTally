@@ -42,8 +42,10 @@ def set_up(db):
 
 def first_link(db):
     """Where to go: the sign-in page, or a one-time link while the person whose computer this is has no password."""
+    if os.environ.get('PASSWORD_SIGN_IN') == '0':
+        return '/'
     # People loaded from one file share a creation time, so the history says who was added first.
-    first = db.execute("""SELECT p.id,p.password_hash IS NULL AS new FROM ledger.people p JOIN ledger.audit a ON a.person_id=p.id AND a.action='person_added'
+    first = db.execute("""SELECT p.id,p.password_hash IS NULL AND p.oidc_subject IS NULL AND NOT p.oidc_open AS new FROM ledger.people p JOIN ledger.audit a ON a.person_id=p.id AND a.action='person_added'
         ORDER BY a.id LIMIT 1""").fetchone()
     return people.link(db, first['id']) if first and first['new'] else '/'
 

@@ -19,15 +19,15 @@ Python 3.14, FastAPI and PostgreSQL 17, with React pages, in Docker. The app is 
 ## Current state
 | Area | State | Evidence |
 |---|---|---|
-| Code | Ledger app complete for its first two steps: mail reading, ledger, balance ahead, limits, people and groups, nightly copies. | [Runbook 36 and 37](docs/processing/RUNBOOK.md) |
-| Release | None. No published image and no release workflow. | No tags, no `.github/workflows` |
+| Code | Ledger app complete for its first two steps: mail reading, ledger, balance ahead, limits, people and groups, nightly copies. Sign-in by password, by Authelia, or either. | [Runbook 36 to 38](docs/processing/RUNBOOK.md) |
+| Release | None. The image builds for linux/amd64 and arm64, but none is published and there is no release workflow. | No tags, no `.github/workflows` |
 | Deployment | Not on any node. Runs on the owner's Mac only, with an empty database. The older standalone receiver was last confirmed running by the owner on 2026-10-23; not checked since. | [Runbook 37](docs/processing/RUNBOOK.md), [runbook 34][confirm] |
-| Tests / CI | 245 tests pass, and a full browser visit on made-up mail shows no faults (2026-12-23, run locally). No CI. | `ledger/test.sh`, `ledger/test.sh older`, `ledger/test.sh pictures` |
+| Tests / CI | 256 tests pass, and full browser visits on made-up mail and through a real Authelia 4.39.28 show no faults (2026-12-23, run locally). No CI. | `ledger/test.sh`, `ledger/test.sh older`, `ledger/test.sh pictures` |
 
 ## Open points
 1. No real mailbox has been read. Then compare December's alerts with the statements ([guide](ledger/README.md)).
 2. Templates cover HDFC, ICICI card and part of Axis. Everything else becomes a question.
-3. Before a node can run it: a release workflow, a published image, a place to run, and a decision on sign-in (see below).
+3. Before a node can run it: a release workflow, a published image, a place to run, and a client in Authelia ([example](ledger/README.md#signing-in)).
 4. Later steps, none approved yet: bills and reminders through meowGram, statements, search and export, shared costs.
 5. The Actual Budget path in `processing/` is kept but unused by the app. Decide whether it stays.
 
@@ -41,14 +41,15 @@ Python 3.14, FastAPI and PostgreSQL 17, with React pages, in Docker. The app is 
 - 2026-10-21 · meowGram is polled as a bot, with no inbound callback; chat carries references only · [runbook 30][polling]
 - 2026-12-23 · The app keeps its own ledger and web pages, and reads with exact templates instead of a model · [runbook 36](docs/processing/RUNBOOK.md)
 - 2026-12-23 · No person, family or group is written into the code. People are added by script and sign in with a username and password for now · [runbook 37](docs/processing/RUNBOOK.md)
+- 2026-12-23 · Two ways to sign in, each can be off: the app's own accounts, and Authelia through OpenID Connect. Authelia never opens an existing person's records by username alone · [runbook 38](docs/processing/RUNBOOK.md)
 
 ## How to resume
-1. Read `AGENTS.md`, then sections 36 and 37 at the end of the [runbook](docs/processing/RUNBOOK.md).
+1. Read `AGENTS.md`, then sections 36 to 38 at the end of the [runbook](docs/processing/RUNBOOK.md).
 2. Run `ledger/test.sh` and `ledger/test.sh older`.
 3. Run `ledger/start.sh`, add a person with `ledger/people.sh add`, and connect a mailbox under Settings.
 
 ## Decisions to remake
-- Sign-in on the fleet: other apps use Authelia and keep no passwords of their own. This app has its own sign-in for now, by the owner's choice.
+- On the fleet: whether passwords stay on next to Authelia (`PASSWORD_SIGN_IN`), and whether everyone Authelia lets in gets an account (`OIDC_SIGNUP`).
 - Where it runs, and how its copies reach another disk.
 
 ## Questions for the owner

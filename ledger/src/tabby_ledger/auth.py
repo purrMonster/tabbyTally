@@ -1,4 +1,4 @@
-"""The app's own sign-in: a username, a password, and one-time links to choose one."""
+"""The app's own sign-in: a username, a password, and one-time links to choose one. The other way in is in oidc.py."""
 import hashlib
 import hmac
 import secrets
@@ -37,18 +37,18 @@ def invited(db, token):
         WHERE i.token_hash=%s AND i.used_at IS NULL AND i.expires_at>now()""", (fingerprint(token),)).fetchone()
 
 
-def start_session(db, person_id):
+def start_session(db, person_id, hours=HOURS):
     token = secrets.token_urlsafe(32)
     db.execute('DELETE FROM ledger.sessions WHERE expires_at<now()')
     db.execute("INSERT INTO ledger.sessions(token_hash,person_id,expires_at) VALUES (%s,%s,now()+%s*interval '1 hour')",
-               (fingerprint(token), person_id, HOURS))
+               (fingerprint(token), person_id, hours))
     return token
 
 
 def person_for(db, token):
     if not token:
         return None
-    return db.execute("""SELECT p.id,p.username,p.name,p.color FROM ledger.sessions s JOIN ledger.people p ON p.id=s.person_id
+    return db.execute("""SELECT p.id,p.username,p.name,p.color,p.password_hash IS NOT NULL AS has_password FROM ledger.sessions s JOIN ledger.people p ON p.id=s.person_id
         WHERE s.token_hash=%s AND s.expires_at>now()""", (fingerprint(token),)).fetchone()
 
 

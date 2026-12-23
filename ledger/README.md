@@ -16,14 +16,16 @@ It opens `http://localhost:8790`. Only this computer can reach that address. `./
 
 ## People and groups
 
-Nobody is built in. People are added on the computer the app runs on, and sign in with a username and password:
+Nobody is built in. People are added on the computer the app runs on, and sign in with a username and password, through Authelia, or either (see [Signing in](#signing-in)):
 
 ```bash
 ./people.sh                              # who can sign in, and the groups
 ./people.sh add                          # asks for a username, a name and a password
 ./people.sh add asha "Asha K" --link     # prints a one-time link, so Asha chooses the password
 ./people.sh password asha --link         # the same for a forgotten password; without --link you type a new one
-./people.sh lock asha                    # stops the sign-in, keeps the records
+./people.sh add ravi Ravi --oidc         # no password: Ravi signs in through Authelia, where his username is ravi too
+./people.sh oidc asha                    # lets Asha use Authelia as well as her password; --off stops it
+./people.sh lock asha                    # stops every way in, keeps the records
 ./people.sh group "Flat 4" asha ravi     # puts people in a group, and makes it if it is new
 ./people.sh rename-group "Flat 4" "Home"
 ./people.sh leave-group "Home" ravi
@@ -33,7 +35,55 @@ Nobody is built in. People are added on the computer the app runs on, and sign i
 - People in a group share its categories and see each other's names. They never see each other's accounts, payments, emails or limits.
 - A category belongs to one group or to one person. Someone who leaves a group keeps their own copy of the categories they used, so no past payment or total changes.
 - Before signing in, the app shows no names. A wrong username and a wrong password get the same answer. After five wrong tries each next one has to wait, up to an hour.
-- Everyone can change their own name, colour and password in the app. A username stays as it is.
+- Everyone can change their own name and colour in the app, and their password if they have one. A username stays as it is.
+
+## Signing in
+
+There are two ways, and either can be switched off. The settings go in a file called `.env` in this folder; [`.env.example`](.env.example) has them all. Run `./start.sh` again after a change.
+
+| Setting | What it does | Without it |
+|--|--|--|
+| `WEB_URL` | The address people open. With `https` the cookies are marked secure | `http://localhost:8790` |
+| `PASSWORD_SIGN_IN` | `0` switches off usernames and passwords | On |
+| `OIDC_ISSUER` | The address of Authelia, or of another OpenID Connect provider. Switches that way on | Off |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The app's own login at the provider | `tabbytally`, and no secret |
+| `OIDC_NAME` | The name on the button | `Authelia` |
+| `OIDC_SIGNUP` | `1` makes an empty account for everyone the provider lets in | Only people added with `people.sh` |
+
+The app does not start when both ways are off, or when `OIDC_ISSUER` is set without a secret. Without Compose, the image also takes `OIDC_CLIENT_SECRET_FILE`, the path of a file with the secret.
+
+**The client in Authelia.** Make the secret with `authelia crypto hash generate pbkdf2 --variant sha512 --random --random.length 72`. Authelia keeps the hash, the app gets the secret itself.
+
+```yaml
+- client_id: 'tabbytally'
+  client_name: 'tabbyTally'
+  client_secret: '${TABBYTALLY_OIDC_CLIENT_SECRET_HASH}'
+  public: false
+  authorization_policy: 'household'
+  require_pkce: true
+  pkce_challenge_method: 'S256'
+  redirect_uris:
+    - 'https://tabbytally.${DOMAIN}/api/oidc/callback'
+  scopes: ['openid', 'profile']
+  response_types: ['code']
+  grant_types: ['authorization_code']
+  access_token_signed_response_alg: 'none'
+  userinfo_signed_response_alg: 'none'
+  token_endpoint_auth_method: 'client_secret_basic'
+```
+
+Who may use the app is decided twice: Authelia's policy says who gets through, and the app lets in only people it knows, unless `OIDC_SIGNUP` is `1`.
+
+- The first time, a person marked with `--oidc` is found by username. From then on only that account at the provider opens their records, even if a username changes there or is given to someone else.
+- A username alone never opens an existing person's records. Someone at the provider with the same username as a person here is turned away until the script connects the two.
+- A sign-in through the provider lasts a week, one with a password a month. Removing someone at the provider does not end a sign-in that is already open; `./people.sh lock` does, at once.
+- Signing out leaves the app only, not the provider.
+
+## Running it elsewhere
+
+`docker build --platform linux/amd64 -f ledger/Dockerfile -t tabbytally-ledger .` from the repository's root makes the image for the usual servers. One image runs the setup, the worker and the web app; `imap-receiver/` makes the reader's. They do not run as root, except for the two short steps that make keys and prepare the database, and the ones that keep running need no writable disk apart from `/tmp`. The web app listens on 8790, and `/api/health` answers only when the database does too.
+
+[`compose.yaml`](compose.yaml) opens the port on its own computer only. Elsewhere, put something with `https` in front, such as Traefik, and set `WEB_URL` to that address: requests for any other name are refused. Keep the volumes with the keys: without them saved mailbox passwords cannot be opened.
 
 ## Copies
 
@@ -103,7 +153,7 @@ After adding a template: `docker compose run --rm setup read-again`.
 ./test.sh
 ```
 
-`./test.sh older` runs the processing and receiver suites. `./test.sh pictures FOLDER` uses the whole app in a browser on made-up mail, checks contrast, button sizes and sideways scrolling, and saves a picture of every page.
+`./test.sh older` runs the processing and receiver suites. `./test.sh pictures FOLDER` uses the whole app in a browser on made-up mail, checks contrast, button sizes and sideways scrolling, and saves a picture of every page. It also signs in through a real Authelia in the same throwaway build.
 
 ## Not here yet
 

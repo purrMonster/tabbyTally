@@ -71,13 +71,13 @@ def provision(db, worker_password_file, web_password_file):
 
         # Web app: the signed-in person's rows. No access to stored mail except through the view.
         db.execute(f'GRANT SELECT ON ledger.people,ledger.categories,ledger.my_emails,mailroom.my_mailboxes TO {WEB}')
-        db.execute(f'GRANT UPDATE(password_hash,name,color) ON ledger.people TO {WEB}')
+        db.execute(f'GRANT UPDATE(password_hash,name,color,oidc_issuer,oidc_subject,oidc_open) ON ledger.people TO {WEB}')
         db.execute(f'GRANT INSERT ON ledger.categories TO {WEB}')
         # The rules on these two tables decide which rows: see migration 003.
         db.execute(f'GRANT SELECT,UPDATE(name) ON ledger.groups TO {WEB}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE(joined_at),DELETE ON ledger.group_members TO {WEB}')
         db.execute(f'GRANT SELECT ON ledger.my_group_people,ledger.my_invitations TO {WEB}')
-        db.execute(f'GRANT EXECUTE ON FUNCTION ledger.make_group(text),ledger.leave_group(uuid) TO {WEB}')
+        db.execute(f'GRANT EXECUTE ON FUNCTION ledger.make_group(text),ledger.leave_group(uuid),ledger.open_account(text,text,text) TO {WEB}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE,DELETE ON ledger.sessions,ledger.invites TO {WEB}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE ON ledger.accounts,ledger.account_numbers,ledger.payees,ledger.payee_keys,ledger.entries TO {WEB}')
         db.execute(f'GRANT SELECT,INSERT,DELETE ON ledger.postings TO {WEB}')

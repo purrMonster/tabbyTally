@@ -2070,3 +2070,49 @@ screen reader, and any node.
 **Where we stopped / next step:** the owner adds the first person and connects a mailbox,
 then December's alerts are compared with the statements. Publishing this branch waits for
 the owner's word.
+
+## 38. Sign-in through Authelia next to the app's own accounts — 23 December 2026
+
+**Done when:** both ways of signing in are built in and can be switched on and off by
+settings, and the image runs away from the owner's Mac. The owner asked for "both oidc
+(authelia) and backend signup built in", because the app "will need to be docker compiled".
+
+**What changed**
+
+- *Authelia.* `oidc.py` signs people in with the authorization code flow, PKCE, state and
+  nonce, as a client with a secret, like the fleet's other apps. Names come from the userinfo
+  page, because Authelia leaves them out of the signed token. Migration 004.
+- *Script.* `people.sh add NAME --oidc` and `people.sh oidc NAME [--off]`. `lock` stops both ways.
+- *Settings.* `.env.example` lists them. `WEB_URL` replaces `WEB_HOSTS` and
+  `WEB_SECURE_COOKIE`, which nothing had set.
+- *Image.* The app runs as user 10001. Reader, worker and web app run with a read-only disk,
+  no Linux capabilities and no way to gain any. The pages are built on the builder's own
+  processor, so an amd64 image can be made on a Mac.
+
+**Decisions, open to change**
+
+- An account at the provider opens an existing person's records only after the script says so.
+  Otherwise anyone who gets a matching username there could open someone's ledger.
+- New accounts on first sign-in are off until `OIDC_SIGNUP=1`.
+- PyJWT and cryptography check the signed token. Writing that by hand would be the wrong
+  place to save a dependency. Both are pinned.
+- A sign-in through the provider lasts a week, because the app does not hear about people
+  removed there. With a password it stays 30 days.
+- Any OpenID Connect provider with these features should work; only Authelia was tried.
+
+**Evidence.** 23 December 2026, run locally: 256 tests pass, 11 of them new. They cover a
+wrong audience, sender, age, nonce, key and signature, an unsigned token, a wrong secret, a
+stolen link and a provider that is away. A browser signed in through a real Authelia 4.39.28
+over https, with the client settings from the guide, and was turned away before the script
+allowed it. A separate trial of `compose.yaml` started healthy with the read-only containers.
+The amd64 image was built and its command started under emulation.
+
+**How to undo.** Leave `OIDC_ISSUER` empty and the app behaves as before. Migration 004 only
+adds columns and a function; older code ignores them.
+
+**Not checked.** The household's own Authelia, two-step sign-in, Traefik in front of the app,
+the whole app on an amd64 computer, any provider other than Authelia, and any node.
+
+**Where we stopped / next step:** publishing this branch waits for the owner's word. After
+that: a release workflow for the image, then a stack in `purrbrews-containers` with the
+Authelia client. Both need the owner's go-ahead.

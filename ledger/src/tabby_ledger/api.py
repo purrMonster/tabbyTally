@@ -4,23 +4,31 @@ from importlib import resources
 import os
 from pathlib import Path
 import re
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from nacl.public import PublicKey, SealedBox
 import psycopg
 from pydantic import BaseModel, Field
 from tabby_processing import normalize
 
-from . import ahead_api, auth, books, groups_api, people, reading, senders
+from . import ahead_api, auth, books, groups_api, oidc, people, reading, senders
 from .access import COOKIE, as_person, database, signed_in
 from .database import record
 
-HOSTS = set(filter(None, os.environ.get('WEB_HOSTS', 'localhost,127.0.0.1').split(',')))
+SITE = os.environ.get('WEB_URL', 'http://localhost:8790').rstrip('/')
+SECURE = SITE.startswith('https://')
+# The container's own health check asks for localhost.
+HOSTS = {'localhost', '127.0.0.1', urlsplit(SITE).hostname}
+# Two ways to sign in. Each can be off, but not both.
+PASSWORDS = os.environ.get('PASSWORD_SIGN_IN', '1') != '0'
+PROVIDER = oidc.from_settings(SITE)
+if not PASSWORDS and not PROVIDER:
+    raise ValueError('PASSWORD_SIGN_IN is 0 and OIDC_ISSUER is empty, so nobody could sign in')
 PUBLIC_KEY_FILE = os.environ.get('MAILROOM_PUBLIC_KEY_FILE', '/run/secrets/mail_key_public')
 RECORDS_START = date.fromisoformat(os.environ.get('RECORDS_START', '2027-01-01'))
-SECURE = os.environ.get('WEB_SECURE_COOKIE', '0') == '1'
 
 app = FastAPI(title='tabbyTally', docs_url=None, redoc_url=None, openapi_url=None)
 throttle = auth.Throttle()
@@ -50,8 +58,8 @@ async def refused(_, error):
     return JSONResponse({'detail': str(error)}, 400)
 
 
-def sign_in(db, response, person_id):
-    response.set_cookie(COOKIE, auth.start_session(db, person_id), max_age=auth.HOURS * 3600, httponly=True,
+def sign_in(db, response, person_id, hours=auth.HOURS):
+    response.set_cookie(COOKIE, auth.start_session(db, person_id, hours), max_age=hours * 3600, httponly=True,
                         samesite='strict', secure=SECURE, path='/')
 
 
@@ -78,7 +86,13 @@ class Me(BaseModel):
 @app.get('/api/hello')
 def hello(request: Request, db=Depends(database)):
     """Says who is signed in and nothing else. Someone who is not learns no names."""
-    return {'me': auth.person_for(db, request.cookies.get(COOKIE)), 'records_start': RECORDS_START, 'colors': people.COLORS}
+    return {'me': auth.person_for(db, request.cookies.get(COOKIE)), 'records_start': RECORDS_START, 'colors': people.COLORS,
+            'ways': {'password': PASSWORDS, 'oidc': PROVIDER and PROVIDER.name}}
+
+
+def passwords_on():
+    if not PASSWORDS:
+        raise HTTPException(403, 'Passwords are switched off here.')
 
 
 def check_password(db, username, password):
@@ -93,7 +107,7 @@ def check_password(db, username, password):
     return row
 
 
-@app.post('/api/sign-in')
+@app.post('/api/sign-in', dependencies=[Depends(passwords_on)])
 def do_sign_in(body: SignIn, response: Response, db=Depends(database)):
     row = check_password(db, body.username.strip().lower(), body.password)
     if not row:
@@ -104,7 +118,49 @@ def do_sign_in(body: SignIn, response: Response, db=Depends(database)):
     return {'ok': True}
 
 
-@app.get('/api/invite/{token}')
+def oidc_cookie():
+    """Kept for a few minutes while the person is at the provider. The longer name stops other sites on the same domain from setting it."""
+    return ('__Host-' if SECURE else '') + 'tabby_oidc'
+
+
+def door(code):
+    response = RedirectResponse(f'/#/sign-in/{code}' if code else '/#/today', 303)
+    response.delete_cookie(oidc_cookie(), path='/', secure=SECURE, httponly=True)
+    return response
+
+
+@app.get('/api/oidc/start')
+def oidc_start():
+    if not PROVIDER:
+        raise HTTPException(404, 'Not found.')
+    try:
+        page, bring_back = PROVIDER.start()
+    except oidc.Trouble as trouble:
+        return door(trouble.code)
+    response = RedirectResponse(page, 303)
+    # Lax, because the provider's page is what brings the person back.
+    response.set_cookie(oidc_cookie(), bring_back, max_age=oidc.MINUTES * 60, httponly=True, samesite='lax', secure=SECURE, path='/')
+    return response
+
+
+@app.get(oidc.CALLBACK)
+def oidc_callback(request: Request, db=Depends(database)):
+    if not PROVIDER:
+        raise HTTPException(404, 'Not found.')
+    try:
+        found = PROVIDER.finish(dict(request.query_params), request.cookies.get(oidc_cookie(), ''))
+        with db.transaction():
+            person_id = people.from_provider(db, PROVIDER, *found)
+            response = door(None)
+            # Shorter than with a password, so that someone removed at the provider is out within a week.
+            sign_in(db, response, person_id, 24 * 7)
+            record(db, person_id, 'person', 'signed_in', person_id, through='oidc')
+        return response
+    except oidc.Trouble as trouble:
+        return door(trouble.code)
+
+
+@app.get('/api/invite/{token}', dependencies=[Depends(passwords_on)])
 def see_invite(token: str, db=Depends(database)):
     person = auth.invited(db, token)
     if not person:
@@ -112,7 +168,7 @@ def see_invite(token: str, db=Depends(database)):
     return {'name': person['name'], 'username': person['username']}
 
 
-@app.post('/api/invite/{token}')
+@app.post('/api/invite/{token}', dependencies=[Depends(passwords_on)])
 def accept_invite(token: str, body: Password, response: Response, db=Depends(database)):
     with db.transaction():
         person = auth.invited(db, token)
@@ -134,7 +190,7 @@ def sign_out(request: Request, response: Response, everywhere: bool = False, me=
     return {'ok': True}
 
 
-@app.post('/api/password')
+@app.post('/api/password', dependencies=[Depends(passwords_on)])
 def change_password(body: NewPassword, response: Response, me=Depends(signed_in), db=Depends(database)):
     """Signs out every other browser and keeps this one."""
     if not check_password(db, me['username'], body.current):

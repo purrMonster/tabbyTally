@@ -1,4 +1,4 @@
-export type Person = { id: string; username: string; name: string; color: string }
+export type Person = { id: string; username: string; name: string; color: string; has_password?: boolean }
 export type Group = { id: string; name: string; people: (Person & { joined: boolean })[] }
 export type Invitation = { id: string; name: string; invited_by: string | null }
 export type Groups = { groups: Group[]; invitations: Invitation[] }
@@ -31,7 +31,7 @@ export type Category = { id: string; name: string; kind: 'spending' | 'income' |
 export type Account = { id: string; name: string; bank: string; kind: string; closed: boolean; numbers: string[] }
 export type Lists = { categories: Category[]; accounts: Account[]; payees: string[] }
 export type Settings = { mailboxes: Mailbox[]; unlisted: Unlisted[]; senders: { pattern: string; name: string; allowed: boolean }[] }
-export type Hello = { me: Person | null; records_start: string; colors: string[] }
+export type Hello = { me: Person | null; records_start: string; colors: string[]; ways: { password: boolean; oidc: string | null } }
 export type Detail = {
   entry: Entry; lines: { name: string; is_account: boolean; paise: number }[]
   proof: { email_id: string; rule: string; inferred: string[] | null; subject: string; sender: string; arrived: string }[]
