@@ -2107,8 +2107,8 @@ over https, with the client settings from the guide, and was turned away before 
 allowed it. A separate trial of `compose.yaml` started healthy with the read-only containers.
 The amd64 image was built and its command started under emulation.
 
-**How to undo.** Leave `OIDC_ISSUER` empty and the app behaves as before. Migration 004 only
-adds columns and a function; older code ignores them.
+**How to undo.** Leave `OIDC_ISSUER` empty and the app behaves as before. Going back to older code
+needs a copy of the database from before migration 004, because older code refuses to start on a newer one.
 
 **Not checked.** The household's own Authelia, two-step sign-in, Traefik in front of the app,
 the whole app on an amd64 computer, any provider other than Authelia, and any node.
