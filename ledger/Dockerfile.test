@@ -1,0 +1,69 @@
+# Everything the tests need in one place: the database, a real mail server and the app. Nothing here touches real data.
+FROM node:24-bookworm-slim AS web
+WORKDIR /web
+COPY ledger/package*.json ./
+RUN if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+COPY ledger/tsconfig.json ledger/vite.config.ts ./
+COPY ledger/web ./web
+RUN npm run build
+
+FROM scratch AS lock
+COPY --from=web /web/package-lock.json /
+
+FROM python:3.14-slim-bookworm AS python
+FROM postgres:17-bookworm AS base
+RUN apt-get update && apt-get install -y --no-install-recommends dovecot-imapd openssl && rm -rf /var/lib/apt/lists/* && useradd --create-home vmail
+COPY --from=python /usr/local /usr/local
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/app/imap-receiver
+RUN ldconfig && pip install --no-cache-dir "psycopg[binary]==3.3.3" PyNaCl==1.6.2 PyJWT==2.15.1 cryptography==51.0.1 fastapi==0.168.4 uvicorn==0.58.0 httpx==0.29.0
+COPY processing /app/processing
+COPY imap-receiver /app/imap-receiver
+COPY ledger /app/ledger
+COPY --from=web /web/src/tabby_ledger/static /app/ledger/src/tabby_ledger/static
+RUN pip install --no-cache-dir --no-deps /app/processing /app/ledger
+WORKDIR /app/ledger
+
+# Each part has its own database, so Docker runs them side by side.
+FROM base AS part-web
+RUN sh tests/services.sh python -m unittest -v tests.test_api && touch /passed
+FROM base AS part-ahead
+RUN sh tests/services.sh python -m unittest -v tests.test_ahead_app tests.test_ahead_sums tests.test_compare tests.test_reading && touch /passed
+FROM base AS part-worker
+RUN sh tests/services.sh python -m unittest -v tests.test_oidc tests.test_people tests.test_worker && touch /passed
+FROM base AS part-mail-0
+RUN sh tests/services.sh python -m tests.part 0 4 && touch /passed
+FROM base AS part-mail-1
+RUN sh tests/services.sh python -m tests.part 1 4 && touch /passed
+FROM base AS part-mail-2
+RUN sh tests/services.sh python -m tests.part 2 4 && touch /passed
+FROM base AS part-mail-3
+RUN sh tests/services.sh python -m tests.part 3 4 && touch /passed
+FROM base AS tests
+COPY --from=part-web /passed /passed/web
+COPY --from=part-ahead /passed /passed/ahead
+COPY --from=part-worker /passed /passed/worker
+COPY --from=part-mail-0 /passed /passed/mail-0
+COPY --from=part-mail-1 /passed /passed/mail-1
+COPY --from=part-mail-2 /passed /passed/mail-2
+COPY --from=part-mail-3 /passed /passed/mail-3
+# A new test file that no part runs must not go unnoticed.
+RUN test "$(ls tests/test_*.py | wc -l)" = 9
+
+# The older parts of the project, against the same kind of database.
+FROM base AS older
+RUN RUN_PROCESSING_TESTS=1 sh tests/services.sh python -m unittest discover -s /app/processing/tests -v
+RUN sh tests/services.sh python /app/processing/tests/run_receiver.py
+
+# The same app started for real and used in a browser, with pictures of every page.
+FROM base AS chromium
+RUN apt-get update && apt-get install -y --no-install-recommends chromium fonts-noto-core libatomic1 && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir playwright==1.66.1
+FROM chromium AS browser
+RUN sh tests/services.sh python -m tests.walkthrough
+# Signing in through a real Authelia, the version the fleet runs. It keeps its own small system, because it is built for another one.
+FROM chromium AS authelia
+COPY --from=authelia/authelia:4.39.28@sha256:bd97cff4fcbf715b5ff1f9ae286afbe6033afce385302520b0368122d43a6f54 / /authelia
+RUN sh tests/services.sh python -m tests.authelia
+FROM scratch AS pictures
+COPY --from=browser /pictures /
+COPY --from=authelia /pictures /

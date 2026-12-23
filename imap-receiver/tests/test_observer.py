@@ -38,7 +38,8 @@ class ObserverTests(unittest.TestCase):
     def test_idle_notification_triggers_second_scan(self, opener, capture):
         stop = threading.Event()
         db = MagicMock()
-        db.execute.return_value.fetchone.return_value = {'acquired': True}
+        # This stand-in gives every query the same row: lock taken, no mailroom tables.
+        db.execute.return_value.fetchone.return_value = {'acquired': True, 'present': False}
         client = MagicMock()
         opener.return_value.__enter__.return_value = (client, 1)
         client.capability.return_value = ('OK', [b'IMAP4rev1 IDLE'])

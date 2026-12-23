@@ -1,0 +1,112 @@
+"""Turns stored emails into entries. Each email is one transaction, so a crash loses and repeats nothing."""
+import json
+import sys
+
+from psycopg.types.json import Jsonb
+
+from . import books, reading, senders
+from .database import record
+
+LOCK = 734302
+BATCH = """SELECT e.id,e.subject,e.text_body,e.html_body,e.capture_status,e.message_date,e.internal_date,e.message_id,
+  e.raw_sha256,e.from_addresses,substring(e.raw_email from 1 for 65536) AS head,m.person_id,a.imap_host
+ FROM imap_receiver.emails e JOIN mailroom.mailboxes m ON m.mailbox_id=e.mailbox_id
+ JOIN imap_receiver.mailboxes b ON b.id=e.mailbox_id JOIN imap_receiver.accounts a ON a.id=b.account_id
+ LEFT JOIN ledger.email_results r ON r.email_id=e.id WHERE r.email_id IS NULL
+ ORDER BY e.internal_date NULLS FIRST,e.uid LIMIT 25"""
+
+
+def log(event, **fields):
+    print(json.dumps(dict(event=event, **fields), default=str), flush=True)
+
+
+def repeated(db, email):
+    """The same message again: a second folder, or a mailbox read afresh after the server renumbered it."""
+    return db.execute("""SELECT 1 FROM imap_receiver.emails e JOIN ledger.email_results r ON r.email_id=e.id
+        WHERE r.person_id=%s AND e.id<>%s AND e.raw_sha256=%s
+        UNION ALL SELECT 1 FROM imap_receiver.emails e JOIN ledger.email_results r ON r.email_id=e.id
+        WHERE r.person_id=%s AND e.id<>%s AND e.message_id=%s AND e.subject IS NOT DISTINCT FROM %s
+        AND e.from_addresses=%s AND r.result<>'suspicious' LIMIT 1""",
+                      (email['person_id'], email['id'], email['raw_sha256'], email['person_id'], email['id'],
+                       email['message_id'], email['subject'], Jsonb(email['from_addresses']))).fetchone() is not None
+
+
+def header_block(raw):
+    raw = bytes(raw or b'')
+    ends = [position for position in (raw.find(b'\r\n\r\n'), raw.find(b'\n\n')) if position >= 0]
+    return raw[:min(ends) + 2] if ends else b''
+
+
+def file_email(db, email):
+    person = email['person_id']
+    sender = email['from_addresses'][0]['address'].lower() if len(email['from_addresses']) == 1 else None
+    checked = senders.check(header_block(email['head']), sender, email['imap_host'])
+    if checked != 'fail' and repeated(db, email):
+        found = reading.Reading('repeat', 'same_message')
+    else:
+        found = reading.read(email, sender, checked)
+    if found.result == 'entry':
+        event = found.event
+        account, guessed = books.find_account(db, person, event['bank'], event['product'], event['last4'])
+        inferred = found.inferred + ([guessed] if guessed else [])
+        if not account:
+            found = reading.Reading('needs_look', 'account_not_known', suggestion=reading.as_suggestion(event))
+        elif entry := books.same_event(db, account, event, email['id']):
+            books.add_evidence(db, person, entry, email['id'], account, event, found.reason, inferred)
+            found = reading.Reading('repeat', 'same_payment')
+        else:
+            entry = books.write(db, person, event, account, source='email', actor='rules')
+            books.add_evidence(db, person, entry, email['id'], account, event, found.reason, inferred)
+    db.execute("""INSERT INTO ledger.email_results(email_id,person_id,result,reason,suggestion,rules_version)
+        VALUES (%s,%s,%s,%s,%s,%s)""", (email['id'], person, found.result, found.reason,
+                                        Jsonb(found.suggestion) if found.suggestion else None, reading.VERSION))
+    return found
+
+
+def once(db):
+    """Files what is waiting. An email that breaks the program is put aside for a person, never retried forever."""
+    counts = {}
+    for email in db.execute(BATCH).fetchall():
+        try:
+            with db.transaction():
+                result = file_email(db, email).result
+        except Exception as error:
+            log('email_failed', email_id=email['id'], error=type(error).__name__)
+            with db.transaction():
+                db.execute("""INSERT INTO ledger.email_results(email_id,person_id,result,reason,rules_version)
+                    VALUES (%s,%s,'needs_look','program_error',%s)""", (email['id'], email['person_id'], reading.VERSION))
+            result = 'needs_look'
+        counts[result] = counts.get(result, 0) + 1
+    return counts
+
+
+def read_again(db):
+    """After a new template or account: try again everything no person has decided."""
+    with db.transaction():
+        rows = db.execute("""DELETE FROM ledger.email_results WHERE decided_by='rules'
+            AND result IN ('needs_look','heads_up','set_aside') RETURNING email_id""").fetchall()
+        record(db, None, 'rules', 'read_again', 'emails', count=len(rows))
+    return len(rows)
+
+
+def loop(connect, stop, interval=2):
+    import time
+    while not stop.is_set():
+        try:
+            with connect() as db:
+                if not db.execute('SELECT pg_try_advisory_lock(%s) AS mine', (LOCK,)).fetchone()['mine']:
+                    log('another_worker_is_running')
+                    stop.wait(30)
+                    continue
+                while not stop.is_set():
+                    counts = once(db)
+                    if counts:
+                        log('emails_filed', **counts)
+                    with open('/tmp/worker-alive', 'w') as beat:
+                        beat.write(str(time.time()))
+                    if not counts:
+                        stop.wait(interval)
+        except Exception as error:
+            log('worker_retry', error=type(error).__name__)
+            print(type(error).__name__, file=sys.stderr)
+            stop.wait(10)

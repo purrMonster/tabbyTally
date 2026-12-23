@@ -1,0 +1,177 @@
+# Ledger
+
+A mail reader that opens only listed senders, a double-entry ledger built from bank alerts, and a web app. For any number of people, in any groups they make, on one computer for now.
+
+Status: stage 1 and the first part of the next step (balance ahead, dates, limits, nightly copies), built and tested with made-up mail. It has not yet read a real mailbox.
+
+## Start it
+
+From a release, with nothing but Docker:
+
+```bash
+mkdir tabbytally && cd tabbytally
+curl -LO https://github.com/purrMonster/tabbyTally/releases/latest/download/compose.yaml
+docker compose up -d                       # downloads the image and starts the app
+docker compose run --rm setup people add   # adds the first person
+```
+
+Then open `http://localhost:8790`. The release also has `people.sh` and `backup.sh`, which go in the same folder and are used as described below, and `env.example`.
+
+From this repository, on a computer with Docker Desktop:
+
+```bash
+./start.sh
+```
+
+It opens `http://localhost:8790`. Only this computer can reach that address. `./start.sh seed.json` also loads people, groups, accounts, categories and payee names from a private file; its shape is in `src/tabby_ledger/private_import.py`. Without one, add the first person with `./people.sh add`.
+
+## People and groups
+
+Nobody is built in. People are added on the computer the app runs on, and sign in with a username and password, through Authelia, or either (see [Signing in](#signing-in)):
+
+```bash
+./people.sh                              # who can sign in, and the groups
+./people.sh add                          # asks for a username, a name and a password
+./people.sh add asha "Asha K" --link     # prints a one-time link, so Asha chooses the password
+./people.sh password asha --link         # the same for a forgotten password; without --link you type a new one
+./people.sh add ravi Ravi --oidc         # no password: Ravi signs in through Authelia, where his username is ravi too
+./people.sh oidc asha                    # lets Asha use Authelia as well as her password; --off stops it
+./people.sh lock asha                    # stops every way in, keeps the records
+./people.sh group "Flat 4" asha ravi     # puts people in a group, and makes it if it is new
+./people.sh rename-group "Flat 4" "Home"
+./people.sh leave-group "Home" ravi
+```
+
+- A **group** is a home, a family, a trip: whatever its people call it. Someone can be in several, or in none. Under Settings, People and groups, anyone can make one, rename it, leave it, or invite others by username. An invitation gives no access until it is accepted.
+- People in a group share its categories and see each other's names. They never see each other's accounts, payments, emails or limits.
+- A category belongs to one group or to one person. Someone who leaves a group keeps their own copy of the categories they used, so no past payment or total changes.
+- Before signing in, the app shows no names. A wrong username and a wrong password get the same answer. After five wrong tries each next one has to wait, up to an hour.
+- Everyone can change their own name and colour in the app, and their password if they have one. A username stays as it is.
+
+## Signing in
+
+There are two ways, and either can be switched off. The settings go in a file called `.env` in this folder; [`.env.example`](.env.example) has them all. Run `docker compose up -d` after a change.
+
+| Setting | What it does | Without it |
+|--|--|--|
+| `WEB_URL` | The address people open. With `https` the cookies are marked secure | `http://localhost:8790` |
+| `PASSWORD_SIGN_IN` | `0` switches off usernames and passwords | On |
+| `OIDC_ISSUER` | The address of Authelia, or of another OpenID Connect provider. Switches that way on | Off |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The app's own login at the provider | `tabbytally`, and no secret |
+| `OIDC_NAME` | The name on the button | `Authelia` |
+| `OIDC_SIGNUP` | `1` makes an empty account for everyone the provider lets in | Only people added with `people.sh` |
+
+The app does not start when both ways are off, or when `OIDC_ISSUER` is set without a secret. Without Compose, the image also takes `OIDC_CLIENT_SECRET_FILE`, the path of a file with the secret.
+
+**The client in Authelia.** Make the secret with `authelia crypto hash generate pbkdf2 --variant sha512 --random --random.length 72`. Authelia keeps the hash, the app gets the secret itself.
+
+```yaml
+- client_id: 'tabbytally'
+  client_name: 'tabbyTally'
+  client_secret: '${TABBYTALLY_OIDC_CLIENT_SECRET_HASH}'
+  public: false
+  authorization_policy: 'household'
+  require_pkce: true
+  pkce_challenge_method: 'S256'
+  redirect_uris:
+    - 'https://tabbytally.${DOMAIN}/api/oidc/callback'
+  scopes: ['openid', 'profile']
+  response_types: ['code']
+  grant_types: ['authorization_code']
+  access_token_signed_response_alg: 'none'
+  userinfo_signed_response_alg: 'none'
+  token_endpoint_auth_method: 'client_secret_basic'
+```
+
+Who may use the app is decided twice: Authelia's policy says who gets through, and the app lets in only people it knows, unless `OIDC_SIGNUP` is `1`.
+
+- The first time, a person marked with `--oidc` is found by username. From then on only that account at the provider opens their records, even if a username changes there or is given to someone else.
+- A username alone never opens an existing person's records. Someone at the provider with the same username as a person here is turned away until the script connects the two.
+- A sign-in through the provider lasts a week, one with a password a month. Removing someone at the provider does not end a sign-in that is already open; `./people.sh lock` does, at once.
+- Signing out leaves the app only, not the provider.
+
+## The image, updates and releases
+
+`ghcr.io/purrmonster/tabbytally:VERSION` is one image for everything except the database, for amd64 and arm64. There is no `latest`. In this repository, [`compose.override.yaml`](compose.override.yaml) makes Compose build it from the source instead of downloading it.
+
+The services do not run as root, except for the two short steps that make keys and prepare the database, and the ones that keep running need no writable disk apart from `/tmp`. The web app listens on 8790, and `/api/health` answers only when the database does too.
+
+[`compose.yaml`](compose.yaml) opens the port on its own computer only; `LEDGER_ADDRESS` changes that. Elsewhere, put something with `https` in front, such as Traefik, and set `WEB_URL` to that address: requests for any other name are refused. Keep the volumes with the keys: without them saved mailbox passwords cannot be opened.
+
+**To update,** make a copy, put the new release's `compose.yaml` in place of the old one, and run `docker compose up -d`. The database is upgraded on the way. An older version does not start on a newer database, so going back needs that copy.
+
+**To make a release,** set the version in `pyproject.toml` and `compose.yaml`, add its section to `CHANGELOG.md`, and merge. `tests/version.sh VERSION` checks that the three agree. Then push the tag `vVERSION`: GitHub runs every test, publishes the image, starts it as a new user would, and makes the release with these files.
+
+## Copies
+
+On a Mac, `./nightly.sh on` makes a copy every night and `./nightly.sh off` stops it. `./nightly.sh now` makes one at once. The copies are in `~/Library/Application Support/tabbyTally/backups`: the newest 14, and the first of each month for a year. If the Mac was asleep or Docker was closed, the copy is made at the next chance.
+
+Every copy is opened again in a throwaway database without network, and its records are counted against the ledger. The result is shown under Settings, Backups, and Today warns when there has been no good copy for two days. The copies are on the same disk as the ledger, so take one to another disk now and then.
+
+`./backup.sh FOLDER` makes and checks a single copy in any folder.
+
+To restore one, start the app on the new computer, then:
+
+```bash
+docker compose stop web worker reader
+docker compose exec -T postgres pg_restore -U postgres -d tabbytally --clean --if-exists < COPY.dump
+docker compose up -d
+```
+
+Mailbox passwords in a copy stay sealed. On another computer they are typed in again.
+
+## Balance ahead, dates and limits
+
+- **Ahead** starts from a balance you type and adds pay, bills, card bills, instalments and everyday spending day by day. The careful line counts bills before money in, uses the higher amount for a bill and the lower for income, and leaves out late income. It warns when an account that pays bills goes under the least you want to keep in it (5,000 rupees until you change it).
+- A payment in the ledger within 10 days and 2% of a planned one marks it as paid. Once an account's bank emails are read, the ledger keeps its balance current.
+- **Limits** are for a week, a month or a year. A monthly limit is shared out over the weeks that are left, so a costly week makes the next ones smaller. Only the person's own payments count.
+- Reminders are shown on the page only.
+
+## How an email becomes an entry
+
+1. **Reader** (`imap-receiver`) looks at the sender and arrival date. It opens the email only if that person's list allows the sender. Senders that look like banks, cards or shops but are not listed are counted and shown to that person; personal addresses are not noted at all.
+2. **Worker** checks what the person's own mail provider said about the sender. A failed check is shown as suspicious and can never become an entry.
+3. It reads the text with exact templates. No language model is used. Anything it does not know, but which looks like a payment, becomes a question with a first guess filled in.
+4. It writes one entry whose lines add up to zero. A second email about the same payment is attached to the first entry. Equal amounts alone never join two payments: the bank reference, or the time to the second, has to match.
+
+Each email is one transaction, so a crash loses nothing and repeats nothing.
+
+## What is read automatically
+
+| Bank | Read automatically | Asked first |
+|--|--|--|
+| HDFC Bank | Card, UPI in and out, NACH, NetBanking, RTGS, card bill payment | Other wording |
+| ICICI Bank | Card purchase, card bill payment | Other wording |
+| Axis Bank | UPI in, loan payment and loan closure | Cards, and account debits |
+| SBI, Federal, IndusInd, YES | Nothing yet | Everything |
+
+The templates are in `processing/src/tabby_processing/templates.py`. New ones need real samples, which must never be committed.
+
+## Rules the database keeps
+
+- An entry that does not add up to zero is refused.
+- Each person sees only their own accounts, entries, emails and settings, and the categories of the groups they are in.
+- Reader, worker and web app have separate logins with only the rights they need. The web app cannot read a saved mailbox password; only the reader has the key.
+- Changes are kept in a history where every line carries the fingerprint of the one before it, so later tampering shows.
+
+## Compare with a statement
+
+```bash
+docker compose run --rm -T setup compare USERNAME < statement.csv
+```
+
+The CSV needs `account,date,amount` (money out negative) and may have `reference,description`. It reports found, waiting for an answer, missed, wrong amount, and only in the ledger. It changes nothing.
+
+After adding a template: `docker compose run --rm setup read-again`.
+
+## Tests
+
+```bash
+./test.sh
+```
+
+`./test.sh image` builds the image, starts it with `compose.yaml` alone, signs in, and restores a copy on an empty installation. `./test.sh older` runs the processing and receiver suites. `./test.sh pictures FOLDER` uses the whole app in a browser on made-up mail, checks contrast, button sizes and sideways scrolling, and saves a picture of every page. It also signs in through a real Authelia in the same throwaway build.
+
+## Not here yet
+
+Bills and pings, reminders on the phone, shared costs, search and export, statements closing the month, and hosting. A foreign-currency purchase is listed without a rupee amount, and is not in the month's total, until there is one.

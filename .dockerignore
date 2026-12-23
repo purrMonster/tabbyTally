@@ -14,3 +14,5 @@
 **/*.eml
 **/*.dump
 **/*.log
+**/node_modules
+**/static

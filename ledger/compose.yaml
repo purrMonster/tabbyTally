@@ -1,0 +1,128 @@
+# tabbyTally. Put this file in a folder of its own, then: docker compose up -d
+# Add the first person: docker compose run --rm setup people add
+# Only this computer can open it, at http://localhost:8790, until LEDGER_ADDRESS says otherwise.
+# Passwords and keys are made on first start and kept in Docker volumes, one per service, never in this folder.
+name: tabbytally
+x-app: &app
+  image: ${TABBYTALLY_IMAGE:-ghcr.io/purrmonster/tabbytally:0.1.0}
+x-database: &database
+  PGHOST: postgres
+  PGDATABASE: tabbytally
+# Optional settings, from a file called .env in this folder: see .env.example.
+x-sign-in: &sign-in
+  WEB_URL: ${WEB_URL:-http://localhost:${LEDGER_PORT:-8790}}
+  PASSWORD_SIGN_IN: ${PASSWORD_SIGN_IN:-1}
+  OIDC_NAME: ${OIDC_NAME:-Authelia}
+services:
+  keys:
+    <<: *app
+    command: [keys]
+    user: root
+    network_mode: none
+    volumes: &all-keys
+      - admin-keys:/keys/admin
+      - reader-keys:/keys/reader
+      - worker-keys:/keys/worker
+      - web-keys:/keys/web
+  postgres:
+    image: postgres:17.12@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
+    environment:
+      POSTGRES_DB: tabbytally
+      POSTGRES_PASSWORD_FILE: /keys/postgres
+    volumes:
+      - data:/var/lib/postgresql/data
+      - admin-keys:/keys:ro
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U postgres -d tabbytally"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+    depends_on:
+      keys:
+        condition: service_completed_successfully
+    restart: unless-stopped
+  setup:
+    <<: *app
+    command: [setup]
+    user: root
+    environment:
+      <<: [*database, *sign-in]
+      PGUSER: postgres
+      PGPASSWORD_FILE: /keys/admin/postgres
+    volumes: *all-keys
+    depends_on:
+      postgres:
+        condition: service_healthy
+  reader:
+    <<: *app
+    entrypoint: [python, -m, src.cli]
+    working_dir: /app/imap-receiver
+    command: [observe]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      <<: *database
+      PGUSER: imap_receiver_runtime
+      PGPASSWORD_FILE: /keys/database
+      MAILROOM_KEY_FILE: /keys/mail_key
+    volumes:
+      - reader-keys:/keys:ro
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    stop_grace_period: 30s
+  worker:
+    <<: *app
+    command: [worker]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      <<: *database
+      PGUSER: tabby_worker
+      PGPASSWORD_FILE: /keys/database
+    volumes:
+      - worker-keys:/keys:ro
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    restart: unless-stopped
+  web:
+    <<: *app
+    command: [web]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      <<: [*database, *sign-in]
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-tabbytally}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_SIGNUP: ${OIDC_SIGNUP:-0}
+      PGUSER: tabby_web
+      PGPASSWORD_FILE: /keys/database
+      MAILROOM_PUBLIC_KEY_FILE: /keys/mail_key_public
+    volumes:
+      - web-keys:/keys:ro
+    ports:
+      - "${LEDGER_ADDRESS:-127.0.0.1}:${LEDGER_PORT:-8790}:8790"
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request as u; u.urlopen(u.Request('http://127.0.0.1:8790/api/health', headers={'Host': 'localhost'}), timeout=4)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    restart: unless-stopped
+volumes:
+  data:
+  admin-keys:
+  reader-keys:
+  worker-keys:
+  web-keys:

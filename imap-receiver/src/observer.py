@@ -14,6 +14,7 @@ from psycopg.rows import dict_row
 from .database import connect
 from .health import WorkerHealth, publish_health
 
+from . import mailroom
 from .capture import capture_once
 from .cli import SetupError, open_mailbox, quote_mailbox, response_number
 
@@ -25,6 +26,14 @@ def log(event, mailbox=None, **fields):
 
 
 def targets(db):
+    if mailroom.installed(db):
+        # login_at makes a replaced password restart the worker at once.
+        return db.execute("""SELECT a.imap_host, a.imap_port, a.username,
+            a.credential_ref, m.id, m.folder_path, l.saved_at AS login_at
+            FROM imap_receiver.accounts a JOIN imap_receiver.mailboxes m ON m.account_id=a.id
+            JOIN mailroom.logins l ON l.account_id=a.id
+            JOIN mailroom.mailboxes r ON r.mailbox_id=m.id
+            WHERE a.enabled AND m.enabled ORDER BY m.id""").fetchall()
     return db.execute("""SELECT a.imap_host, a.imap_port, a.username,
         a.credential_ref, m.id, m.folder_path, m.initialized_at
         FROM imap_receiver.accounts a JOIN imap_receiver.mailboxes m ON m.account_id=a.id
@@ -43,6 +52,10 @@ def error_code(error):
             return 'checkpoint_required'
         if 'owned' in str(error):
             return 'mailbox_owned'
+        if 'Login refused' in str(error):
+            return 'login_refused'
+        if 'No saved login' in str(error):
+            return 'login_missing'
     return type(error).__name__
 
 
@@ -63,14 +76,27 @@ def session(db, target, stop, interval, report=None):
         status, capabilities = client.capability()
         idle_supported = status == 'OK' and b'IDLE' in b' '.join(capabilities).upper().split()
         log('mailbox_connected', target['id'], idle=idle_supported)
+        managed = mailroom.installed(db)
+        if managed:
+            with selected(client, target):
+                changed = mailroom.prepare(db, client, target, mailroom.rules_for(db, target, SetupError), response_number, SetupError)
+            if changed:
+                log(changed.pop('event'), target['id'], **changed)
         due = 0
         while not stop.is_set():
             # This round trip detects loss of the pinned lock connection before capture.
             db.execute('SELECT 1')
             if time.monotonic() >= due:
+                rules = mailroom.rules_for(db, target, SetupError) if managed else None
+                while managed and not stop.is_set():
+                    with selected(client, target):
+                        earlier = mailroom.look_back(db, client, target, rules, response_number, SetupError)
+                    if not earlier:
+                        break
+                    log('look_back_committed', target['id'], **earlier)
                 result = capture_once(db, target,
                     open_mailbox=lambda _: selected(client, target),
-                    response_number=response_number, error=SetupError)
+                    response_number=response_number, error=SetupError, rules=rules)
                 log('scan_committed', target['id'], **result)
                 if report:
                     report(target['id'], 'scanned')
@@ -117,7 +143,9 @@ def worker(target, stop, interval, report=None):
                 report(target['id'], 'retry', code)
             log('mailbox_retry', target['id'], code=code)
             # Identity/checkpoint faults remain blocked; no automatic baseline reset.
-            stop.wait(60 if code in ('mailbox_identity_changed', 'checkpoint_required')
+            # A refused login waits longer, so the provider does not lock the account.
+            stop.wait(900 if code == 'login_refused'
+                      else 60 if code in ('mailbox_identity_changed', 'checkpoint_required')
                       else retry_delay(failures))
     log('mailbox_stopped', target['id'])
 

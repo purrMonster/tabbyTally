@@ -1,84 +1,67 @@
 ---
 project: tabbyTally
-status: paused
-status_reason: "Integration development has not resumed after its dependency gate cleared; implementation remains off main."
-resume_trigger: "Owner resumes polling integration; imports will be started manually later."
-last_activity: 2026-09-22
-last_reviewed: 2026-10-23
+status: active
+status_reason: "Rebuilt on 2026-12-23 as a ledger app with its own web pages; runs on the owner's Mac, waiting for a first real mailbox."
+resume_trigger: n/a
+last_activity: 2026-12-23
+last_reviewed: 2026-12-23
 repo: https://github.com/purrMonster/tabbyTally
-related: ["[[meowGram]]"]
+related: ["[[purrbrews-containers]]", "[[meowGram]]"]
 tags: [project]
 ---
 
 # TabbyTally
 
 ## What it is
-Self-hosted bank-email capture and transaction extraction for a single-user Actual Budget workflow, with statement reconciliation planned.
-Python and PostgreSQL handle capture, durable jobs and validation; a local model assists extraction.
-A Node.js Actual bridge is planned for Phase 3. The JavaScript IMAP listener is an older prototype ([project overview][overview]).
+A self-hosted ledger built from bank alert emails, with a web app, for any number of people and groups.
+Python 3.14, FastAPI and PostgreSQL 17, with React pages, in Docker. The app is in [`ledger/`](ledger/README.md); it reuses the mail reader in `imap-receiver/` and the email templates in `processing/`.
 
 ## Current state
 | Area | State | Evidence |
 |---|---|---|
-| Code | Partial: main contains only README; receiver and Phase 2 processing/review implementations are on unmerged branches. Actual writes are planned. | [Main baseline][main], [receiver][receiver], [processing snapshot][processing] |
-| Release | None; owner confirmed on 2026-10-23 that no published image or release exists elsewhere. | [Owner confirmation][owner-confirmation]; [local build verification][verification] |
-| Deployment | Receiver still running, owner-confirmed 2026-10-23; imports will be started manually later. No fresh health probe or processing rollout. | [Owner confirmation][owner-confirmation], [processing rollout record][rollout] |
-| Tests / CI | Passing in recorded local runs: 41 receiver tests (2026-10-15), 95 processing tests (2026-10-21). No GitHub workflow files in main or the published WIP tree; no fresh suite run for this card. | [Receiver ledger][receiver-runbook], [processing ledger][polling] |
-
-The nine previously local commits are published on the Phase 2 branch, with [owner decisions][owner-confirmation] recorded in one follow-up commit; they remain off main.
-The [latest runbook][runbook] records sample approval, the polling decision, and the dependency gate clearing on 2026-10-23; integration implementation has not resumed.
+| Code | Ledger app complete for its first two steps: mail reading, ledger, balance ahead, limits, people and groups, nightly copies. Sign-in by password, by Authelia, or either. | [Runbook 36 to 39](docs/processing/RUNBOOK.md) |
+| Release | 0.1.0 is prepared: one image for amd64 and arm64, a Compose file, and workflows that test and publish it. It is published when the owner pushes the tag `v0.1.0`. | [CHANGELOG](CHANGELOG.md), `.github/workflows/release.yml` |
+| Deployment | Not on any node. Runs on the owner's Mac only, with an empty database. The older standalone receiver was last confirmed running by the owner on 2026-10-23; not checked since. | [Runbook 37](docs/processing/RUNBOOK.md), [runbook 34][confirm] |
+| Tests / CI | 256 tests pass, and full browser visits on made-up mail and through a real Authelia 4.39.28 show no faults (2026-12-23, run locally). The same checks run on GitHub for every pull request; not yet seen running there. | `ledger/test.sh`, with `older`, `pictures` and `image` |
 
 ## Open points
-- Review [Phase 2 PR #2](https://github.com/purrMonster/tabbyTally/pull/2) before merging; implementation remains off main ([runbook][runbook]).
-- When work resumes, implement durable meowGram send/sync polling and verified LLDAP reviewer-group authorization; replace the superseded inbound-callback design ([decision][polling], [cleared gate][gate]).
-- Complete integrated acceptance, recovery checks and a separately authorized processing rollout ([acceptance gates][acceptance]).
-- Recheck backup scheduling/off-host recovery before future rollout; completion is unverified and the owner closed the current status question. Actual writes and statement reconciliation remain later phases ([owner confirmation][owner-confirmation], [plan][plan]).
+1. No real mailbox has been read. Then compare December's alerts with the statements ([guide](ledger/README.md)).
+2. Templates cover HDFC, ICICI card and part of Axis. Everything else becomes a question.
+3. Before a node can run it: the published 0.1.0 image made public once, a stack in `purrbrews-containers`, and a client in Authelia ([example](ledger/README.md#signing-in)).
+4. Later steps, none approved yet: bills and reminders through meowGram, statements, search and export, shared costs.
+5. The Actual Budget path in `processing/` is kept but unused by the app. Decide whether it stays.
 
 ## Branches
-- `origin/codex/imap-receiver-foundation` — `48dae7d`, 2026-10-15: receiver and Phase 2 handoff; older, unmerged foundation, superseded for ongoing work by WIP.
-- `origin/tabbytally/phase-2-wip` — `f8f7b59`, 2026-10-23: processing/review implementation and current decisions; now published, awaiting review, no longer behind local history.
-- `docs/project-card` — this documentation-only delivery branch from main; awaiting owner review.
+- `claude/ledger-app` — the ledger app, from `0f6635c`.
+- `codex/imap-receiver-foundation`, `docs/project-card`, `tabbytally/phase-2-wip` — older, already merged into `main`.
 
 ## Key decisions
-- 2026-10-15 · Python/PostgreSQL own processing; capture remains independent and Actual writes stay in Phase 3 · [phase boundaries][boundaries].
-- 2026-10-18 · Use labelled deterministic fallbacks for missing dates/accounts; keep financial validation in code · [fallback policy][fallbacks].
-- 2026-10-18 · The displayed 25-row sample, including recipient/sender, was approved; this does not certify the whole corpus · [sample approval][sample].
-- 2026-10-21 · Poll meowGram using bot auth; no inbound callback; authorize reviewers through LLDAP groups; chat carries references only · [polling decision][polling] (supersedes [callback prototype][callback]).
-- 2026-10-23 · Required meowGram stories reached its main via [R2 merge][r2]; development gate is cleared, without rollout authorization · [gate verification][gate].
-- 2026-10-23 · Publish preserved work for review; receiver remains running, owner will start imports manually later; no published release exists · [owner decisions][owner-confirmation].
+- 2026-10-15 · Python and PostgreSQL own the processing; capture stays independent · [runbook 2][bounds]
+- 2026-10-18 · Missing dates and accounts get labelled fallbacks, never a guess by a model · [runbook 21][fallbacks]
+- 2026-10-21 · meowGram is polled as a bot, with no inbound callback; chat carries references only · [runbook 30][polling]
+- 2026-12-23 · The app keeps its own ledger and web pages, and reads with exact templates instead of a model · [runbook 36](docs/processing/RUNBOOK.md)
+- 2026-12-23 · No person, family or group is written into the code. People are added by script and sign in with a username and password for now · [runbook 37](docs/processing/RUNBOOK.md)
+- 2026-12-23 · Two ways to sign in, each can be off: the app's own accounts, and Authelia through OpenID Connect. Authelia never opens an existing person's records by username alone · [runbook 38](docs/processing/RUNBOOK.md)
+- 2026-12-23 · Released as one image with a version tag, never `latest`, plus a Compose file that names it · [runbook 39](docs/processing/RUNBOOK.md)
 
 ## How to resume
-1. Check `git status`, fetch origin, and inspect `tabbytally/phase-2-wip`; read the [runbook][runbook] newest-first before switching or merging anything.
-2. Review the published implementation, then implement polling against merged meowGram R2 when work resumes; preserve the settled group-authorization and references-only policy.
-3. Run the [isolated test procedure][tests] and new polling/replay/authorization checks. Keep credentials local; request separate rollout authorization only after acceptance.
+1. Read `AGENTS.md`, then sections 36 to 39 at the end of the [runbook](docs/processing/RUNBOOK.md).
+2. Run `ledger/test.sh` and `ledger/test.sh older`.
+3. Run `ledger/start.sh`, add a person with `ledger/people.sh add`, and connect a mailbox under Settings.
 
 ## Decisions to remake
-- Revisit the callback-specific implementation and tests when replacing transport with polling; their previous passing results do not validate polling ([decision][polling], [gate][gate]).
-- Reassess deployment placement and recovery scheduling before rollout, using the [operations prerequisites][rollout].
+- On the fleet: whether passwords stay on next to Authelia (`PASSWORD_SIGN_IN`), and whether everyone Authelia lets in gets an account (`OIDC_SIGNUP`).
+- Where it runs, and how its copies reach another disk.
 
-## Questions for Roastmaster
-- None outstanding for this handoff; [owner answers recorded on 2026-10-23][owner-confirmation].
+## Questions for the owner
+- None that block the current step.
 
 ## Card history
 - 2026-10-23 · created by Codex; checked refreshed remote refs and local implementation history, without changing implementation or deployment.
 - 2026-10-23 · updated by Codex after owner answers and Phase 2 publication; replaced local-only citations with remote decision links.
+- 2026-12-23 · rewritten by Claude for the ledger app; the earlier card is in the git history.
 
-[main]: https://github.com/purrMonster/tabbyTally/tree/be60adfe5ae8d72d69cbaf521eb503e7b215ea1f
-[overview]: https://github.com/purrMonster/tabbyTally/blob/77d93ff/README.md
-[receiver]: https://github.com/purrMonster/tabbyTally/tree/48dae7d/imap-receiver
-[processing]: https://github.com/purrMonster/tabbyTally/tree/77d93ff/processing
-[receiver-runbook]: https://github.com/purrMonster/tabbyTally/blob/48dae7d/imap-receiver/runbook.md#2026-10-15--phase-1-completion-and-phase-2-planningpublication
-[verification]: https://github.com/purrMonster/tabbyTally/blob/77d93ff/docs/processing/VERIFICATION.md
-[rollout]: https://github.com/purrMonster/tabbyTally/blob/77d93ff/docs/processing/RUNBOOK.md#8-controlled-deployment-procedure--not-yet-executed
-[acceptance]: https://github.com/purrMonster/tabbyTally/blob/77d93ff/docs/processing/RUNBOOK.md#remaining-external-acceptance-gates
-[plan]: https://github.com/purrMonster/tabbyTally/blob/77d93ff/docs/processing/PLAN.md
-[boundaries]: https://github.com/purrMonster/tabbyTally/blob/77d93ff/docs/processing/RUNBOOK.md#2-decisions-and-phase-boundaries
-[fallbacks]: https://github.com/purrMonster/tabbyTally/blob/77d93ff/docs/processing/RUNBOOK.md#21-discussion-decisions-and-practical-fallbacks--18-october-2026
-[callback]: https://github.com/purrMonster/tabbyTally/blob/77d93ff/docs/processing/RUNBOOK.md#callback-api-and-deployment-contract
-[r2]: https://github.com/purrMonster/meowGram/pull/49
-[tests]: https://github.com/purrMonster/tabbyTally/blob/77d93ff/docs/processing/RUNBOOK.md#71-repeat-the-complete-isolated-checks
-[runbook]: https://github.com/purrMonster/tabbyTally/blob/f8f7b59/docs/processing/RUNBOOK.md
-[sample]: https://github.com/purrMonster/tabbyTally/blob/f8f7b59/docs/processing/RUNBOOK.md#25-recipient-approval-and-next-integration-item--18-october-2026
-[polling]: https://github.com/purrMonster/tabbyTally/blob/f8f7b59/docs/processing/RUNBOOK.md#30-polling-bot-decision-integration-parked--21-october-2026
-[gate]: https://github.com/purrMonster/tabbyTally/blob/f8f7b59/docs/processing/RUNBOOK.md#33-meowgram-dependency-gate-verified--23-october-2026
-[owner-confirmation]: https://github.com/purrMonster/tabbyTally/blob/f8f7b59/docs/processing/RUNBOOK.md#34-publication-authorization-and-project-card-answers--23-october-2026
+[confirm]: https://github.com/purrMonster/tabbyTally/blob/0f6635c/docs/processing/RUNBOOK.md#34-publication-authorization-and-project-card-answers--23-october-2026
+[bounds]: https://github.com/purrMonster/tabbyTally/blob/0f6635c/docs/processing/RUNBOOK.md#2-decisions-and-phase-boundaries
+[fallbacks]: https://github.com/purrMonster/tabbyTally/blob/0f6635c/docs/processing/RUNBOOK.md#21-discussion-decisions-and-practical-fallbacks--18-october-2026
+[polling]: https://github.com/purrMonster/tabbyTally/blob/0f6635c/docs/processing/RUNBOOK.md#30-polling-bot-decision-integration-parked--21-october-2026

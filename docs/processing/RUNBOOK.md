@@ -1981,3 +1981,181 @@ and `tabbytally/phase-2-wip` are fully merged and can be deleted by the owner.
 **Where we stopped / next step:** Phase 2.2 real-model and bank-format acceptance
 (section 13), then the deployment and backup gates in section 8 before any live
 activation.
+
+## 36. Household ledger, stage 1 — 23 December 2026
+
+Owner's instruction, 23 December 2026: "yes build it", in answer to a question about
+stage 1 only (the mail reader and ledger), on their Mac only. It does not cover
+publishing, any node, or the live receiver. This ends the freeze in section 35 for
+that work.
+
+Decisions, taken by Claude under the owner's instruction to decide the plan's open
+points, and open to change:
+
+- Continue this repository. Made-up test data only, because it is public.
+- New `ledger/` application. It reuses the receiver, `normalize`, `templates`,
+  `bank_dates` and `validation`. It does not use the extraction model, the
+  notification outbox or Actual Budget; those parts are untouched.
+- The receiver gains per-person sender lists, start dates, sealed logins and a look-back
+  for senders allowed later. They apply only where the `mailroom` tables exist. Without
+  them the receiver works as before. With them, a mailbox that has no owner is refused.
+- A changed UIDVALIDITY re-reads from the start date in that mode, instead of stopping.
+  Mail already held is recognised by its content, so no payment is entered twice.
+- A refused login waits 15 minutes before trying again, unless the password is replaced.
+- Template facts become entries only when the mail provider confirmed the sender.
+- Missing transaction date becomes the email's date, and a missing account becomes the
+  only open account of that kind at that bank. Both are shown on the entry.
+
+One older test changed: the observer's stand-in database now answers the new
+"are there mailroom tables" question. What it checks is the same.
+
+**Evidence is kept apart, as AGENTS.md asks.** Format coverage: see the table in
+`ledger/README.md`. Agreement with bank statements: not measured, because no real
+mailbox has been read. Agreement with labels the owner checked: none yet.
+
+**Next step:** the owner connects their mailbox, then December's alerts are compared
+with December's statements, per account.
+
+### Look of the web app — 23 December 2026
+
+The owner did not like the first look and asked for a redesign. Choices made while
+building it, all open to change:
+
+- Warm cream pages, one ginger accent, a serif for headings and the month's total, the
+  system font for everything else. Light and dark follow the device.
+- The month's total sits in one dark panel with a stripe for each day. Stripe heights
+  follow the square root of the amount, and the page says small days are drawn taller.
+- Settings is five sections. Forms open on request instead of all at once.
+- `/api/today` and `/api/entries` totals now also carry spending per day and per category.
+- Two packages added, both served by the app itself: Phosphor Icons (MIT) and
+  Source Serif 4 (OFL 1.1). Nothing is fetched from another site.
+
+## 37. Balance ahead, people and groups; the app moves into the main checkout — 23 December 2026
+
+**What happened**
+
+- *Balance ahead (`16df188`).* The Ahead page, planned dates, spending limits and a
+  nightly copy that is restored and counted before it is trusted. Migration 002.
+- *First link (`6ad39c5`).* A new installation's first start link could go to the second
+  person instead of the first. Fixed, with a test.
+- *People and groups (`dfc8862`).* The owner asked that users, families and groups are not
+  hardcoded, and to "keep native sign in for now", with people registered by script.
+  People are added with `ledger/people.sh`. Groups are made, named, joined by invitation
+  and left in the app. A category belongs to one group or one person. Migration 003.
+- *Move.* The app was built in a separate clone. On the owner's instruction it now replaces
+  the earlier project in the main checkout, as branch `claude/ledger-app` with its commits
+  unchanged on top of `main`. `README.md` and `PROJECT.md` now describe the app.
+
+**Decisions, open to change**
+
+- `processing/` and `imap-receiver/` stay, because the app uses them. `imap-listener/` is
+  unused and was left alone: nobody asked for it to be deleted.
+- The app's own passwords differ from the other purrBrews apps, which sign in through
+  Authelia. That is the owner's choice for now and has to be settled before a node runs it.
+- The owner's Mac was reset to an empty database at their request. Nothing was erased for
+  good: the earlier database and its copies are kept on that Mac.
+
+**Evidence.** Run from this checkout on 23 December 2026: 245 tests pass across the
+app, the receiver and the processing suites, and a full browser visit with made-up people
+and mail found no faults. Migration 003 was tried on a copy of a filled database first;
+the people, accounts, payees, dates, balances and limits were the same before and after.
+
+**How to undo.** `git switch main` brings the earlier files back. Nothing was removed from
+`main` and nothing was pushed. An installation that already has migration 003 needs a copy
+from before it to go back to older code.
+
+**Not checked.** A real mailbox, agreement with bank statements, Safari, real phones, a
+screen reader, and any node.
+
+**Where we stopped / next step:** the owner adds the first person and connects a mailbox,
+then December's alerts are compared with the statements. Publishing this branch waits for
+the owner's word.
+
+## 38. Sign-in through Authelia next to the app's own accounts — 23 December 2026
+
+**Done when:** both ways of signing in are built in and can be switched on and off by
+settings, and the image runs away from the owner's Mac. The owner asked for "both oidc
+(authelia) and backend signup built in", because the app "will need to be docker compiled".
+
+**What changed**
+
+- *Authelia.* `oidc.py` signs people in with the authorization code flow, PKCE, state and
+  nonce, as a client with a secret, like the fleet's other apps. Names come from the userinfo
+  page, because Authelia leaves them out of the signed token. Migration 004.
+- *Script.* `people.sh add NAME --oidc` and `people.sh oidc NAME [--off]`. `lock` stops both ways.
+- *Settings.* `.env.example` lists them. `WEB_URL` replaces `WEB_HOSTS` and
+  `WEB_SECURE_COOKIE`, which nothing had set.
+- *Image.* The app runs as user 10001. Reader, worker and web app run with a read-only disk,
+  no Linux capabilities and no way to gain any. The pages are built on the builder's own
+  processor, so an amd64 image can be made on a Mac.
+
+**Decisions, open to change**
+
+- An account at the provider opens an existing person's records only after the script says so.
+  Otherwise anyone who gets a matching username there could open someone's ledger.
+- New accounts on first sign-in are off until `OIDC_SIGNUP=1`.
+- PyJWT and cryptography check the signed token. Writing that by hand would be the wrong
+  place to save a dependency. Both are pinned.
+- A sign-in through the provider lasts a week, because the app does not hear about people
+  removed there. With a password it stays 30 days.
+- Any OpenID Connect provider with these features should work; only Authelia was tried.
+
+**Evidence.** 23 December 2026, run locally: 256 tests pass, 11 of them new. They cover a
+wrong audience, sender, age, nonce, key and signature, an unsigned token, a wrong secret, a
+stolen link and a provider that is away. A browser signed in through a real Authelia 4.39.28
+over https, with the client settings from the guide, and was turned away before the script
+allowed it. A separate trial of `compose.yaml` started healthy with the read-only containers.
+The amd64 image was built and its command started under emulation.
+
+**How to undo.** Leave `OIDC_ISSUER` empty and the app behaves as before. Going back to older code
+needs a copy of the database from before migration 004, because older code refuses to start on a newer one.
+
+**Not checked.** The household's own Authelia, two-step sign-in, Traefik in front of the app,
+the whole app on an amd64 computer, any provider other than Authelia, and any node.
+
+**Where we stopped / next step:** publishing this branch waits for the owner's word. After
+that: a release workflow for the image, then a stack in `purrbrews-containers` with the
+Authelia client. Both need the owner's go-ahead.
+
+## 39. The first release, 0.1.0: one image and a Compose file — 23 December 2026
+
+**Done when:** a version tag makes a container image, and someone with only Docker can start
+the app from one Compose file. The owner asked to "include docker image creation so that it
+gets a container image and a normal docker compose for bringing it up", as "the first actual
+release".
+
+**What changed**
+
+- *One image.* The mail reader now runs from the app's own image, which already contained it.
+  `imap-receiver/Dockerfile` stays for the standalone receiver.
+- *Compose.* `ledger/compose.yaml` names `ghcr.io/purrmonster/tabbytally:0.1.0` and pins
+  PostgreSQL 17.12 by digest. `compose.override.yaml`, which only this repository has, builds
+  from source instead. `LEDGER_ADDRESS` can open the port to the network; it is closed by default.
+- *Workflows.* `ci.yml` runs all tests on pull requests and on `main`. `release.yml` runs on a
+  `v*` tag only, after persianPerch's example: checks, image for amd64 and arm64, attestation,
+  a trial start of the published image, then the GitHub release with the Compose file.
+- *Trial.* `ledger/test.sh image` starts the image with the release's files alone, signs in,
+  makes a copy, restores it on an empty installation and signs in again.
+
+**Decisions, open to change**
+
+- 0.1.0, not 1.0.0: no real mailbox has been read. 1.0.0 after a month that agrees with the
+  statements.
+- No `latest`, like the fleet's other images.
+- arm64 as well as amd64, because the owner's Mac runs it.
+
+**Evidence.** 23 December 2026, run locally: 256 tests pass and the browser visits show no
+faults. The image was built for amd64 and arm64, put in a throwaway registry, and pulled from
+there by the trial with the release's files alone: started, signed in, copied, restored on an
+empty installation, signed in again. It passed for arm64, and for amd64 under emulation.
+actionlint finds no errors in the two workflows.
+
+**How to undo.** Before the tag: `git revert`. After it: delete the GitHub release and the
+package version, which does not reach copies people already downloaded.
+
+**Not checked.** The release workflow on GitHub, which only runs for a tag. An upgrade from one
+published version to the next, because there is only one.
+
+**Where we stopped / next step, all by the owner:** the owner asked for the pull request on
+23 December 2026, after one more full check. Merge it; push the tag `v0.1.0`; make the package
+public once. Then the stack for a node can be written.
