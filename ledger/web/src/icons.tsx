@@ -1,6 +1,6 @@
 import type { Sync } from './api'
 import {
-  AirplaneTilt, ArrowsClockwise, CheckCircle, PauseCircle, WarningCircle, ArrowsLeftRight, Bank, Basket, BowlFood, Briefcase, Broom, Bus, Binoculars, CalendarBlank, Car, ChartLineUp, Coffee, Coins, CreditCard, FilmSlate, ForkKnife,
+  AirplaneTilt, ArrowsClockwise, CheckCircle, PauseCircle, WarningCircle, ArrowsLeftRight, Bank, Basket, BowlFood, Briefcase, Broom, Bus, Binoculars, CalendarBlank, Car, ChartLineUp, Coffee, Coins, CreditCard, Files, FilmSlate, ForkKnife,
   Gear, Gift, Hammer, HandCoins, Heartbeat, House, Lightning, Moped, PawPrint, Percent, Question, Receipt, Repeat, Scissors, ShieldCheck, ShoppingBag, Stamp, Tag, UsersThree, Wallet,
   type Icon,
 } from '@phosphor-icons/react'
@@ -26,5 +26,5 @@ export function SyncBadge({ sync }: { sync: Sync }) {
   return <span className={'sync ' + sync}><Shape size={18} weight="bold" aria-hidden="true" />{word}</span>
 }
 
-export { CalendarBlank as TodayIcon, Binoculars as AheadIcon, Receipt as LedgerIcon, Gear as SettingsIcon }
-export { Bank, CaretLeft, CaretRight, Cat, CreditCard, ClockCounterClockwise, EnvelopeSimple, Gauge, MagnifyingGlass, Plus, Robot, Tag, UsersThree, Warning, X } from '@phosphor-icons/react'
+export { CalendarBlank as TodayIcon, Binoculars as AheadIcon, Receipt as LedgerIcon, Files as InvoicesIcon, Gear as SettingsIcon }
+export { Bank, CaretLeft, CaretRight, Cat, CreditCard, ClockCounterClockwise, EnvelopeSimple, FilePdf, FileText, Gauge, MagnifyingGlass, Plus, Robot, Tag, UsersThree, Warning, X } from '@phosphor-icons/react'

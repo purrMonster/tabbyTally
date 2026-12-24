@@ -16,7 +16,7 @@ import urllib.request
 
 from playwright.sync_api import expect, sync_playwright
 
-from .support import BAD, IST, card, mail, upi
+from .support import BAD, IST, card, mail, pdf, upi, with_files
 
 NOW = datetime.now(IST).replace(microsecond=0)
 PICTURES, KEYS, SITE = Path('/pictures'), Path('/keys'), 'http://localhost:8790'
@@ -69,6 +69,11 @@ def mails():
     yield mail(*upi('486.00', 'swiggy.stores@okbank (SWIGGY)', short(1), '700000000501'), when=back(1, 13))
     yield mail('Your Swiggy order was delivered', 'Item total Rs. 520.00\nDiscount Rs. 80.00\nDelivery fee Rs. 46.00\nOrder Total: Rs. 486.00', sender='noreply@swiggy.in', name='Swiggy',
                when=back(1, 14), checks='purelymail.com; dkim=pass header.d=swiggy.in; dmarc=pass header.from=swiggy.in')
+    yield with_files(mail('Your order from Zomato', 'Thanks for your order. The invoice is attached.', sender='noreply@zomato.com', name='Zomato', when=back(1, 14, 20),
+                          checks='purelymail.com; dkim=pass header.d=zomato.com; dmarc=pass header.from=zomato.com'),
+                     ('Tax Invoice December 0042.pdf', pdf('Tax Invoice', ('Two coffees', '271.43'), ('Total GST', '13.57'), ('Grand Total', '285.00'))))
+    yield with_files(mail('Your monthly invoice', 'Your invoice is attached.', sender='billing@supertails.com', name='Supertails', when=back(1, 12),
+                          checks='purelymail.com; dkim=pass header.d=supertails.com; dmarc=pass header.from=supertails.com'), ('locked.pdf', pdf('Invoice', password='made-up')))
     yield mail('Dinner on Friday?', 'private words', sender='friend@gmail.com', name='A Friend', when=back(1, 20))
 
 
@@ -163,6 +168,12 @@ def visit(look):
             tour.look('entry')
             page.keyboard.press('Escape')
             expect(page.locator('dialog')).to_have_count(0)
+            page.get_by_role('link', name='Invoices', exact=True).click()
+            expect(page.locator('.row').first).to_be_visible()
+            tour.look('invoices')
+            page.locator('.row', has_text='Zomato').click()
+            tour.look('invoice')
+            page.keyboard.press('Escape')
             page.get_by_role('link', name='Settings').click()
             expect(page.get_by_role('link', name='Accounts and cards')).to_be_visible()
             tour.look('settings')
@@ -239,6 +250,32 @@ def main():
             page.get_by_role('button', name='This email is about something else').scroll_into_view_if_needed()
             tour.look('matched-to-an-order')
             page.keyboard.press('Escape')
+            page.get_by_role('link', name='Invoices', exact=True).click()
+            expect(page.get_by_role('heading', name='Zomato')).to_be_visible(timeout=30000)
+            tour.look('invoices')
+            page.locator('.row', has_text='Your order from Zomato').click()
+            expect(page.get_by_text('Which payment is it for?')).to_be_visible()
+            with page.expect_download() as saved:
+                page.get_by_role('link', name='Tax Invoice December 0042.pdf').click()
+            assert Path(saved.value.path()).read_bytes().startswith(b'%PDF-')
+            cafe = page.locator('dialog .plainlist li', has_text='Corner Cafe')
+            expect(cafe).to_contain_text('the same amount')
+            tour.look('invoice-without-a-payment')
+            cafe.get_by_role('button').click()
+            expect(page.locator('dialog')).to_have_count(0)
+            expect(page.locator('.row', has_text='Your order from Zomato')).to_contain_text('Paid')
+            page.get_by_label('Without a payment (1)').check()
+            expect(page.locator('.row')).to_have_count(1)
+            page.locator('.row', has_text='monthly invoice').click()
+            expect(page.get_by_text('locked with a password')).to_be_visible()
+            tour.look('invoice-locked')
+            page.get_by_role('button', name='This is not an invoice').click()
+            expect(page.locator('dialog')).to_have_count(0)
+            page.get_by_role('button', name='Show 1 email you said').click()
+            expect(page.locator('.row', has_text='monthly invoice')).to_be_visible()
+            page.get_by_label('Payments without an invoice').check()
+            expect(page.locator('.row', has_text='Green Grocer')).to_be_visible()
+            tour.look('payments-without-an-invoice')
             page.get_by_role('link', name='Settings').first.click()
             page.get_by_role('link', name='Accounts and cards').click()
             page.get_by_role('button', name='HDFC Bank card 8888').click()

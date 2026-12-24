@@ -127,3 +127,35 @@ class DatabaseCase(unittest.TestCase):
 
     def count(self, table):
         return self.db.execute(f'SELECT count(*) AS n FROM {table}').fetchone()['n']
+
+
+def pdf(*lines, password=None):
+    """A real, small PDF. A line is text, or (text, ...) for the cells of a table row."""
+    from io import BytesIO
+    from pypdf import PdfWriter
+    cells = [(60 + 150 * x, 780 - 22 * y, text) for y, line in enumerate(lines) for x, text in enumerate([line] if isinstance(line, str) else line)]
+    drawn = b'BT /F1 11 Tf ' + b' '.join(b'1 0 0 1 %d %d Tm (%s) Tj' % (x, y, t.replace('(', r'\(').replace(')', r'\)').encode('latin-1')) for x, y, t in cells) + b' ET'
+    parts = [b'<</Type/Catalog/Pages 2 0 R>>', b'<</Type/Pages/Kids[3 0 R]/Count 1>>',
+             b'<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>',
+             b'<</Length %d>>stream\n%s\nendstream' % (len(drawn), drawn), b'<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>']
+    out, places = b'%PDF-1.4\n', []
+    for n, part in enumerate(parts, 1):
+        places.append(len(out))
+        out += b'%d 0 obj' % n + part + b'endobj\n'
+    out += b'xref\n0 6\n0000000000 65535 f \n' + b''.join(b'%010d 00000 n \n' % p for p in places) + b'trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF' % len(out)
+    if not password:
+        return out
+    writer, locked = PdfWriter(clone_from=BytesIO(out)), BytesIO()
+    writer.encrypt(password, algorithm='AES-256')
+    writer.write(locked)
+    return locked.getvalue()
+
+
+def with_files(raw, *files):
+    """The same email with files attached: (name, bytes)."""
+    from email import message_from_bytes, policy
+    head, _, rest = raw.partition(b'\r\n')
+    message = message_from_bytes(rest, policy=policy.default)
+    for name, data in files:
+        message.add_attachment(data, maintype='application', subtype='pdf', filename=name)
+    return head + b'\r\n' + message.as_bytes()

@@ -50,7 +50,16 @@ TOTAL = re.compile(r'(?P<before>[^\n]{0,14})\b(?:total|paid|amount (?:charged|pa
 ANY = re.compile(MONEY, re.I)
 NOT_TOTAL = re.compile(r'sav(?:ed|ings?)|discount|\boff\b|cashback|item|sub\W?$|refund|\btax(?:es)?\b|\bfees?\b', re.I)
 ORDER = re.compile(r'\b(?:order|receipt|invoice|bill|trip|ride|booking|payment|purchase)\b', re.I)
-NOT_PAID = re.compile(r'cancel|refund|return(?:ed|s)?\b|failed|unsuccessful|declined|pending|reminder|left (?:in|something)|in your cart', re.I)
+NOT_PAID = re.compile(r'cancel|refund|credit.?note|return(?:ed|s)?\b|failed|unsuccessful|declined|pending|reminder|left (?:in|something)|in your cart', re.I)
+# In an invoice the figures often have no rupee sign, and a row of a table ends with the sum.
+PLAIN = re.compile(r'(?:(?:Rs\.?|INR|₹)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)|(?<![0-9.,])([0-9][0-9,]*\.[0-9]{2}))(?![0-9]|\s*%)', re.I)
+FINAL = re.compile(r'\b(?:grand total|total (?:invoice |bill )?(?:amount|value|payable|paid|due|fare)|(?:invoice|bill|order) (?:total|value|amount)|amount (?:payable|paid|due|charged)|'
+                   r'net (?:payable|amount|total))\b', re.I)
+TOTAL_ROW = re.compile(r'\btotal\b', re.I)
+WITH_TAX = re.compile(r'\([^()\n]*\)|\bincl(?:usive|uding|\.)?(?: of)?(?: all)?(?: tax(?:es)?| gst)?', re.I)
+NOT_FINAL = re.compile(r'sav(?:ed|ings?)|discount|cashback|items?\b|\bsub\W*$|refund|\b(?:tax(?:es|able)?|[csi]?gst|fees?|before|without|excl\w*|previous|last)\b', re.I)
+DUE = re.compile(r'\bdue (?:date|on|by)\b|\bpay(?:ment)? (?:by|due)\b|\blast date\b', re.I)
+INVOICE = re.compile(r'\b(?:invoice|bill|receipt)\b', re.I)
 OFFER = re.compile(r'\boff\b|cashback|coupon|offers?\b|\bsale\b|\bdeals?\b|voucher', re.I)
 
 
@@ -77,6 +86,31 @@ def totals(text):
     return sorted({amount for amount in found if amount > 0})[:6]
 
 
+def invoice_totals(text):
+    """The totals an invoice names, in paise. The final amount if it is called that, or else the row that sums up the table."""
+    lines = [WITH_TAX.sub(' ', line) for line in text.split('\n')]
+    lines = [line for line in lines if line.strip()]
+    for label in (FINAL, TOTAL_ROW):
+        found = set()
+        for i, line in enumerate(lines):
+            if not (m := label.search(line)):
+                continue
+            rest = line[m.end():]
+            # The label alone on its line, with the figure under it.
+            if not re.search(r'\w', re.sub(r'(?i)\b(?:rs|inr)\b', '', rest)) and i + 1 < len(lines) and PLAIN.fullmatch(lines[i + 1].strip()):
+                rest = lines[i + 1]
+            first = PLAIN.search(rest)
+            if not first or NOT_FINAL.search(line[max(0, m.start() - 14):m.start()]) or NOT_FINAL.search(rest[:first.start()]) or len(rest[:first.start()].strip()) > 60:
+                continue
+            # Up to the next words, which start something else.
+            row = re.split(r'[A-Za-z]{4,}', rest[first.start():])[0]
+            found.add(paise(next(filter(None, list(PLAIN.finditer(row))[-1].groups()))))
+        found.discard(0)
+        if found:
+            return sorted(found)[:6]
+    return []
+
+
 def read(email, address, name):
     """(shop, kind, amounts) of an order or receipt email, or None."""
     text = normalize.normalize(email, 200_000).text
@@ -86,15 +120,21 @@ def read(email, address, name):
     amounts = totals(text)
     if not amounts:
         return None
+    found = who(address, name, subject, text)
+    return found and (*found, amounts)
+
+
+def who(address, name, subject, text):
+    """(shop, kind) of the sender, or None if it gives no name."""
     for shop, kind, domains, word in SHOPS:
         if any(under(address, d) for d in domains) and (not word or re.search(word, f'{address} {text}', re.I)):
-            return shop, kind, amounts
+            return shop, kind
     name = re.sub(r'\s+(?:via|on|by|from)\s+(?:razorpay|shopify)\b.*$', '', re.sub(r'\s+', ' ', name or '').strip(' "\''), flags=re.I)[:80]
     if not name or '@' in name or re.fullmatch(r'razorpay|shopify|no-?reply|payments?|orders?|receipts?|billing', name, re.I):
         if not (found := re.search(r'\b(?i:payment|order|receipt|paid)\b.{0,30}?\b(?:to|for|from|at)\s+([A-Z][\w&.\' -]{2,40}?)(?:\s+(?:is|was|of|for)\b|[!,.]|$)', subject)):
             return None
         name = found[1]
-    return name, 'carrier' if any(under(address, d) for _, d in CARRIERS) else 'other', amounts
+    return name, 'carrier' if any(under(address, d) for _, d in CARRIERS) else 'other'
 
 
 def names(shop, payee):

@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 from tabby_processing import normalize, templates, validation
 
-VERSION = 'reading-v2+' + templates.VERSION
+VERSION = 'reading-v3+' + templates.VERSION
 LOCAL = ZoneInfo('Asia/Kolkata')
 PRODUCTS = {'account': 'account', 'Credit Card': 'card', 'Card': 'card', 'Loan account': 'loan'}
 BANK_NAMES = (('hdfc', 'HDFC Bank'), ('icici', 'ICICI Bank'), ('axis', 'Axis Bank'), ('sbicard', 'SBI Card'),
