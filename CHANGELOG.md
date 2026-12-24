@@ -4,6 +4,24 @@ Releases of tabbyTally. Each one is an image, `ghcr.io/purrmonster/tabbytally:<v
 `.github/workflows/release.yml` from a `v<version>` tag, with a Compose file that starts it. The reasons behind every
 change are in the [runbook](docs/processing/RUNBOOK.md).
 
+## [0.5.0] - unreleased
+
+The pages are laid out again. The colours, the cat and what the app does stay the same.
+
+- **Today puts what needs you first,** as one list right under the month. The limits, what is coming up and where the money
+  went stand beside it. On a phone the limits take half the room they did, and the last seven days come last.
+- **“To sort” is a button.** It opens those payments in the ledger. Every category under “Where it went” does the same, on
+  Today and in the ledger, and the browser's back button takes the filter off again.
+- **Settings is a gear at the top right,** on a phone too, so the menu holds only the pages of money. Its sections are grouped:
+  mail, money, access and safety.
+- **Ledger and Invoices say their name** and have the month beside it, with arrows on both sides.
+- **The close button of a side panel stays in view** while the panel scrolls.
+- **Quieter type.** Fewer sizes and less bold, dates and times that do not break across lines, and no paise in totals beside the
+  main one. Single payments still show them.
+- Only a suspicious email or an altered record has a red background. Other warnings have a mark and a red title.
+
+There is no migration, so the version before this one still starts on the same database.
+
 ## [0.3.0] - unreleased
 
 - **PDF invoices are read.** When an order email or a bill has its amount only in an attached PDF, the PDF gives it, and the

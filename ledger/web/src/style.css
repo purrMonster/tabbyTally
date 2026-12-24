@@ -28,7 +28,7 @@ main:focus { outline: none }
 .skip:focus { left: 12px; top: 12px; z-index: 20; background: var(--card); padding: 10px 16px }
 .quiet { color: var(--mut) }
 .problem { color: var(--bad); font-weight: 550 }
-.amount { font-weight: 550; color: var(--ink); font-variant-numeric: tabular-nums lining-nums; white-space: nowrap }
+.amount { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums lining-nums; white-space: nowrap }
 .amount.in { color: var(--good) }
 .amount.gone { text-decoration: line-through; color: var(--mut) }
 .mark { color: var(--mark); font-weight: 550 }
@@ -195,7 +195,7 @@ textarea { display: block; resize: vertical }
 }
 .filters { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 0 12px; margin: 36px 0 12px }
 
-.recent > section > .quiet { margin-top: 28px }
+.list + .quiet { margin-top: 28px }
 .filters + [role=status] { margin: 4px 0 24px }
 .went a { display: grid; grid-template: "icon name amount" auto "icon bar bar" auto / 36px minmax(0, 1fr) auto; align-items: center; gap: 3px 12px; min-height: 44px; margin: 0 -12px; padding: 8px 12px; border-radius: 10px; color: var(--body); text-decoration: none }
 .went a:hover { background: var(--card) }
@@ -303,7 +303,7 @@ dialog::backdrop { background: rgb(24 20 16 / .5) }
   .today { grid-template: "needs" auto "side" auto "recent" auto / minmax(0, 1fr) }
   .gear span, .me span:last-child { display: none }
   .top nav svg { display: none }
-  .panel { grid-template-columns: minmax(0, 1fr) }
+  .panel { gap: 24px 32px }
   .welcome { grid-template-columns: 1fr auto }
   .settings { gap: 28px 36px; grid-template-columns: 210px minmax(0, 1fr) }
 }
@@ -321,7 +321,7 @@ dialog::backdrop { background: rgb(24 20 16 / .5) }
   :root { --h1: 1.75rem; --h2: 1.3125rem }
   .head:has(.stepper) { gap: 8px }
   .head .stepper { order: 1; flex: 1 1 100%; justify-content: space-between; border-radius: 10px; background: var(--card) }
-  .panel { margin: 0 -6px; padding: 20px 20px 16px; gap: 18px }
+  .panel { grid-template-columns: minmax(0, 1fr); margin: 0 -6px; padding: 20px 20px 16px; gap: 18px }
   .coat { height: 88px }
   .welcome { grid-template-columns: 1fr }
   .welcome h2 { font-size: 1.875rem }

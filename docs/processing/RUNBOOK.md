@@ -2365,3 +2365,32 @@ and shops whose layout differs may show "No total found".
 0.2.0 was never published, and 0.3.0 contains it, so its tag can be skipped. After that: shared costs in groups.
 
 **How to undo.** Earlier versions refuse to start after migration 009. Restore the copy made before the update.
+
+## 46. The pages laid out again — 24 December 2026
+
+**In plain words:** the owner asked for the look of the app to be reworked with three skills: ui-ux-pro-max, ui-typography and
+design-critique. It was made next to shared costs (45), from the branch of 44.
+
+**What the critique found, on pictures of every page with made-up data**
+
+| Found | Done |
+|--|--|
+| What needs an answer came third on Today, on a phone after two screens of limits | It comes right after the month |
+| Eight cards of equal weight, half of them pink, so nothing stood out | One list. Only a suspicious email or an altered record has its own colour |
+| “To sort: 9” was a number that led nowhere | A button to those payments |
+| The category and the amount stood far from the name on a wide screen | A narrower list, with where the money went beside it |
+| Ledger and Invoices had the same title, the month | Each says its name, with the month beside it |
+| The close button scrolled away in long side panels | It stays |
+| A phone had five tabs and shared costs adds one | Settings moved to the top right |
+| Nearly everything was bold, in many sizes | One scale of sizes, bold for names and amounts |
+
+**Decisions, open to change**
+
+- The cream, the ginger and the dark month panel stay. The owner was asked and had not answered, so this is the assistant's choice.
+  ui-ux-pro-max proposed dark blue glass with a handwritten font for a finance app. That was not used; its rules for
+  touch, focus, forms, menus and charts were.
+- The chosen category is in the address (`#/ledger/sort`), so other pages can link to it.
+- Totals beside the main one are rounded to whole rupees. Single payments and the main total keep their paise.
+- No new dependency, no change to the server, no migration.
+
+**How to undo.** Start the version before it. The database is the same.

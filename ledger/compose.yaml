@@ -4,7 +4,7 @@
 # Passwords and keys are made on first start and kept in Docker volumes, one per service, never in this folder.
 name: tabbytally
 x-app: &app
-  image: ${TABBYTALLY_IMAGE:-ghcr.io/purrmonster/tabbytally:0.3.0}
+  image: ${TABBYTALLY_IMAGE:-ghcr.io/purrmonster/tabbytally:0.5.0}
 x-database: &database
   PGHOST: postgres
   PGDATABASE: tabbytally
