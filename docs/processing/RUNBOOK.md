@@ -2429,4 +2429,10 @@ design-critique. It was made next to shared costs (45), from the branch of 44.
 - Totals beside the main one are rounded to whole rupees. Single payments and the main total keep their paise.
 - No new dependency, no change to the server, no migration.
 
+**Evidence.** 24 December 2026, run locally with shared costs (45) included: the app suite (195 tests), the older suites (136), the
+browser visit on a desktop, a tablet, a phone and a small phone, and the image trial pass. After that only the tablet menu's spacing
+changed, and the browser visit was run again.
+
+**Not checked.** Real data, a real phone, and a screen reader.
+
 **How to undo.** Start the version before it. The database is the same.
