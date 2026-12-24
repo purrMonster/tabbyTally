@@ -159,3 +159,50 @@ def with_files(raw, *files):
     for name, data in files:
         message.add_attachment(data, maintype='application', subtype='pdf', filename=name)
     return head + b'\r\n' + message.as_bytes()
+
+
+def png(width=60, height=90):
+    """A plain picture, as a photo of a bill would arrive."""
+    import struct
+    import zlib
+    part = lambda kind, data: struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+    rows = b''.join(b'\0' + (b'\x5a\x50\x46' if y % 9 == 4 else b'\xd2\xc8\xb4') * width for y in range(height))
+    return b'\x89PNG\r\n\x1a\n' + part(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0)) + part(b'IDAT', zlib.compress(rows)) + part(b'IEND', b'')
+
+
+class Lounge:
+    """Stands in for meowGram's bot interface: only a text, a key for each message, and the same answer to the same key."""
+    def __init__(self, port=0):
+        from base64 import b64decode
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        import json
+        import threading
+        lounge = self
+        self.said, self.answers = {}, []
+
+        class Room(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                key, login = self.headers['Idempotency-Key'], b64decode(self.headers['Authorization'].removeprefix('Basic ')).decode()
+                code, extra = lounge.answers.pop(0) if lounge.answers else (201, {})
+                if self.path != '/api/messages' or set(body) != {'text_content'} or not 1 <= len(key) <= 255:
+                    code = 400
+                elif login != 'bot:made-up-bot-word':
+                    code = 401
+                elif code == 201 and lounge.said.setdefault(key, body['text_content']) != body['text_content']:
+                    code = 409
+                self.send_response(code)
+                for name, value in extra.items():
+                    self.send_header(name, value)
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+
+            def log_message(self, *_):
+                pass
+        self.server = ThreadingHTTPServer(('127.0.0.1', port), Room)
+        self.url = f'http://127.0.0.1:{self.server.server_port}'
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()

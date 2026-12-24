@@ -2448,3 +2448,45 @@ suites, the browser visit on a desktop, a tablet, a phone and a small phone, and
 **Not checked.** Real data, a real phone, and a screen reader.
 
 **How to undo.** Start the version before it. The database is the same.
+
+## 47. Bills by hand, messages, search and export — 24 December 2026
+
+**In plain words:** the owner asked for more features. The coordinator chose bills and notes first, then messages through meowGram and a
+page in the app, then search and export. Built on 45 and 46.
+
+**Done when:** a photo, a PDF, a note or "there is no bill" answers a payment; one that has none of them is on a page and, if the person
+wants, in one message that cannot be posted twice; every month can be searched and exported; an older installation keeps all it has.
+
+**Decisions, open to change**
+
+- Bills are in the database and not in a folder. The services have no writable disk, copies include them without a new step, and the
+  database decides who may read them. The cost is bigger copies: every nightly copy holds every bill.
+- The type of a file comes from its first bytes, not from its name. Nothing opens or changes the file. A photo keeps what the phone wrote
+  into it, such as the place. Only its owner can open it.
+- Messages are off twice: without `MEOWGRAM_URL`, and until a person switches them on. meowGram's bots can only write in the room that
+  everybody reads, so a message has a name and a count. The plan's short codes were left out, because nothing reads replies yet.
+- A new payment waits 10 minutes, so that an order email can answer it. The plan said at once.
+- A message is written to the database before it is sent, and its id is the `Idempotency-Key`. Redirects are not followed, because the
+  password would go along.
+- A limit is told once in its period, even when the spending goes down and up again.
+- Search is a POST, so that what somebody looks for is in no address and no log.
+
+**Evidence.** 24 December 2026, run locally: the app suite (209 tests, 14 of them new), the older suites (136), the browser visit on a
+desktop, a tablet, a phone and a small phone, and the image trial pass. A 0.3.0 installation with made-up mail was updated in place: every
+payment, line, email and history row stayed identical, the person stayed signed in, no message was written, a bill could be added to an older
+payment, and 0.3.0 then refused to start on the newer database, as intended. The browser visit found that only the first of several chosen
+files was saved, which is fixed. After the runs only the wording of one label changed.
+
+**Brought into the design of 46** on the same day: Reminders has the two columns of the other pages, Export stands beside "Look in all months"
+so that it takes no row of its own on a phone, and sorting from one payment to the next also works in all months. All suites and the browser
+visit ran again on the two together.
+
+**Not checked.** A real meowGram: its interface was read, and a stand-in with the same rules was used. The fleet's meowGram has bots switched
+off, and it accepts only `ldaps://`, which the fleet's LLDAP does not offer yet. Also not checked: real data, a real phone and its camera.
+
+**Where we stopped / next step, by the owner:** the owner said yes to the push on 24 December. 0.3.0 is merged and tagged, and
+`claude/ui-rework` holds 0.4.0, 0.5.0 and 0.6.0: merge it into `main`, then publish only `v0.6.0`. For the fleet, the stack needs `WEB_URL`
+for the worker, the three `MEOWGRAM_*` settings, and more memory for the worker: it is held to 256 MB there, and reading a PDF may take up
+to 768 MB.
+
+**How to undo.** Earlier versions refuse to start after migration 011. Restore the copy made before the update.

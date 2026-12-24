@@ -2,7 +2,8 @@ import type { Icon } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
 import { boxState, call, day, reading, type Account, type Category, type Group, type Groups, type Hello, type Lists, type MailCheck, type Mailbox, type Settings } from './api'
 import { Assistants } from './assistants'
-import { Bank, CaretLeft, CaretRight, CategoryIcon, ClockCounterClockwise, CreditCard, EnvelopeSimple, Gauge, Robot, SyncBadge, Tag, UsersThree } from './icons'
+import { PingSettings } from './bills'
+import { Bank, Bell, CaretLeft, CaretRight, CategoryIcon, ClockCounterClockwise, CreditCard, EnvelopeSimple, Gauge, Robot, SyncBadge, Tag, UsersThree } from './icons'
 import { BackupSettings, LimitSettings } from './limits'
 import { UnlistedSenders } from './pages'
 import { PeopleAndGroups } from './people'
@@ -50,7 +51,7 @@ function Counts({ rows, tiles }: { rows: [string, string | number][]; tiles?: bo
 
 function MailboxCard({ box, onDone }: { box: Mailbox; onDone: () => void }) {
   const [asking, setAsking] = useState<'password' | 'disconnect' | 'purge'>()
-  const [size, setSize] = useState<{ emails: number; payments: number }>()
+  const [size, setSize] = useState<{ emails: number; payments: number; bills: number }>()
   const [password, setPassword] = useState('')
   const { busy, error, run } = useAction()
   const act = (path: string, body = {}) => run(async () => { await call(`mailboxes/${box.id}/${path}`, body); setAsking(undefined); setPassword(''); onDone() })
@@ -68,7 +69,7 @@ function MailboxCard({ box, onDone }: { box: Mailbox; onDone: () => void }) {
       <div className="actions"><button className="main" disabled={busy}>{busy ? 'Checking the connection…' : 'Check and save'}</button><button type="button" onClick={() => setAsking(undefined)}>Cancel</button></div></form>
       : asking === 'disconnect' ? <><p>The app forgets this mailbox’s password and stops reading it. Emails and entries it already has are kept.</p>
         <div className="actions"><button className="danger" disabled={busy} onClick={() => act('disconnect')}>Disconnect</button><button onClick={() => setAsking(undefined)}>Cancel</button></div></>
-      : asking === 'purge' && size ? <><p><b>This removes from the app:</b> the mailbox and its password, the {plural(size.emails, 'email')} it read from it, and {plural(size.payments, 'payment')} that came only from those emails, with your changes to them. It cannot be undone.</p>
+      : asking === 'purge' && size ? <><p><b>This removes from the app:</b> the mailbox and its password, the {plural(size.emails, 'email')} it read from it, and {plural(size.payments, 'payment')} that came only from those emails, with your changes to them{size.bills > 0 && ` and the ${plural(size.bills, 'bill')} you added`}. It cannot be undone.</p>
         <p>The emails in your real mailbox are not touched. The app’s history still lists that the payments were added, and older backups still hold them.</p>
         <div className="actions"><button className="danger" disabled={busy} onClick={() => act('purge')}>Delete and purge</button><button onClick={() => setAsking(undefined)}>Cancel</button></div></>
         : <div className="actions"><button onClick={() => setAsking('password')}>{box.login_saved_at ? 'Change password' : 'Connect again'}</button>
@@ -109,7 +110,7 @@ function AccountSheet({ account: a, onClose, onDone }: { account: Account; onClo
   const [product, setProduct] = useState<'account' | 'card' | 'loan'>(a.kind === 'card' ? 'card' : a.kind === 'loan' ? 'loan' : 'account')
   const { busy, error, run } = useAction()
   const [name, setName] = useState(a.name)
-  const [size, setSize] = useState<{ payments: number; plans: number }>()
+  const [size, setSize] = useState<{ payments: number; bills: number; plans: number }>()
   const act = (path: string, body: unknown) => run(async () => { await call(path, body); onDone(); onClose() })
   return <Sheet title={a.name} onClose={onClose}>
     <p className="quiet">{a.bank}, {kindName(a.kind).toLowerCase()}{a.numbers.length > 0 && `, ending ${a.numbers.join(', ')}`}{a.closed && ', closed'}</p>
@@ -124,7 +125,7 @@ function AccountSheet({ account: a, onClose, onDone }: { account: Account; onClo
       <Problem>{error}</Problem><button className="main" disabled={busy}>Add number</button></form>
     <h3>{a.closed ? 'Closed' : 'No longer in use?'}</h3><p className="quiet">{a.closed ? 'It is hidden when you add entries.' : 'Its past entries stay. You can reopen it at any time.'}</p>
     <button disabled={busy} onClick={() => act(`accounts/${a.id}/closed`, { closed: !a.closed })}>{a.closed ? 'Reopen' : 'Mark closed'}</button>
-    <h3>Delete it</h3>{size ? <><p>This deletes the account{size.plans > 0 && `, its ${plural(size.plans, 'planned date')}`} and the {plural(size.payments, 'payment')} in it. New emails about it are ignored. If you add its number again, payments from its emails come back, without your changes.</p>
+    <h3>Delete it</h3>{size ? <><p>This deletes the account{size.plans > 0 && `, its ${plural(size.plans, 'planned date')}`} and the {plural(size.payments, 'payment')} in it{size.bills > 0 && `, with the ${plural(size.bills, 'bill')} you added to them`}. New emails about it are ignored. If you add its number again, payments from its emails come back, without your changes.</p>
       <div className="actions"><button className="danger" disabled={busy} onClick={() => act(`accounts/${a.id}/delete`, {})}>Delete account</button><button onClick={() => setSize(undefined)}>Cancel</button></div></>
       : <button className="danger" disabled={busy} onClick={() => run(async () => setSize(await call(`accounts/${a.id}/delete`)))}>Delete account</button>}
   </Sheet>
@@ -191,7 +192,7 @@ function Mailboxes({ data, onDone }: { data: Settings; onDone: () => void }) {
 
 const GROUPS: [string, [string, string, Icon][]][] = [
   ['Mail', [['mailboxes', 'Mailboxes', EnvelopeSimple], ['senders', 'Senders', Bank]]],
-  ['Money', [['accounts', 'Accounts and cards', CreditCard], ['categories', 'Categories', Tag], ['limits', 'Limits', Gauge]]],
+  ['Money', [['accounts', 'Accounts and cards', CreditCard], ['categories', 'Categories', Tag], ['limits', 'Limits', Gauge], ['reminders', 'Reminders', Bell]]],
   ['Access and safety', [['people', 'People and groups', UsersThree], ['assistants', 'Assistants', Robot], ['backups', 'Backups', ClockCounterClockwise]]]]
 const SECTIONS = GROUPS.flatMap(([, sections]) => sections)
 
@@ -212,6 +213,6 @@ export function SettingsPage({ section, hello, lists, reloadLists, reloadHello }
     <nav className="sections" aria-label="Settings sections">{GROUPS.map(([title, sections], n) => <div key={title}><p id={'group' + n}>{title}</p><ul aria-labelledby={'group' + n}>{sections.map(([key, label, Glyph]) => <li key={key}><a href={'#/settings/' + key} aria-current={show === key ? 'page' : undefined}><Glyph size={20} aria-hidden="true" />{label}<CaretRight size={16} aria-hidden="true" /></a></li>)}</ul></div>)}</nav>
     <div className="section"><Loaded load={load}>{(data) =>
       show === 'mailboxes' ? <Mailboxes data={data} onDone={done} /> : show === 'accounts' ? <Accounts lists={lists} onDone={done} /> : show === 'senders' ? <Senders data={data} onDone={done} />
-        : show === 'limits' ? <LimitSettings lists={lists} /> : show === 'assistants' ? <Assistants /> : show === 'backups' ? <BackupSettings /> : show === 'categories' ? <Categories lists={lists} onDone={done} /> : <PeopleAndGroups hello={hello} onDone={reloadHello} reloadLists={reloadLists} />}</Loaded></div>
+        : show === 'limits' ? <LimitSettings lists={lists} /> : show === 'reminders' ? <PingSettings /> : show === 'assistants' ? <Assistants /> : show === 'backups' ? <BackupSettings /> : show === 'categories' ? <Categories lists={lists} onDone={done} /> : <PeopleAndGroups hello={hello} onDone={reloadHello} reloadLists={reloadLists} />}</Loaded></div>
   </div>
 }

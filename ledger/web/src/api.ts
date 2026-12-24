@@ -29,7 +29,7 @@ export type MailCheck = { host: string; folder: string; since: string; total: nu
 export type Unlisted = { address: string; display_name: string; messages: number; last_seen: string }
 export type Today = {
   date: string; month: Totals; recent: Entry[]; mailboxes: Mailbox[]; questions: Question[]; unlisted: Unlisted[]; invitations: Invitation[]
-  set_aside: { reason: string; count: number }[]; chain_ok: boolean
+  set_aside: { reason: string; count: number }[]; chain_ok: boolean; bills_wanted: number
 }
 export type Category = { id: string; name: string; kind: 'spending' | 'income' | 'move'; to_sort: boolean; group_id: string | null; group_name: string | null; mine: boolean }
 export type Account = { id: string; name: string; bank: string; kind: string; closed: boolean; found: boolean; numbers: string[] }
@@ -42,8 +42,17 @@ export type Detail = {
   move: Entry | null
   split: { id: string; shares: { person_id: string | null; guest_id: string | null; name: string; color: string | null; paise: number }[] } | null
   paid_back: { id: string; name: string } | null
+  bills: Bill[]; wants_bill: boolean
   history: { at: string; actor: string; action: string; detail: Record<string, unknown> }[]
 }
+export type Bill = { id: string; name: string; kind: string; bytes: number; added_at: string }
+export type Ping = { id: string; kind: string; text: string; state: 'waiting' | 'sent' | 'failed'; problem: string | null; created_at: string; sent_at: string | null }
+export type Reminders = {
+  payments: Entry[]; limits: Limit[]; days: number; pings: Ping[]
+  /** Whether this app has an address for meowGram. */
+  possible: boolean; settings: { bills: boolean; limits: boolean; evening_below: number | null }
+}
+export type Found = { count: number; paise: number; entries: Entry[] }
 export type Other = { id: string; name: string; color: string | null; guest: boolean }
 /** Above zero they owe me, below zero I owe them. */
 export type Balances = { people: (Other & { paise: number; last: string | null })[]; owed: number; owing: number }

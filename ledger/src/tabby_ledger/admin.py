@@ -7,7 +7,8 @@ READER, WORKER, WEB = 'imap_receiver_runtime', 'tabby_worker', 'tabby_web'
 OWNED = ('ledger.accounts', 'ledger.account_numbers', 'ledger.payees', 'ledger.payee_keys', 'ledger.entries',
          'ledger.postings', 'ledger.email_results', 'ledger.evidence', 'ledger.audit', 'mailroom.mailboxes',
          'mailroom.senders', 'mailroom.unlisted_senders', 'ledger.deleted_numbers', 'ledger.receipts',
-         'ledger.own_moves', 'ledger.invoice_files', 'ledger.categories', 'ledger.group_members')
+         'ledger.own_moves', 'ledger.invoice_files', 'ledger.categories', 'ledger.group_members',
+         'ledger.bills', 'ledger.asks', 'ledger.ping_settings', 'ledger.pings', 'ledger.limit_pings')
 
 
 def login(db, role, password_file):
@@ -77,6 +78,11 @@ def provision(db, worker_password_file, web_password_file):
         db.execute(f'GRANT SELECT(email_id,content_type,filename) ON imap_receiver.attachments TO {WORKER}')
         db.execute(f'GRANT SELECT,INSERT ON ledger.invoice_files TO {WORKER}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE,DELETE ON ledger.email_results TO {WORKER}')
+        # Messages. It learns that a bill is there, not what is in it.
+        db.execute(f'GRANT SELECT(id,person_id,entry_id) ON ledger.bills TO {WORKER}')
+        db.execute(f'GRANT SELECT ON ledger.ping_settings,ledger.limits,ledger.limit_categories TO {WORKER}')
+        db.execute(f'GRANT SELECT,INSERT,UPDATE ON ledger.asks,ledger.pings TO {WORKER}')
+        db.execute(f'GRANT SELECT,INSERT ON ledger.limit_pings TO {WORKER}')
         for table in OWNED:
             if table not in ('mailroom.unlisted_senders', 'ledger.audit'):
                 policy(db, table, WORKER)
@@ -102,6 +108,10 @@ def provision(db, worker_password_file, web_password_file):
         db.execute(f'GRANT SELECT ON ledger.invoice_files TO {WEB}')
         db.execute(f'GRANT EXECUTE ON FUNCTION ledger.invoice_source(uuid) TO {WEB}')
         db.execute(f'GRANT SELECT,UPDATE(refused) ON ledger.own_moves TO {WEB}')
+        db.execute(f'GRANT SELECT,INSERT,DELETE ON ledger.bills TO {WEB}')
+        db.execute(f'GRANT SELECT,INSERT,UPDATE(no_bill) ON ledger.asks TO {WEB}')
+        db.execute(f'GRANT SELECT,INSERT,UPDATE ON ledger.ping_settings TO {WEB}')
+        db.execute(f'GRANT SELECT,INSERT(person_id,kind,text) ON ledger.pings TO {WEB}')
         # Shared costs. What others recorded is read through the views only.
         db.execute(f'GRANT SELECT,INSERT,UPDATE(name),DELETE ON ledger.guests TO {WEB}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE(title),DELETE ON ledger.splits TO {WEB}')

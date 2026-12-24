@@ -27,4 +27,4 @@ export function SyncBadge({ sync, text }: { sync: Sync; text?: string }) {
 }
 
 export { CalendarBlank as TodayIcon, Binoculars as AheadIcon, Receipt as LedgerIcon, Files as InvoicesIcon, HandCoins as SharedIcon, Gear as SettingsIcon }
-export { Bank, CaretLeft, CaretRight, Cat, CreditCard, ClockCounterClockwise, EnvelopeSimple, FilePdf, FileText, Gauge, MagnifyingGlass, Money, Plus, Robot, Tag, UsersThree, Warning, X } from '@phosphor-icons/react'
+export { Bank, Bell, CaretLeft, CaretRight, Cat, CreditCard, ClockCounterClockwise, DownloadSimple, EnvelopeSimple, FilePdf, FileText, Gauge, MagnifyingGlass, Money, Paperclip, Plus, Robot, Tag, UsersThree, Warning, X } from '@phosphor-icons/react'

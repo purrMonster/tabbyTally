@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { accountNames, dueWords, ItemRow, shortfall, useItemSheets } from './ahead'
-import { boxState, call, date, day, moment, money, REASONS, whole, type Ahead, type Backups, type Balances, type Entry, type Limits, type Lists, type Mailbox, type Question, type Today, type Totals, type Unlisted } from './api'
+import { boxState, call, date, day, moment, money, REASONS, whole, type Ahead, type Backups, type Balances, type Entry, type Found, type Limits, type Lists, type Mailbox, type Question, type Today, type Totals, type Unlisted } from './api'
 import { EntryList, EntrySheet, PaymentSheet, QuestionCard, ShowEmail } from './entries'
-import { Cat, Plus, SyncBadge } from './icons'
+import { Cat, DownloadSimple, Plus, SyncBadge } from './icons'
 import { LimitCards } from './limits'
 import { MonthPanel, WhereItWent } from './month'
 import { InvitationCard } from './people'
@@ -55,7 +55,7 @@ export function TodayPage({ lists, reloadLists }: { lists: Lists; reloadLists: (
     const low = (ahead.data?.accounts ?? []).flatMap((a) => { const found = shortfall(a, t.date); return found ? [{ id: a.id, ...found }] : [] })
     const quiet = ahead.data?.quiet ?? []
     const unsaved = backups.data?.late && t.recent.length > 0
-    const waiting = broken.length + t.questions.length + t.unlisted.length + t.invitations.length + (t.chain_ok ? 0 : 1) + due.length + low.length + quiet.length + (unsaved ? 1 : 0)
+    const waiting = broken.length + t.questions.length + t.unlisted.length + t.invitations.length + (t.chain_ok ? 0 : 1) + due.length + low.length + quiet.length + (unsaved ? 1 : 0) + (t.bills_wanted ? 1 : 0)
     return <>
       <div className="head"><h1>{day(t.date, true)}</h1><MailLine boxes={t.mailboxes} /></div>
       {t.mailboxes.length || t.recent.length || t.month.days.length ? <MonthPanel month={t.date.slice(0, 7)} today={t.date} totals={t.month} name={month} />
@@ -73,6 +73,7 @@ export function TodayPage({ lists, reloadLists }: { lists: Lists; reloadLists: (
           {t.invitations.map((i) => <InvitationCard key={i.id} invitation={i} onDone={done} />)}
           {questions.map((q) => <QuestionCard key={q.email_id} question={q} lists={lists} onDone={done} />)}
           {t.questions.length > questions.length && <li className="ask"><button onClick={() => setAll(true)}>Show {t.questions.length - questions.length} more</button></li>}
+          {t.bills_wanted > 0 && <li className="ask brief"><div><h3>{t.bills_wanted === 1 ? '1 payment has' : `${t.bills_wanted} payments have`} no bill or note</h3><p>Adding one is up to you.</p></div><div className="actions"><a className="button" href="#/reminders">See them</a></div></li>}
           {t.unlisted.length > 0 && <li className="ask"><h3>New senders that may be banks or shops</h3><p>Their emails have not been opened. Allow the ones that tell you about payments.</p>
             <UnlistedSenders senders={t.unlisted.slice(0, 5)} onDone={done} />{t.unlisted.length > 5 && <a href="#/settings/senders">See all {t.unlisted.length} in Settings</a>}</li>}
         </ul></section>}
@@ -100,6 +101,29 @@ export const shift = (month: string, by: number) => { const [y, m] = month.split
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 export const current = () => today().slice(0, 7)
 
+/** Looks in every month. It waits until the typing stops, and an answer to an older question is dropped. */
+function useSearch(on: boolean, text: string, account: string, category: string, again: number) {
+  const [state, setState] = useState<{ data?: Found; error?: string }>({})
+  useEffect(() => {
+    if (!on) { setState({}); return }
+    let current = true
+    const timer = setTimeout(() => call<Found>('search', { text, account: account || null, category_id: category && category !== 'sort' ? category : null, to_sort: category === 'sort' })
+      .then((data) => current && setState({ data }), (error: Error) => current && setState({ error: error.message })), 250)
+    return () => { current = false; clearTimeout(timer) }
+  }, [on, text, account, category, again])
+  return state
+}
+
+function ExportSheet({ month, onClose }: { month: string; onClose: () => void }) {
+  const [first, setFirst] = useState(month + '-01')
+  const [last, setLast] = useState(() => { const end = new Date(shift(month, 1) + '-01T00:00:00Z'); end.setUTCDate(0); return end.toISOString().slice(0, 10) })
+  const right = first && last && first <= last
+  return <Sheet title="Export payments" onClose={onClose}><p className="quiet">A CSV file that Excel, Numbers and Google Sheets open. It has every payment in these days, with your notes. Removed ones are left out.</p>
+    <Field label="From">{(id) => <input id={id} type="date" value={first} onChange={(e) => setFirst(e.target.value)} />}</Field>
+    <Field label="To">{(id) => <input id={id} type="date" value={last} onChange={(e) => setLast(e.target.value)} />}</Field>
+    {right ? <a className="button main" href={`/api/export.csv?first=${first}&last=${last}`} download>Download</a> : <Problem>The last day is before the first.</Problem>}</Sheet>
+}
+
 export function LedgerPage({ chosen, lists, reloadLists }: { chosen?: string; lists: Lists; reloadLists: () => void }) {
   const [month, setMonth] = useState(current)
   const [search, setSearch] = useState('')
@@ -112,9 +136,13 @@ export function LedgerPage({ chosen, lists, reloadLists }: { chosen?: string; li
   useEffect(() => { if (before.current !== category) filters.current?.scrollIntoView({ block: 'nearest' }); before.current = category }, [category])
   const [entry, setEntry] = useState<string>()
   const [adding, setAdding] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [everywhere, setEverywhere] = useState(false)
+  const [again, setAgain] = useState(0)
   const load = useLoad<{ entries: Entry[]; totals: Totals }>('entries?month=' + month, 30)
   const name = new Date(month + '-01T00:00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
-  const done = () => { void load.reload(); reloadLists() }
+  const done = () => { void load.reload(); setAgain(again + 1); reloadLists() }
+  const found = useSearch(everywhere, search, account, category, again)
   const shown = useMemo(() => {
     const words = search.toLowerCase().split(/\s+/).filter(Boolean)
     return (load.data?.entries ?? []).filter((e) => (!account || e.account === account) && (!category || (category === 'sort' ? e.to_sort && e.state !== 'removed' : e.category_id === category))
@@ -122,8 +150,9 @@ export function LedgerPage({ chosen, lists, reloadLists }: { chosen?: string; li
   }, [load.data, search, account, category])
   const filtered = search || account || category
   // While sorting, the next one is the one below, and after the last one the first that is left.
-  const at = category === 'sort' ? shown.findIndex((e) => e.id === entry) : -1
-  const following = at < 0 ? undefined : (shown[at + 1] ?? shown[0])!.id
+  const pile = everywhere ? (found.data?.entries ?? []).filter((e) => e.state !== 'removed') : shown
+  const at = category === 'sort' ? pile.findIndex((e) => e.id === entry) : -1
+  const following = at < 0 ? undefined : (pile[at + 1] ?? pile[0])!.id
   const sum = shown.reduce((total, e) => total + (e.state === 'removed' ? 0 : e.paise ?? 0), 0)
   return <>
     <div className="head"><h1>Ledger</h1><MonthPicker name={name} last={month >= current()} onMove={(by) => setMonth(shift(month, by))} />
@@ -137,11 +166,17 @@ export function LedgerPage({ chosen, lists, reloadLists }: { chosen?: string; li
         <Field label="Category">{(id) => <select id={id} value={category} onChange={(e) => setCategory(e.target.value)}><option value="">All categories</option><option value="sort">Everything to sort</option>
           {lists.categories.filter((c) => !c.to_sort).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}</Field>
       </div>
+      <div className="reach"><label className="check"><input type="checkbox" checked={everywhere} onChange={(e) => setEverywhere(e.target.checked)} /><span>Look in all months</span></label>
+        <button onClick={() => setExporting(true)}><DownloadSimple size={18} weight="bold" aria-hidden="true" /> Export</button></div>
+      {everywhere ? <Loaded load={found}>{(all) => <>
+        <p role="status">{all.count.toLocaleString('en-IN')} {all.count === 1 ? 'entry' : 'entries'} in all months, {all.paise < 0 ? `${money(all.paise)} out` : `${money(all.paise)} in`} overall.{all.count > all.entries.length && ` The newest ${all.entries.length} are shown.`}</p>
+        {all.entries.length ? <EntryList entries={all.entries} years onOpen={setEntry} /> : <p className="quiet">Nothing matches.</p>}</>}</Loaded> : <>
       {filtered && <p role="status">{shown.length} of {data.entries.length} entries, {sum < 0 ? `${money(sum)} out` : `${money(sum)} in`} overall. <button className="plain" onClick={() => { setSearch(''); setAccount(''); setCategory('') }}>Clear filters</button></p>}
-      {shown.length ? <EntryList entries={shown} onOpen={setEntry} /> : <p className="quiet">{filtered ? 'Nothing matches these filters.' : `No entries in ${name}.`}</p>}
+      {shown.length ? <EntryList entries={shown} onOpen={setEntry} /> : <p className="quiet">{filtered ? 'Nothing matches these filters.' : `No entries in ${name}.`}</p>}</>}
       </div><aside>{data.totals.categories.length > 0 && <WhereItWent categories={data.totals.categories} chosen={category} />}</aside></div>
     </>}</Loaded>
-    {entry && <EntrySheet id={entry} lists={lists} left={at < 0 ? undefined : shown.length} next={following && following !== entry ? () => setEntry(following) : undefined} onClose={() => setEntry(undefined)} onChange={done} />}
+    {entry && <EntrySheet id={entry} lists={lists} left={at < 0 ? undefined : everywhere ? found.data?.count : shown.length} next={following && following !== entry ? () => setEntry(following) : undefined} onClose={() => setEntry(undefined)} onChange={done} />}
     {adding && <PaymentSheet lists={lists} onClose={() => setAdding(false)} onDone={done} />}
+    {exporting && <ExportSheet month={month} onClose={() => setExporting(false)} />}
   </>
 }
