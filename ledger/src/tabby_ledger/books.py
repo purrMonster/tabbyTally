@@ -6,7 +6,7 @@ from psycopg.types.json import Jsonb
 from . import reading
 from .database import record
 
-TO_SORT, IN_TO_SORT, MOVES = 'To sort', 'Money in, to sort', 'Moves to match'
+TO_SORT, IN_TO_SORT, MOVES, BETWEEN = 'To sort', 'Money in, to sort', 'Moves to match', 'Between people'
 
 
 class Refused(ValueError):
@@ -16,6 +16,14 @@ class Refused(ValueError):
 def category(db, name):
     """One of the app's own categories. People may have their own of the same name."""
     return db.execute('SELECT id,name,kind,to_sort FROM ledger.categories WHERE name=%s AND person_id IS NULL AND group_id IS NULL', (name,)).fetchone()
+
+
+def sorted_lines(db, entry_id):
+    """The lines that say what a payment was for. The part of a split payment that others owe is a line too, and is left out here,
+    unless it is all there is."""
+    rows = db.execute("""SELECT p.id,p.paise,c.id AS category_id,c.name,c.kind,c.to_sort,c.name=%s AND c.person_id IS NULL AND c.group_id IS NULL AS between
+        FROM ledger.postings p JOIN ledger.categories c ON c.id=p.category_id WHERE p.entry_id=%s ORDER BY 7,p.id""", (BETWEEN, entry_id)).fetchall()
+    return [r for r in rows if not r['between']] or rows
 
 
 def loans(db, person_id):
@@ -137,8 +145,7 @@ def change(db, person_id, actor, entry_id, *, payee=None, category_id=None, note
         raise Refused('That entry is not in your ledger.')
     if entry['state'] in ('closed', 'removed'):
         raise Refused('This entry is closed. Add a correction instead.' if entry['state'] == 'closed' else 'This entry was removed.')
-    before = db.execute("""SELECT p.category_id,c.name,c.kind FROM ledger.postings p JOIN ledger.categories c ON c.id=p.category_id
-        WHERE p.entry_id=%s""", (entry_id,)).fetchall()
+    before = sorted_lines(db, entry_id)
     changes = {}
     if payee is not None:
         name = re.sub(r'\s+', ' ', payee).strip()
@@ -151,14 +158,18 @@ def change(db, person_id, actor, entry_id, *, payee=None, category_id=None, note
             changes['payee'] = name
             entry['payee_id'] = row['id']
     if category_id is not None:
-        chosen = db.execute('SELECT id,name FROM ledger.categories WHERE id=%s', (category_id,)).fetchone()
+        chosen = db.execute('SELECT id,name,kind FROM ledger.categories WHERE id=%s', (category_id,)).fetchone()
         if not chosen:
             raise Refused('That category does not exist.')
         if len(before) > 1:
             raise Refused('This payment is split between categories.')
         if before and before[0]['category_id'] != chosen['id']:
-            old = db.execute('DELETE FROM ledger.postings WHERE entry_id=%s AND category_id IS NOT NULL RETURNING paise',
-                             (entry_id,)).fetchone()
+            if db.execute('SELECT 1 FROM ledger.splits WHERE entry_id=%s', (entry_id,)).fetchone():
+                if before[0]['between']:
+                    raise Refused('You paid this only for others, so it is not in your spending. Change the split first.')
+                if chosen['kind'] != 'spending':
+                    raise Refused('A split payment needs a spending category. Take the split off first.')
+            old = db.execute('DELETE FROM ledger.postings WHERE id=%s RETURNING paise', (before[0]['id'],)).fetchone()
             db.execute('INSERT INTO ledger.postings(entry_id,person_id,category_id,paise) VALUES (%s,%s,%s,%s)',
                        (entry_id, person_id, chosen['id'], old['paise']))
             db.execute('UPDATE ledger.entries SET updated_at=now() WHERE id=%s', (entry_id,))

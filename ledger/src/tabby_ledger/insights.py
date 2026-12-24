@@ -160,7 +160,7 @@ def payments(db, who, from_date: From, to_date: To, text: Annotated[str | None, 
          FROM ledger.entries e LEFT JOIN ledger.payees y ON y.id=e.payee_id LEFT JOIN ledger.accounts f ON f.id=e.foreign_account_id
          LEFT JOIN LATERAL (SELECT q.paise,a.name FROM ledger.postings q JOIN ledger.accounts a ON a.id=q.account_id WHERE q.entry_id=e.id ORDER BY q.paise LIMIT 1) m ON true
          LEFT JOIN ledger.postings p ON p.entry_id=e.id AND p.category_id IS NOT NULL LEFT JOIN ledger.categories c ON c.id=p.category_id
-         WHERE e.state<>'removed' AND e.happened_on BETWEEN %(first)s AND %(last)s AND (%(category)s::uuid IS NULL OR c.id=%(category)s::uuid) ORDER BY e.id)
+         WHERE e.state<>'removed' AND e.happened_on BETWEEN %(first)s AND %(last)s AND (%(category)s::uuid IS NULL OR c.id=%(category)s::uuid) ORDER BY e.id,c.kind='move')
         SELECT *,count(*) OVER () AS found FROM found WHERE (%(text)s::text IS NULL OR strpos(lower(payee||' '||note),lower(%(text)s))>0)
          AND (%(account)s::text IS NULL OR lower(account)=lower(%(account)s)) AND (%(least)s::numeric IS NULL OR abs(paise)>=%(least)s*100) AND (%(most)s::numeric IS NULL OR abs(paise)<=%(most)s*100)
         ORDER BY {'abs(paise) DESC NULLS LAST,' if order == 'largest' else ''}happened_on DESC,happened_at DESC NULLS LAST,created_at DESC,id LIMIT %(limit)s OFFSET %(skip)s""",

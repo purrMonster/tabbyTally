@@ -7,6 +7,8 @@ export type Entry = {
   payee_known: boolean; note: string; reference: string | null; foreign_minor: number | null; foreign_currency: string | null
   source: string; removed_reason: string | null; paise: number | null; account: string | null; category: string | null
   category_id: string | null; category_kind: string | null; to_sort: boolean
+  /** My part, if the payment is split. */
+  my_share: number | null
 }
 export type Totals = {
   spent: number; money_in: number; to_sort: number; awaiting_rupees: number
@@ -38,8 +40,16 @@ export type Detail = {
   entry: Entry; lines: { name: string; is_account: boolean; paise: number }[]
   proof: { email_id: string; rule: string; inferred: string[] | null; subject: string; sender: string; arrived: string; shop?: string; files?: InvoiceFile[] }[]
   move: Entry | null
+  split: { id: string; shares: { person_id: string | null; guest_id: string | null; name: string; color: string | null; paise: number }[] } | null
+  paid_back: { id: string; name: string } | null
   history: { at: string; actor: string; action: string; detail: Record<string, unknown> }[]
 }
+export type Other = { id: string; name: string; color: string | null; guest: boolean }
+/** Above zero they owe me, below zero I owe them. */
+export type Balances = { people: (Other & { paise: number; last: string | null })[]; owed: number; owing: number }
+export type SharedItem = { id: string; what: 'split' | 'paid_back'; mine: boolean; title: string | null; day: string; total: number; paise: number; entry_id: string | null }
+export type SharedWith = { other: Other; paise: number; items: SharedItem[]; more: boolean }
+export type Choices = { people: { id: string; name: string; color: string }[]; guests: { id: string; name: string }[]; groups: { id: string; name: string; people: string[] }[] }
 export type InvoiceFile = { sha256: string; name: string; state: 'read' | 'no_total' | 'locked' | 'unreadable' | 'too_big' }
 export type Invoice = {
   email_id: string; shop: string; amounts: number[]; arrived: string; day: string; due: boolean; subject: string | null; sender: string | null; files: InvoiceFile[]

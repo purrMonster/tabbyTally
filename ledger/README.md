@@ -44,7 +44,7 @@ Nobody is built in. People are added on the computer the app runs on, and sign i
 ```
 
 - A **group** is a home, a family, a trip: whatever its people call it. Someone can be in several, or in none. Under Settings, People and groups, anyone can make one, rename it, leave it, or invite others by username. An invitation gives no access until it is accepted.
-- People in a group share its categories and see each other's names. They never see each other's accounts, payments, emails or limits.
+- People in a group share its categories, see each other's names, and can split payments with each other. They never see each other's accounts, emails or limits, and of a payment only what [Shared costs](#shared-costs) says.
 - A category belongs to one group or to one person. Someone who leaves a group keeps their own copy of the categories they used, so no past payment or total changes.
 - Before signing in, the app shows no names. A wrong username and a wrong password get the same answer. After five wrong tries each next one has to wait, up to an hour.
 - Everyone can change their own name and colour in the app, and their password if they have one. A username stays as it is.
@@ -171,6 +171,16 @@ Mailbox passwords in a copy stay sealed. On another computer they are typed in a
 - **Limits** are for a week, a month or a year. A monthly limit is shared out over the weeks that are left, so a costly week makes the next ones smaller. Only the person's own payments count.
 - Reminders are shown on the page only.
 
+## Shared costs
+
+- Open a payment and choose **Split this payment**. It can be shared with people in your groups and with guests, equally or by exact amounts.
+- A **guest** is any name you type, for someone without an account. Guests belong to the person who typed them and nobody else sees them.
+- The **Shared** page shows what each person owes you or you owe them, and what the balance is made of. "A guest paid for me" adds what a guest paid. Someone with an account splits their own payment instead.
+- **Paying back:** for a bank payment, open it in the Ledger and choose "Someone paid me back" or "I paid someone back". For cash, use "Settle up" on the Shared page. If both people record the same amount within 3 days, the app takes it as the same money.
+- Somebody you split with sees the shop, the date, the total and their share. Not your account, note, category, emails, invoice, or who else is in the split.
+- Only your own part is your spending. The rest is filed under "Between people", which is neither spending nor income. Your share of a payment somebody else made is not in your spending until you pay it back.
+- What is owed stays when a payment's mailbox or account is deleted, or when somebody leaves the group.
+
 ## Numbers for a daily briefing
 
 `GET /api/briefing` gives another program, such as [luwak](https://github.com/purrMonster/luwak), a few numbers for the morning. It only reads.
@@ -235,4 +245,4 @@ After adding a template: `docker compose run --rm setup read-again`.
 
 ## Not here yet
 
-Bills and pings, reminders on the phone, shared costs, search and export, statements closing the month, and hosting. A foreign-currency purchase is listed without a rupee amount, and is not in the month's total, until there is one.
+Bills and pings, reminders on the phone, search and export, statements closing the month, and hosting. A foreign-currency purchase is listed without a rupee amount, and is not in the month's total, until there is one.

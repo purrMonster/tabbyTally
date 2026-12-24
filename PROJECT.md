@@ -29,7 +29,7 @@ Python 3.14, FastAPI and PostgreSQL 17, with React pages, in Docker. The app is 
 1. No real mailbox has been read. Then compare December's alerts with the statements ([guide](ledger/README.md)).
 2. Templates cover HDFC, ICICI card and part of Axis. Everything else becomes a question.
 3. Before a node can run it: the published 0.1.0 image made public once, a stack in `purrbrews-containers`, and a client in Authelia ([example](ledger/README.md#signing-in)).
-4. Later steps, none approved yet: bills and reminders through meowGram, statements, search and export, shared costs.
+4. Later steps, none approved yet: bills and reminders through meowGram, statements, search and export.
 5. The Actual Budget path in `processing/` is kept but unused by the app. Decide whether it stays.
 
 ## Branches
@@ -45,6 +45,7 @@ Python 3.14, FastAPI and PostgreSQL 17, with React pages, in Docker. The app is 
 - 2026-12-23 · No person, family or group is written into the code. People are added by script and sign in with a username and password for now · [runbook 37](docs/processing/RUNBOOK.md)
 - 2026-12-23 · Two ways to sign in, each can be off: the app's own accounts, and Authelia through OpenID Connect. Authelia never opens an existing person's records by username alone · [runbook 38](docs/processing/RUNBOOK.md)
 - 2026-12-23 · Released as one image with a version tag, never `latest`, plus a Compose file that names it · [runbook 39](docs/processing/RUNBOOK.md)
+- 2026-12-24 · In a split payment only the payer's own part is spending, and the other person sees the shop, date, total and their share · [runbook 45](docs/processing/RUNBOOK.md)
 - 2026-12-23 · Assistants read through keys that each person makes, limits and ends; the database refuses every change · [runbook 41](docs/processing/RUNBOOK.md)
 
 ## How to resume

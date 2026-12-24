@@ -388,3 +388,13 @@ dialog::backdrop { background: rgb(24 20 16 / .5) }
   .views .choice div { display: grid }
   .views .choice span { min-height: 44px }
 }
+
+/* shared costs */
+.sums { display: flex; flex-wrap: wrap; gap: 16px 56px; margin: 24px 0 40px }
+.sums dt { color: var(--mut) }
+.sums dd { margin: 0; font-size: 2.25rem; line-height: 1.2; letter-spacing: -.02em; font-variant-numeric: lining-nums }
+.who-owes { max-width: 680px }
+.sheet > .shared { margin-top: 32px }
+.splitter > .actions, .splitter .lines { margin-bottom: 16px }
+.splitter .lines div { align-items: center }
+.splitter .lines input { width: 9rem; text-align: right }

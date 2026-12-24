@@ -23,12 +23,15 @@ PAYMENTS = """SELECT e.id,e.kind,e.happened_on,e.payee_id,e.payee_text,e.referen
    FROM ledger.evidence v JOIN imap_receiver.emails m ON m.id=v.email_id WHERE v.entry_id=e.id
    AND (coalesce(m.message_date,m.internal_date) AT TIME ZONE 'Asia/Kolkata')::date=e.happened_on)) AS at,
   (SELECT min(r.shop) FROM ledger.receipts r WHERE r.entry_id=e.id) AS explained,
-  EXISTS (SELECT 1 FROM ledger.own_moves o WHERE NOT o.refused AND e.id IN (o.out_id,o.in_id)) AS paired
+  EXISTS (SELECT 1 FROM ledger.own_moves o WHERE NOT o.refused AND e.id IN (o.out_id,o.in_id)) AS paired,n.lines>2 AS shared
  FROM ledger.entries e JOIN ledger.postings l ON l.entry_id=e.id AND l.account_id IS NOT NULL JOIN ledger.accounts a ON a.id=l.account_id
  JOIN ledger.postings o ON o.entry_id=e.id AND o.category_id IS NOT NULL JOIN ledger.categories c ON c.id=o.category_id
  LEFT JOIN ledger.payees p ON p.id=e.payee_id
+ CROSS JOIN LATERAL (SELECT count(*) AS lines,count(*) FILTER (WHERE k.name='Between people' AND k.person_id IS NULL AND k.group_id IS NULL) AS others
+  FROM ledger.postings n LEFT JOIN ledger.categories k ON k.id=n.category_id WHERE n.entry_id=e.id) n
  WHERE e.person_id=%s AND e.state IN ('seen','confirmed') AND e.happened_on>=%s
- AND (SELECT count(*) FROM ledger.postings n WHERE n.entry_id=e.id)=2"""
+ -- A split payment has one line more, for the part that others owe.
+ AND (n.lines=2 OR n.lines=3 AND n.others=1 AND NOT (c.name='Between people' AND c.person_id IS NULL AND c.group_id IS NULL))"""
 
 
 def fitting_category(db, person_id, payee, kind):
@@ -44,7 +47,7 @@ def fitting_category(db, person_id, payee, kind):
 
 
 def move_to(db, person_id, entry_id, category_id):
-    old = db.execute('DELETE FROM ledger.postings WHERE entry_id=%s AND category_id IS NOT NULL RETURNING paise', (entry_id,)).fetchone()
+    old = db.execute('DELETE FROM ledger.postings WHERE id=%s RETURNING paise', (books.sorted_lines(db, entry_id)[0]['id'],)).fetchone()
     db.execute('INSERT INTO ledger.postings(entry_id,person_id,category_id,paise) VALUES (%s,%s,%s,%s)', (entry_id, person_id, category_id, old['paise']))
     db.execute('UPDATE ledger.entries SET updated_at=now() WHERE id=%s', (entry_id,))
 
@@ -131,7 +134,7 @@ def sort_later(db, person_id, payments):
 def match_moves(db, person_id, payments):
     refused = {(r['out_id'], r['in_id']) for r in db.execute('SELECT out_id,in_id FROM ledger.own_moves WHERE person_id=%s AND refused', (person_id,)).fetchall()}
     # Only what nobody has explained: unsorted, or already known as a move with its other side missing.
-    free = [p for p in payments if not p['explained'] and not p['paired'] and p['account_kind'] != 'loan' and p['kind'] != 'cash'
+    free = [p for p in payments if not p['explained'] and not p['paired'] and not p['shared'] and p['account_kind'] != 'loan' and p['kind'] != 'cash'
             and (p['to_sort'] or p['category'] == books.MOVES)]
     pairs = []
     for out in (p for p in free if p['paise'] < 0):
@@ -177,9 +180,9 @@ def run(db):
 
 def link(db, person_id, actor, email_id, entry_id):
     """The person says which payment an invoice is for."""
-    payment = db.execute("""SELECT e.id,c.to_sort FROM ledger.entries e JOIN ledger.postings p ON p.entry_id=e.id AND p.account_id IS NOT NULL AND p.paise<0
+    payment = db.execute("""SELECT e.id,coalesce(bool_or(c.to_sort),false) AS to_sort FROM ledger.entries e JOIN ledger.postings p ON p.entry_id=e.id AND p.account_id IS NOT NULL AND p.paise<0
         LEFT JOIN ledger.postings o ON o.entry_id=e.id AND o.category_id IS NOT NULL LEFT JOIN ledger.categories c ON c.id=o.category_id
-        WHERE e.id=%s AND e.state<>'removed' LIMIT 1""", (entry_id,)).fetchone()
+        WHERE e.id=%s AND e.state<>'removed' GROUP BY e.id""", (entry_id,)).fetchone()
     if not payment:
         raise books.Refused('Choose one of your payments.')
     # Left unsorted for a payment still to sort, so that the worker names and sorts it like any other match.
@@ -214,6 +217,6 @@ def undo_move(db, person_id, actor, entry_id):
 
 
 def back(db, person_id, entry_id, category_id):
-    now = db.execute('SELECT category_id,paise FROM ledger.postings WHERE entry_id=%s AND category_id IS NOT NULL', (entry_id,)).fetchall()
+    now = books.sorted_lines(db, entry_id)
     if category_id and len(now) == 1 and now[0]['category_id'] == category_id:
         move_to(db, person_id, entry_id, books.category(db, books.TO_SORT if now[0]['paise'] > 0 else books.IN_TO_SORT)['id'])

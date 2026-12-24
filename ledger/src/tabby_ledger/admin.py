@@ -102,6 +102,14 @@ def provision(db, worker_password_file, web_password_file):
         db.execute(f'GRANT SELECT ON ledger.invoice_files TO {WEB}')
         db.execute(f'GRANT EXECUTE ON FUNCTION ledger.invoice_source(uuid) TO {WEB}')
         db.execute(f'GRANT SELECT,UPDATE(refused) ON ledger.own_moves TO {WEB}')
+        # Shared costs. What others recorded is read through the views only.
+        db.execute(f'GRANT SELECT,INSERT,UPDATE(name),DELETE ON ledger.guests TO {WEB}')
+        db.execute(f'GRANT SELECT,INSERT,UPDATE(title),DELETE ON ledger.splits TO {WEB}')
+        db.execute(f'GRANT SELECT,INSERT,UPDATE(paise),DELETE ON ledger.split_shares TO {WEB}')
+        db.execute(f'GRANT SELECT,INSERT,DELETE ON ledger.settlements TO {WEB}')
+        db.execute(f'GRANT SELECT ON ledger.between,ledger.my_partners TO {WEB}')
+        db.execute(f'''GRANT EXECUTE ON FUNCTION ledger.can_split_with(uuid),ledger.can_settle_with(uuid),
+            ledger.already_paid_back(uuid,bigint,date),ledger.join_settlement(uuid,uuid) TO {WEB}''')
         db.execute(f'GRANT SELECT,INSERT,UPDATE,DELETE ON ledger.limits,ledger.limit_categories TO {WEB}')
         db.execute(f'GRANT SELECT ON ledger.backups,ledger.briefing_keys TO {WEB}')
         # The fingerprint of a key can be written but not read back, and nothing about a key can be changed.

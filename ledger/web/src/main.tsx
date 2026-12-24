@@ -4,14 +4,15 @@ import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AheadPage } from './ahead'
 import { call, type Hello, type Lists } from './api'
-import { AheadIcon, Cat, InvoicesIcon, LedgerIcon, SettingsIcon, TodayIcon } from './icons'
+import { AheadIcon, Cat, InvoicesIcon, LedgerIcon, SettingsIcon, SharedIcon, TodayIcon } from './icons'
 import { InvoicesPage } from './invoices'
 import { LedgerPage, TodayPage } from './pages'
 import { SettingsPage } from './settings'
+import { SharedPage } from './shared'
 import './style.css'
 import { Face, Field, Loaded, Problem, submit, useAction, useLoad } from './ui'
 
-const NAV: [string, string, Icon][] = [['today', 'Today', TodayIcon], ['ahead', 'Ahead', AheadIcon], ['ledger', 'Ledger', LedgerIcon], ['invoices', 'Invoices', InvoicesIcon], ['settings', 'Settings', SettingsIcon]]
+const NAV: [string, string, Icon][] = [['today', 'Today', TodayIcon], ['ahead', 'Ahead', AheadIcon], ['ledger', 'Ledger', LedgerIcon], ['shared', 'Shared', SharedIcon], ['invoices', 'Invoices', InvoicesIcon], ['settings', 'Settings', SettingsIcon]]
 const Brand = () => <p className="brand"><Cat size={30} weight="fill" aria-hidden="true" />tabbyTally</p>
 
 function useHash() {
@@ -74,7 +75,7 @@ function App() {
     <main id="main" tabIndex={-1}><Loaded load={lists}>{(data) => <>
       <datalist id="payees">{data.payees.map((p) => <option key={p} value={p} />)}</datalist>
       {page === 'today' ? <TodayPage lists={data} reloadLists={reloadLists} /> : page === 'ahead' ? <AheadPage lists={data} /> : page === 'ledger' ? <LedgerPage lists={data} reloadLists={reloadLists} />
-        : page === 'invoices' ? <InvoicesPage lists={data} reloadLists={reloadLists} /> : <SettingsPage section={section} hello={hello.data!} lists={data} reloadLists={reloadLists} reloadHello={refresh} />}
+        : page === 'shared' ? <SharedPage lists={data} reloadLists={reloadLists} /> : page === 'invoices' ? <InvoicesPage lists={data} reloadLists={reloadLists} /> : <SettingsPage section={section} hello={hello.data!} lists={data} reloadLists={reloadLists} reloadHello={refresh} />}
     </>}</Loaded></main>
   </div>
 }
