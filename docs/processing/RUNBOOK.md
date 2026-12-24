@@ -2293,3 +2293,40 @@ left waiting for an unknown account were entered, the entry that was there staye
 
 **Where we stopped / next step, by the owner:** merge, then publish `v0.1.1` and update the digest in
 `purrbrews-containers`.
+
+## 43. Payments matched to orders and transfers — 24 December 2026
+
+**In plain words:** most payments landed in To sort. The owner asked: "can it not handle it by matching
+amount and time." Order emails may arrive in either of two connected mailboxes.
+
+**What changed**
+
+- `shops.py` lists well-known shops and reads what an order or receipt email says was paid. Only totals count;
+  item prices, discounts and fees would match by accident. `matching.py` links them to payments and sorts them.
+- Migration 008: `ledger.receipts` and `ledger.own_moves`, both limited to their person and removed by a purge.
+- The setup step adds the new shops for everybody and asks each mailbox for those shops' earlier emails.
+
+**Decisions, open to change**
+
+- A wrong match is worse than a missing one: a second email or payment that also fits means nothing is matched.
+- Nothing is matched while a mailbox is still being read, because a second candidate may be on its way. When the
+  bank does not name the shop, the app also waits 3 hours. A mailbox that cannot be read does not hold up the others.
+- The shops are switched on for everybody, because the matching does nothing without them. The addresses are
+  the shops' own domains. No public page confirmed their exact sending addresses, so a shop that sends from
+  another domain has to be added under Senders.
+- A shop that is not on the list is not opened and not noted, as before. The person adds it under Senders.
+- An email must pass the mail provider's sender check. Shop emails raise no questions and never add a payment.
+- Several payments for one order, and one payment for several orders, are not handled.
+- The worker may now change an entry's payee and category line. It still cannot change amounts, days or accounts in the code,
+  though the database would let it replace a line.
+
+**Evidence.** 24 December 2026, run locally: all suites, the browser visit and the image trial pass. A real 0.1.1
+image with made-up data was updated in place: a payment waiting in To sort was named and sorted from an order email
+that was already stored, the other payments stayed as they were, the person stayed signed in, and the history is unbroken.
+
+**Not checked.** Real order emails in the running app, and what each shop really writes. The amounts were compared with
+order emails saved on the owner's computer, outside this repository.
+
+**Where we stopped / next step, by the owner:** merge, then publish `v0.2.0` and update the digest in `purrbrews-containers`.
+
+**How to undo.** 0.1.1 refuses to start after migration 008. Restore the copy made before the update.

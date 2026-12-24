@@ -1,7 +1,7 @@
 """People and groups. Nothing here knows who uses the app: people are added with people.sh, and groups get the names people give them."""
 import re
 
-from . import auth, oidc, senders
+from . import auth, oidc, senders, shops
 from .database import acting_as, record
 
 # Each has a light and a dark shade in web/src/style.css.
@@ -53,10 +53,23 @@ def add(db, user, name=None, color=None, ref=None):
                          (user, name, color, ref)).fetchone()
         if not row:
             raise Problem(f'The username {user} is taken.')
-        for pattern, label in senders.BANKS:
+        for pattern, label in senders.BANKS + shops.SENDERS:
             db.execute('INSERT INTO mailroom.senders(person_id,pattern,name) VALUES (%s,%s,%s)', (row['id'], pattern, label))
         record(db, row['id'], 'setup', 'person_added', row['id'])
         return row['id']
+
+
+def add_new_senders(db):
+    """Shops a new version knows, for people who were here before it. Their mailboxes are asked for the earlier emails.
+    A sender somebody has already allowed or refused stays as they chose."""
+    with db.transaction():
+        for pattern, label in shops.SENDERS:
+            db.execute("""WITH added AS (INSERT INTO mailroom.senders(person_id,pattern,name) SELECT id,%s,%s FROM ledger.people
+                ON CONFLICT (person_id,pattern) DO NOTHING RETURNING id,person_id)
+                INSERT INTO mailroom.look_backs(mailbox_id,sender_id) SELECT m.mailbox_id,a.id FROM added a JOIN mailroom.mailboxes m ON m.person_id=a.person_id""",
+                       (pattern, label))
+            db.execute("""DELETE FROM mailroom.unlisted_senders WHERE split_part(address,'@',2)=%s OR right(split_part(address,'@',2),length(%s)+1)='.'||%s""",
+                       (pattern, pattern, pattern))
 
 
 def set_password(db, person_id, password, actor, action):
@@ -117,7 +130,7 @@ def from_provider(db, provider, subject, user, name):
             raise oidc.Trouble('taken')
         db.execute('UPDATE ledger.people SET oidc_issuer=%s,oidc_subject=%s WHERE id=%s', (provider.issuer, subject, made))
         with acting_as(db, made):
-            for pattern, label in senders.BANKS:
+            for pattern, label in senders.BANKS + shops.SENDERS:
                 db.execute('SELECT mailroom.set_sender(%s,%s,true)', (pattern, label))
         record(db, made, 'person', 'person_added', made)
         return made

@@ -4,7 +4,7 @@ import sys
 
 from psycopg.types.json import Jsonb
 
-from . import books, reading, senders
+from . import books, matching, reading, senders, shops
 from .database import record
 
 LOCK = 734302
@@ -45,6 +45,15 @@ def file_email(db, email):
         found = reading.Reading('repeat', 'same_message')
     else:
         found = reading.read(email, sender, checked)
+        if found.result != 'suspicious' and sender and found.result != 'entry':
+            told = shops.read(email, sender, email['from_addresses'][0].get('name')) if checked == 'pass' else None
+            shop = shops.listed(sender)
+            if told and (shop or reading.bank_of(sender) is None and not shops.under(sender, 'bank.in')):
+                db.execute("""INSERT INTO ledger.receipts(email_id,person_id,shop,kind,amounts,arrived) VALUES (%s,%s,%s,%s,%s,%s)
+                    ON CONFLICT (email_id) DO NOTHING""", (email['id'], person, *told, email['message_date'] or email['internal_date']))
+            if shop:
+                # A shop never moves money by itself, so its emails raise no questions.
+                found = reading.Reading('set_aside', 'receipt' if told else 'shop')
     if found.result == 'entry':
         event = found.event
         account, guessed = books.find_account(db, person, event['bank'], event['product'], event['last4'])
@@ -100,12 +109,19 @@ def catch_up(db):
     Done here and not in a migration, because the old worker may still be running while the database is upgraded."""
     rows = db.execute("""DELETE FROM ledger.email_results WHERE decided_by='rules' AND result='needs_look'
         AND reason='account_not_known' AND suggestion->>'last4' ~ '^[0-9]{4}$' RETURNING email_id""").fetchall()
+    # Emails from shops, and from senders a person allowed, that were read before receipts were understood.
+    rows += db.execute("""DELETE FROM ledger.email_results r USING imap_receiver.emails e WHERE e.id=r.email_id AND r.decided_by='rules'
+        AND r.result IN ('needs_look','set_aside','heads_up') AND r.rules_version<>%s AND r.rules_version LIKE 'reading-v1+%%'
+        AND NOT EXISTS (SELECT 1 FROM unnest(%s::text[]) AS bank WHERE split_part(lower(e.from_addresses->0->>'address'),'@',2)=bank
+         OR split_part(lower(e.from_addresses->0->>'address'),'@',2) LIKE '%%.'||bank) RETURNING r.email_id""",
+                       (reading.VERSION, [domain for domain, _ in senders.BANKS])).fetchall()
     if rows:
         log('older_emails_read_again', count=len(rows))
 
 
 def loop(connect, stop, interval=2):
     import time
+    matched_at = 0
     while not stop.is_set():
         try:
             with connect() as db:
@@ -118,9 +134,15 @@ def loop(connect, stop, interval=2):
                     counts = once(db)
                     if counts:
                         log('emails_filed', **counts)
+                        matched_at = 0
                     with open('/tmp/worker-alive', 'w') as beat:
                         beat.write(str(time.time()))
                     if not counts:
+                        # Also once a minute, for what only had to wait and for choices made on the pages.
+                        if time.monotonic() - matched_at >= 60 or not matched_at:
+                            if found := matching.run(db):
+                                log('payments_matched', **found)
+                            matched_at = time.monotonic()
                         stop.wait(interval)
         except Exception as error:
             log('worker_retry', error=type(error).__name__)
