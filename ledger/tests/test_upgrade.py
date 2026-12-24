@@ -1,9 +1,11 @@
 """An update must not break what is there, and must bring its fixes to it. The database here starts as 0.1.0 left it."""
+from datetime import datetime
 from unittest import mock
 
-from tabby_ledger import books, database, worker
-from .support import DatabaseCase, card, mail, upi
+from tabby_ledger import books, database, pings, worker
+from .support import IST, DatabaseCase, card, mail, upi
 
+NOON = datetime(2026, 12, 6, 12, 0, tzinfo=IST)
 ORIGINAL = 6  # 0.1.0 ended with this migration
 
 
@@ -53,8 +55,14 @@ class Upgrade(DatabaseCase):
         self.assertIsNone(self.db.execute('SELECT ledger.audit_break() AS broken').fetchone()['broken'])
         # A payment from before can be split, and nothing is shared until somebody does it.
         self.assertEqual((self.count('ledger.splits'), self.count('ledger.guests'), self.count('ledger.settlements')), (0, 0, 0))
+        # Nobody is written to about payments from before, and nothing at all goes out until somebody switches it on.
+        self.assertEqual([self.count('ledger.' + t) for t in ('bills', 'asks', 'ping_settings', 'pings', 'limit_pings')], [0] * 5)
+        with mock.patch.multiple(pings, URL='http://127.0.0.1:1', USER='bot', PASSWORD='x'):
+            self.db.execute('INSERT INTO ledger.ping_settings(person_id,bills,limits) VALUES (%s,true,true)', (self.asha,))
+            pings.look(service, NOON)
+        self.assertEqual(self.count('ledger.pings'), 0)
         # Running the set-up again, as every start does, changes nothing.
         self.assertEqual(database.migrate(self.db), 0)
         # A mailbox from before can be purged like any other.
         with database.acting_as(self.db, self.asha):
-            self.assertEqual(self.db.execute('SELECT * FROM mailroom.purge_size(%s)', (self.box[self.asha],)).fetchone(), {'emails': 4, 'payments': 3})
+            self.assertEqual(self.db.execute('SELECT * FROM mailroom.purge_size(%s)', (self.box[self.asha],)).fetchone(), {'emails': 4, 'payments': 3, 'bills': 0})

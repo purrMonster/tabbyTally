@@ -4,7 +4,7 @@
 # Passwords and keys are made on first start and kept in Docker volumes, one per service, never in this folder.
 name: tabbytally
 x-app: &app
-  image: ${TABBYTALLY_IMAGE:-ghcr.io/purrmonster/tabbytally:0.5.0}
+  image: ${TABBYTALLY_IMAGE:-ghcr.io/purrmonster/tabbytally:0.6.0}
 x-database: &database
   PGHOST: postgres
   PGDATABASE: tabbytally
@@ -83,6 +83,10 @@ services:
     security_opt: ["no-new-privileges:true"]
     environment:
       <<: *database
+      WEB_URL: ${WEB_URL:-http://localhost:${LEDGER_PORT:-8790}}
+      MEOWGRAM_URL: ${MEOWGRAM_URL:-}
+      MEOWGRAM_USER: ${MEOWGRAM_USER:-}
+      MEOWGRAM_PASSWORD: ${MEOWGRAM_PASSWORD:-}
       PGUSER: tabby_worker
       PGPASSWORD_FILE: /keys/database
     volumes:
@@ -104,6 +108,7 @@ services:
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-tabbytally}
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
       OIDC_SIGNUP: ${OIDC_SIGNUP:-0}
+      MEOWGRAM_URL: ${MEOWGRAM_URL:-}
       PGUSER: tabby_web
       PGPASSWORD_FILE: /keys/database
       MAILROOM_PUBLIC_KEY_FILE: /keys/mail_key_public

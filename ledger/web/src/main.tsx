@@ -4,6 +4,7 @@ import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AheadPage } from './ahead'
 import { call, type Hello, type Lists } from './api'
+import { RemindersPage } from './bills'
 import { AheadIcon, Cat, InvoicesIcon, LedgerIcon, SettingsIcon, SharedIcon, TodayIcon } from './icons'
 import { InvoicesPage } from './invoices'
 import { LedgerPage, TodayPage } from './pages'
@@ -68,7 +69,7 @@ function App() {
   if (!hello.data) return <main className="door"><Loaded load={hello}>{() => null}</Loaded></main>
   if (!hello.data.me) return <SignIn ways={hello.data.ways} trouble={/^sign-in\/(\w+)$/.exec(route)?.[1]} onDone={refresh} />
   const [first, section] = route.split('/') as [string, string | undefined]
-  const page = first === 'settings' || NAV.some(([key]) => key === first) ? first : 'today'
+  const page = first === 'settings' || first === 'reminders' || NAV.some(([key]) => key === first) ? first : 'today'
   const reloadLists = () => void lists.reload()
   return <div className="app">
     <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus() }}>Skip to the page</a>
@@ -79,7 +80,8 @@ function App() {
     <main id="main" tabIndex={-1}><Loaded load={lists}>{(data) => <>
       <datalist id="payees">{data.payees.map((p) => <option key={p} value={p} />)}</datalist>
       {page === 'today' ? <TodayPage lists={data} reloadLists={reloadLists} /> : page === 'ahead' ? <AheadPage lists={data} /> : page === 'ledger' ? <LedgerPage chosen={section} lists={data} reloadLists={reloadLists} />
-        : page === 'shared' ? <SharedPage lists={data} reloadLists={reloadLists} /> : page === 'invoices' ? <InvoicesPage lists={data} reloadLists={reloadLists} /> : <SettingsPage section={section} hello={hello.data!} lists={data} reloadLists={reloadLists} reloadHello={refresh} />}
+        : page === 'shared' ? <SharedPage lists={data} reloadLists={reloadLists} /> : page === 'invoices' ? <InvoicesPage lists={data} reloadLists={reloadLists} />
+        : page === 'reminders' ? <RemindersPage lists={data} reloadLists={reloadLists} /> : <SettingsPage section={section} hello={hello.data!} lists={data} reloadLists={reloadLists} reloadHello={refresh} />}
     </>}</Loaded></main>
   </div>
 }

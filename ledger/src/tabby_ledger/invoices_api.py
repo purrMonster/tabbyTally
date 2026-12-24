@@ -36,6 +36,7 @@ def month(month: str, me=Depends(signed_in), db=Depends(database)):
             ORDER BY r.arrived DESC""", (first, after)).fetchall()
         payments = db.execute(api.ENTRY + """ WHERE e.happened_on>=%s AND e.happened_on<%s AND e.state<>'removed' AND e.kind IN ('purchase','transfer')
             AND c.kind='spending' AND coalesce(x.paise,-1)<0 AND NOT EXISTS (SELECT 1 FROM ledger.receipts r WHERE r.entry_id=e.id)
+            AND NOT EXISTS (SELECT 1 FROM ledger.bills b WHERE b.entry_id=e.id)
             ORDER BY e.happened_on DESC,e.happened_at DESC NULLS LAST,e.created_at DESC""", (first, after)).fetchall()
         return {'invoices': [i for i in found if not i['hidden']], 'aside': [i for i in found if i['hidden']], 'payments': payments}
 

@@ -14,7 +14,7 @@ import psycopg
 from pydantic import BaseModel, Field
 from tabby_processing import normalize
 
-from . import ahead_api, assistants, auth, books, briefing, groups_api, invoices_api, mailcheck, matching, oidc, people, reading, senders, shared_api
+from . import ahead_api, assistants, auth, bills_api, books, briefing, groups_api, invoices_api, mailcheck, matching, oidc, people, reading, search_api, senders, shared_api
 from .access import COOKIE, as_person, database, signed_in
 from .database import record
 from .insights import categories
@@ -268,6 +268,7 @@ def today(me=Depends(signed_in), db=Depends(database)):
                             (now.date() - timedelta(days=6),)).fetchall()
         return {'date': now.date(), 'month': totals(db, first, after), 'recent': recent, 'mailboxes': mailboxes(db),
                 'questions': questions(db), 'unlisted': unlisted(db), 'invitations': groups_api.invitations(db),
+                'bills_wanted': bills_api.wanted(db),
                 'set_aside': db.execute("""SELECT reason,count(*) AS count FROM ledger.email_results
                     WHERE result IN ('set_aside','heads_up') AND processed_at>now()-interval '7 days'
                     GROUP BY reason ORDER BY count(*) DESC""").fetchall(),
@@ -315,7 +316,7 @@ def entry(entry_id: UUID, me=Depends(signed_in), db=Depends(database)):
         move = db.execute(ENTRY + ' WHERE e.id=(SELECT CASE WHEN out_id=%s THEN in_id ELSE out_id END FROM ledger.own_moves WHERE %s IN (out_id,in_id) AND NOT refused)',
                           (entry_id, entry_id)).fetchone()
         history = db.execute('SELECT at,actor,action,detail FROM ledger.audit WHERE target=%s ORDER BY id', (str(entry_id),)).fetchall()
-        return {'entry': row, 'lines': lines, 'proof': proof, 'move': move, 'history': history} | shared_api.about(db, entry_id)
+        return {'entry': row, 'lines': lines, 'proof': proof, 'move': move, 'history': history} | shared_api.about(db, entry_id) | bills_api.about(db, entry_id)
 
 
 @app.post('/api/entries/{entry_id}/not-this-email')
@@ -663,6 +664,8 @@ def delete_size(account_id: UUID, me=Depends(signed_in), db=Depends(database)):
     with as_person(db, me):
         return db.execute("""SELECT (SELECT count(*) FROM ledger.entries e WHERE e.foreign_account_id=%(a)s OR EXISTS
                 (SELECT 1 FROM ledger.postings p WHERE p.entry_id=e.id AND p.account_id=%(a)s)) AS payments,
+            (SELECT count(*) FROM ledger.bills b JOIN ledger.entries e ON e.id=b.entry_id WHERE e.foreign_account_id=%(a)s OR EXISTS
+                (SELECT 1 FROM ledger.postings p WHERE p.entry_id=e.id AND p.account_id=%(a)s)) AS bills,
             (SELECT count(*) FROM ledger.plans WHERE removed_at IS NULL AND %(a)s IN (account_id,to_account_id)) AS plans""", {'a': account_id}).fetchone()
 
 
@@ -696,6 +699,8 @@ app.include_router(ahead_api.routes)
 app.include_router(briefing.routes)
 app.include_router(groups_api.routes)
 app.include_router(invoices_api.routes)
+app.include_router(bills_api.routes)
+app.include_router(search_api.routes)
 app.include_router(shared_api.routes)
 app.include_router(assistants.keys)
 app.include_router(assistants.v1)

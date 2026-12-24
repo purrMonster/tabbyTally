@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { call, day, foreign, moment, money, REASONS, signed, time, whole, type Detail, type Email, type Entry, type InvoiceFile, type Lists, type Question, type Suggestion } from './api'
+import { Bills } from './bills'
 import { CategoryIcon, FilePdf } from './icons'
 import { SharedPart } from './shared'
 import { Alert, CategorySelect, Choice, Field, Loaded, Problem, Sheet, submit, useAction, useLoad } from './ui'
@@ -11,12 +12,12 @@ const KINDS: Record<string, string> = {
 const amountOf = (e: Entry) => (e.paise === null ? foreign(e.foreign_minor ?? 0, e.foreign_currency ?? 'USD') : signed(e.paise))
 const tone = (e: Entry) => (e.state === 'removed' ? 'amount gone' : e.paise !== null && e.paise > 0 ? 'amount in' : 'amount')
 
-export function EntryList({ entries, onOpen }: { entries: Entry[]; onOpen: (id: string) => void }) {
+export function EntryList({ entries, years, onOpen }: { entries: Entry[]; years?: boolean; onOpen: (id: string) => void }) {
   const days = Object.entries(Object.groupBy(entries, (e) => e.happened_on)) as [string, Entry[]][]
   return <div className="list">{days.map(([date, rows]) => {
     const out = rows.reduce((sum, e) => sum + (e.state !== 'removed' && e.category_kind === 'spending' ? e.my_share ?? -(e.paise ?? 0) : 0), 0)
     return <section key={date} className="day">
-      <header><h3>{day(date, true)}</h3>{out > 0 && <span>{whole(out)} spent</span>}</header>
+      <header><h3>{day(date, !years)}</h3>{out > 0 && <span>{whole(out)} spent</span>}</header>
       <ul>{rows.map((e) => <li key={e.id}>
         <button type="button" className="row" onClick={() => onOpen(e.id)}>
           <CategoryIcon name={e.category} unsorted={e.to_sort && e.state !== 'removed'} />
@@ -51,10 +52,11 @@ export function ShowEmail({ id, label = 'Show the email' }: { id: string; label?
 
 const ACTIONS: Record<string, string> = { entry_added: 'Added', entry_changed: 'Changed', entry_removed: 'Removed', entry_put_back: 'Put back',
   entry_matched: 'Matched to an email', entry_paired: 'Matched as a transfer', match_refused: 'Match taken off', invoice_linked: 'Linked to an invoice',
-  entry_split: 'Split', entry_unsplit: 'Split taken off', entry_pays_back: 'Linked as paying back', not_paid_back: 'No longer paying back' }
+  entry_split: 'Split', entry_unsplit: 'Split taken off', entry_pays_back: 'Linked as paying back', not_paid_back: 'No longer paying back',
+  bill_added: 'Bill added', bill_removed: 'Bill removed', no_bill: 'Marked as having no bill' }
 function said(detail: Record<string, unknown>) {
   const change = (name: string) => { const pair = detail[name]; return Array.isArray(pair) && `${name} from “${pair[0] || 'empty'}” to “${pair[1] || 'empty'}”` }
-  return [typeof detail.shop === 'string' && detail.shop, typeof detail.other === 'string' && detail.other, detail.others !== null && typeof detail.others === 'object' && `with ${Object.keys(detail.others).join(', ')}`, change('category'), typeof detail.payee === 'string' && `name to “${detail.payee}”`, change('note'), detail.remembered === true && 'remembered for next time',
+  return [typeof detail.shop === 'string' && detail.shop, typeof detail.other === 'string' && detail.other, typeof detail.file === 'string' && detail.file, detail.others !== null && typeof detail.others === 'object' && `with ${Object.keys(detail.others).join(', ')}`, change('category'), typeof detail.payee === 'string' && `name to “${detail.payee}”`, change('note'), detail.remembered === true && 'remembered for next time',
     typeof detail.reason === 'string' && detail.reason].filter(Boolean).join(', ')
 }
 
@@ -96,6 +98,7 @@ function EntryForm({ detail, lists, onClose, onChange }: { detail: Detail; lists
       <Problem>{error}</Problem>
       <button className="main" disabled={busy}>Save changes</button>
     </form>}
+    <Bills detail={detail} onChange={onChange} />
     <SharedPart detail={detail} onChange={onChange} />
     <h3>Where the money moved</h3>
     {lines.length ? <dl className="lines">{lines.map((l, i) => <div key={i}><dt>{l.name}</dt><dd>{signed(l.paise)}</dd></div>)}</dl>

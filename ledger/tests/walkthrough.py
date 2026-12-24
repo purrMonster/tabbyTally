@@ -16,7 +16,7 @@ import urllib.request
 
 from playwright.sync_api import expect, sync_playwright
 
-from .support import BAD, IST, card, mail, pdf, upi, with_files
+from .support import BAD, IST, Lounge, card, mail, pdf, png, upi, with_files
 
 NOW = datetime.now(IST).replace(microsecond=0)
 PICTURES, KEYS, SITE = Path('/pictures'), Path('/keys'), 'http://localhost:8790'
@@ -84,7 +84,8 @@ def programs():
     for role, user, command, cwd in (('reader', 'imap_receiver_runtime', [sys.executable, '-m', 'src.cli', 'observe'], '/app/imap-receiver'),
                                      ('worker', 'tabby_worker', ['tabby-ledger', 'worker'], '/'), ('web', 'tabby_web', ['tabby-ledger', 'web'], '/')):
         environment = dict(os.environ, PGUSER=user, PGPASSWORD_FILE=str(KEYS / role / 'database'), RECONCILE_SECONDS='10',
-                           MAILROOM_KEY_FILE=str(KEYS / 'reader/mail_key'), MAILROOM_PUBLIC_KEY_FILE=str(KEYS / 'web/mail_key_public'))
+                           MAILROOM_KEY_FILE=str(KEYS / 'reader/mail_key'), MAILROOM_PUBLIC_KEY_FILE=str(KEYS / 'web/mail_key_public'),
+                           MEOWGRAM_URL='http://127.0.0.1:8799', MEOWGRAM_USER='bot', MEOWGRAM_PASSWORD='made-up-bot-word')
         environment.pop('PGPASSWORD')
         yield subprocess.Popen(command, cwd=cwd, env=environment, stdout=open(f'/tmp/{role}.log', 'w'), stderr=subprocess.STDOUT)
 
@@ -188,6 +189,18 @@ def visit(look):
             page.locator('.row', has_text='Zomato').click()
             tour.look('invoice')
             page.keyboard.press('Escape')
+            page.goto(SITE + '/#/reminders')
+            expect(page.locator('.row').first).to_be_visible()
+            tour.look('reminders')
+            page.get_by_role('link', name='Ledger').click()
+            page.get_by_label('Look in all months').check()
+            page.get_by_label('Search', exact=True).fill('green')
+            expect(page.locator('.row')).to_have_count(1)
+            tour.look('ledger-all-months')
+            page.locator('.row').click()
+            page.locator('.photo img').scroll_into_view_if_needed()
+            tour.look('entry-with-a-bill')
+            page.keyboard.press('Escape')
             page.get_by_role('link', name='Settings').click()
             expect(page.get_by_role('link', name='Accounts and cards')).to_be_visible()
             tour.look('settings')
@@ -200,6 +213,7 @@ def visit(look):
 
 
 def main():
+    lounge = Lounge(8799)
     running = list(programs())
     for _ in range(100):
         try:
@@ -511,6 +525,63 @@ def main():
             seen = Tour(second, 'second')
             seen.count = 1
             seen.look('shared-with-asha')
+            # A bill by hand, the page that lists what is missing, messages, search in all months and export.
+            page.goto(SITE + '/#/today')
+            expect(page.get_by_text('no bill or note')).to_be_visible()
+            tour.look('today-bills')
+            page.get_by_role('link', name='See them').click()
+            grocer = page.locator('.row', has_text='Green Grocer')
+            expect(grocer).to_be_visible()
+            expect(page.locator('.row', has_text='Swiggy')).to_have_count(0)
+            expect(page.locator('.row', has_text='Book Shop')).to_have_count(0)
+            tour.look('reminders')
+            grocer.click()
+            page.locator('input[type=file]').set_input_files(dict(name='notes.txt', mimeType='text/plain', buffer=b'not a bill'))
+            expect(page.get_by_text('Add a photo (JPEG')).to_be_visible()
+            tour.expected('400')
+            page.locator('input[type=file]').set_input_files([dict(name='Grocer bill.png', mimeType='image/png', buffer=png(240, 320)), dict(name='Grocer bill.pdf', mimeType='application/pdf', buffer=pdf('Bill', 'Total 640.00'))])
+            photo = page.get_by_alt_text('Bill: Grocer bill.png')
+            expect(photo).to_be_visible()
+            page.wait_for_function('() => document.querySelector(".photo img").naturalWidth === 240')
+            photo.scroll_into_view_if_needed()
+            tour.look('entry-with-a-bill')
+            with page.expect_download() as saved:
+                page.get_by_role('link', name='Grocer bill.pdf').click()
+            assert Path(saved.value.path()).read_bytes().startswith(b'%PDF-')
+            page.get_by_role('button', name='Remove Grocer bill.pdf').click()
+            page.get_by_role('button', name='Delete this bill').click()
+            expect(page.get_by_role('link', name='Grocer bill.pdf')).to_have_count(0)
+            page.keyboard.press('Escape')
+            expect(grocer).to_have_count(0)
+            page.locator('.row', has_text='DRIVER 0').click()
+            page.get_by_role('button', name='There is no bill').click()
+            expect(page.get_by_role('button', name='There is no bill')).to_have_count(0)
+            page.keyboard.press('Escape')
+            expect(page.locator('.row', has_text='DRIVER 0')).to_have_count(0)
+            page.get_by_role('link', name='Messages through meowGram').click()
+            page.get_by_label('When a payment has no bill').check()
+            page.get_by_label('When a spending limit').check()
+            page.get_by_role('button', name='Save').click()
+            expect(page.get_by_text('Saved.')).to_be_visible()
+            page.get_by_role('button', name='Send a test message').click()
+            expect(page.locator('.plainlist li', has_text='this is a test message')).to_contain_text('Sent', timeout=30000)
+            assert f'Asha: this is a test message. {SITE}/#/reminders' in lounge.said.values()
+            tour.look('settings-reminders')
+            page.get_by_role('link', name='Ledger').click()
+            page.get_by_label('Search', exact=True).fill('640')
+            page.get_by_label('Look in all months').check()
+            expect(page.get_by_text('1 entry in all months')).to_be_visible()
+            expect(page.locator('.row')).to_have_count(1)
+            tour.look('ledger-all-months')
+            page.get_by_role('button', name='Export').click()
+            page.get_by_label('From').fill(on(-40))
+            page.get_by_label('To', exact=True).fill(on(0))
+            tour.look('export')
+            with page.expect_download() as saved:
+                page.get_by_role('link', name='Download').click()
+            table = Path(saved.value.path()).read_text('utf-8-sig')
+            assert table.startswith('Date,Name,Rupees') and 'Green Grocer,-640.00' in table, table[:300]
+            page.keyboard.press('Escape')
             faults += tour.faults + seen.faults
             browser.close()
         with ProcessPoolExecutor(4, multiprocessing.get_context('spawn')) as pool:

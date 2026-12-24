@@ -282,6 +282,8 @@ dialog::backdrop { background: rgb(24 20 16 / .5) }
 .files .button { max-width: 100%; justify-content: flex-start }
 .files span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .files small { display: block; margin-top: 2px }
+.photo { display: block; min-height: 44px }
+.photo img { display: block; max-width: 100%; max-height: 280px; border-radius: 8px }
 .history li { padding: 6px 0 }
 .history small { display: block }
 .email { background: var(--field); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin: 4px 0 14px }
