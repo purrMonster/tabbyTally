@@ -7,7 +7,7 @@ READER, WORKER, WEB = 'imap_receiver_runtime', 'tabby_worker', 'tabby_web'
 OWNED = ('ledger.accounts', 'ledger.account_numbers', 'ledger.payees', 'ledger.payee_keys', 'ledger.entries',
          'ledger.postings', 'ledger.email_results', 'ledger.evidence', 'ledger.audit', 'mailroom.mailboxes',
          'mailroom.senders', 'mailroom.unlisted_senders', 'ledger.deleted_numbers', 'ledger.receipts',
-         'ledger.own_moves', 'ledger.categories', 'ledger.group_members')
+         'ledger.own_moves', 'ledger.invoice_files', 'ledger.categories', 'ledger.group_members')
 
 
 def login(db, role, password_file):
@@ -74,6 +74,8 @@ def provision(db, worker_password_file, web_password_file):
         db.execute(f'GRANT INSERT ON ledger.payees TO {WORKER}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE ON ledger.receipts,ledger.own_moves TO {WORKER}')
         db.execute(f'GRANT EXECUTE ON FUNCTION ledger.mail_coming(uuid) TO {WORKER}')
+        db.execute(f'GRANT SELECT(email_id,content_type,filename) ON imap_receiver.attachments TO {WORKER}')
+        db.execute(f'GRANT SELECT,INSERT ON ledger.invoice_files TO {WORKER}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE,DELETE ON ledger.email_results TO {WORKER}')
         for table in OWNED:
             if table not in ('mailroom.unlisted_senders', 'ledger.audit'):
@@ -96,7 +98,9 @@ def provision(db, worker_password_file, web_password_file):
         db.execute(f'GRANT SELECT,INSERT,UPDATE ON ledger.plans,ledger.plan_marks TO {WEB}')
         db.execute(f'GRANT SELECT,DELETE ON ledger.deleted_numbers TO {WEB}')
         db.execute(f'GRANT SELECT,INSERT ON ledger.balances TO {WEB}')
-        db.execute(f'GRANT SELECT,UPDATE(entry_id,refused) ON ledger.receipts TO {WEB}')
+        db.execute(f'GRANT SELECT,UPDATE(entry_id,refused,hidden,sorted,category_id) ON ledger.receipts TO {WEB}')
+        db.execute(f'GRANT SELECT ON ledger.invoice_files TO {WEB}')
+        db.execute(f'GRANT EXECUTE ON FUNCTION ledger.invoice_source(uuid) TO {WEB}')
         db.execute(f'GRANT SELECT,UPDATE(refused) ON ledger.own_moves TO {WEB}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE,DELETE ON ledger.limits,ledger.limit_categories TO {WEB}')
         db.execute(f'GRANT SELECT ON ledger.backups,ledger.briefing_keys TO {WEB}')

@@ -147,6 +147,10 @@ class Matching(WebCase):
     def test_equal_amounts_with_different_references_are_not_a_transfer(self):
         self.assertEqual(self.match(mail(*upi(ref='600000000001')), credited(ref='600000000002'))[1], {})
 
+    def test_a_second_order_for_another_shop_does_not_join(self):
+        self.match(mail(*upi(**SHOP)), order())
+        self.assertEqual(self.match(order(sender='orders@zomato.com', name='Zomato'))[1], {})
+
     def test_a_purge_and_a_deleted_account_take_the_links_along(self):
         self.match(mail(*upi(**SHOP)), order(), mail(*upi('70.00', 'me@okbank (ASHA)', ref='600000000009')), credited('70.00'))
         self.assertEqual((self.count('ledger.receipts'), self.count('ledger.own_moves')), (1, 1))

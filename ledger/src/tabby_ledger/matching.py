@@ -12,6 +12,8 @@ NAMED = timedelta(hours=-3), timedelta(days=3)
 # The bank names somebody else, such as a driver: only an email at the same moment counts, and only once
 # there has been time for every bank alert to arrive.
 UNNAMED = timedelta(minutes=-20), timedelta(minutes=60)
+# A bill comes before its payment. Shorter than a month, so that the next payment of a monthly bill does not fit too.
+BILL = timedelta(days=25)
 SETTLED = timedelta(hours=3)
 MOVE = timedelta(minutes=10)
 
@@ -20,7 +22,7 @@ PAYMENTS = """SELECT e.id,e.kind,e.happened_on,e.payee_id,e.payee_text,e.referen
   c.id AS category_id,c.name AS category,c.kind AS category_kind,c.to_sort,coalesce(e.happened_at,(SELECT min(coalesce(m.message_date,m.internal_date))
    FROM ledger.evidence v JOIN imap_receiver.emails m ON m.id=v.email_id WHERE v.entry_id=e.id
    AND (coalesce(m.message_date,m.internal_date) AT TIME ZONE 'Asia/Kolkata')::date=e.happened_on)) AS at,
-  EXISTS (SELECT 1 FROM ledger.receipts r WHERE r.entry_id=e.id) AS explained,
+  (SELECT min(r.shop) FROM ledger.receipts r WHERE r.entry_id=e.id) AS explained,
   EXISTS (SELECT 1 FROM ledger.own_moves o WHERE NOT o.refused AND e.id IN (o.out_id,o.in_id)) AS paired
  FROM ledger.entries e JOIN ledger.postings l ON l.entry_id=e.id AND l.account_id IS NOT NULL JOIN ledger.accounts a ON a.id=l.account_id
  JOIN ledger.postings o ON o.entry_id=e.id AND o.category_id IS NOT NULL JOIN ledger.categories c ON c.id=o.category_id
@@ -57,7 +59,8 @@ def candidates(receipt, payments, now):
         after = receipt['arrived'] - p['at'] if p['at'] else None
         if shops.names(receipt['shop'], said):
             days = (reading.local(receipt['arrived']).date() - p['happened_on']).days
-            if NAMED[0] <= after <= NAMED[1] if after is not None else 0 <= days <= 3:
+            early = -BILL if receipt['due'] else NAMED[0]
+            if early <= after <= NAMED[1] if after is not None else early.days < days <= 3:
                 named.append(p)
         elif after is not None and UNNAMED[0] <= after <= UNNAMED[1] and not shops.other_shop(receipt['shop'], said):
             unnamed.append(p)
@@ -86,7 +89,7 @@ def explain(db, person_id, receipt, payment):
 
 
 def match_receipts(db, person_id, payments, now):
-    open_ones = db.execute('SELECT * FROM ledger.receipts WHERE person_id=%s AND entry_id IS NULL AND NOT refused', (person_id,)).fetchall()
+    open_ones = db.execute('SELECT * FROM ledger.receipts WHERE person_id=%s AND entry_id IS NULL AND NOT refused AND NOT hidden', (person_id,)).fetchall()
     fits, by_payment = {}, {}
     for r in open_ones:
         found = candidates(r, payments, now)
@@ -102,11 +105,12 @@ def match_receipts(db, person_id, payments, now):
             continue
         mine = [r for r in rows if r['email_id'] in fits]
         payment = fits[mine[0]['email_id']] if mine else None
-        if not payment or payment['explained']:
+        # An invoice often follows its order by a day or two. It joins the payment that the order explained.
+        if not payment or payment['explained'] not in (None, mine[0]['shop']):
             continue
         # An order and its delivery are two emails about one payment. The first one sorts it.
         for i, r in enumerate(sorted(mine, key=lambda r: r['arrived'])):
-            explain(db, person_id, r, payment if i == 0 else payment | {'to_sort': False})
+            explain(db, person_id, r, payment if i == 0 and not payment['explained'] else payment | {'to_sort': False})
         count += 1
     return count
 
@@ -159,7 +163,7 @@ def run(db):
                 continue
             # One order with changes made on the pages, which take the same lock when they write to the history.
             db.execute('SELECT pg_advisory_xact_lock(734301)')
-            first = db.execute("""SELECT least((SELECT min(arrived) FROM ledger.receipts WHERE person_id=%s AND (entry_id IS NULL OR NOT sorted) AND NOT refused),
+            first = db.execute("""SELECT least((SELECT min(arrived) FROM ledger.receipts WHERE person_id=%s AND (entry_id IS NULL OR NOT sorted) AND NOT refused AND NOT hidden),
                 (SELECT min(e.happened_on)::timestamptz FROM ledger.entries e JOIN ledger.postings p ON p.entry_id=e.id JOIN ledger.categories c ON c.id=p.category_id
                  WHERE e.person_id=%s AND c.to_sort)) AS day,now() AS now""", (person['id'], person['id'])).fetchone()
             if not first['day']:
@@ -169,6 +173,21 @@ def run(db):
             counts['moves'] += match_moves(db, person['id'], read())
             counts['receipts'] += match_receipts(db, person['id'], read(), first['now']) + sort_later(db, person['id'], read())
     return {name: n for name, n in counts.items() if n}
+
+
+def link(db, person_id, actor, email_id, entry_id):
+    """The person says which payment an invoice is for."""
+    payment = db.execute("""SELECT e.id,c.to_sort FROM ledger.entries e JOIN ledger.postings p ON p.entry_id=e.id AND p.account_id IS NOT NULL AND p.paise<0
+        LEFT JOIN ledger.postings o ON o.entry_id=e.id AND o.category_id IS NOT NULL LEFT JOIN ledger.categories c ON c.id=o.category_id
+        WHERE e.id=%s AND e.state<>'removed' LIMIT 1""", (entry_id,)).fetchone()
+    if not payment:
+        raise books.Refused('Choose one of your payments.')
+    # Left unsorted for a payment still to sort, so that the worker names and sorts it like any other match.
+    row = db.execute("""UPDATE ledger.receipts SET entry_id=%s,refused=false,hidden=false,category_id=NULL,sorted=%s
+        WHERE email_id=%s AND entry_id IS NULL RETURNING shop""", (entry_id, not payment['to_sort'], email_id)).fetchone()
+    if not row:
+        raise books.Refused('That invoice already has a payment.')
+    record(db, person_id, actor, 'invoice_linked', entry_id, shop=row['shop'], email=str(email_id))
 
 
 def undo_receipt(db, person_id, actor, entry_id, email_id):

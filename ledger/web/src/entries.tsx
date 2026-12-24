@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { call, day, foreign, moment, money, REASONS, signed, time, type Detail, type Email, type Entry, type Lists, type Question, type Suggestion } from './api'
-import { CategoryIcon, Warning } from './icons'
+import { call, day, foreign, moment, money, REASONS, signed, time, type Detail, type Email, type Entry, type InvoiceFile, type Lists, type Question, type Suggestion } from './api'
+import { CategoryIcon, FilePdf, Warning } from './icons'
 import { CategorySelect, Choice, Field, Loaded, Problem, Sheet, submit, useAction, useLoad } from './ui'
 
 const KINDS: Record<string, string> = {
@@ -36,13 +36,20 @@ function EmailText({ id }: { id: string }) {
   </div>}</Loaded>
 }
 
+const FILE_STATES: Record<InvoiceFile['state'], string> = {
+  read: '', no_total: 'The app found no total in it.', locked: 'It is locked with a password, so the app could not read it.', unreadable: 'The app could not read it.', too_big: 'It is too big for the app to read.',
+}
+export const Files = ({ email, files }: { email: string; files?: InvoiceFile[] }) => files?.length ? <ul className="files">{files.map((f) => <li key={f.sha256}>
+  <a className="button" href={`/api/invoices/${email}/files/${f.sha256}`} download={f.name}><FilePdf size={20} aria-hidden="true" /><span>{f.name}</span></a>
+  {FILE_STATES[f.state] && <small>{FILE_STATES[f.state]}</small>}</li>)}</ul> : null
+
 export function ShowEmail({ id, label = 'Show the email' }: { id: string; label?: string }) {
   const [open, setOpen] = useState(false)
   return <div><button type="button" className="plain" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide the email' : label}</button>{open && <EmailText id={id} />}</div>
 }
 
 const ACTIONS: Record<string, string> = { entry_added: 'Added', entry_changed: 'Changed', entry_removed: 'Removed', entry_put_back: 'Put back',
-  entry_matched: 'Matched to an email', entry_paired: 'Matched as a transfer', match_refused: 'Match taken off' }
+  entry_matched: 'Matched to an email', entry_paired: 'Matched as a transfer', match_refused: 'Match taken off', invoice_linked: 'Linked to an invoice' }
 function said(detail: Record<string, unknown>) {
   const change = (name: string) => { const pair = detail[name]; return Array.isArray(pair) && `${name} from “${pair[0] || 'empty'}” to “${pair[1] || 'empty'}”` }
   return [typeof detail.shop === 'string' && detail.shop, change('category'), typeof detail.payee === 'string' && `name to “${detail.payee}”`, change('note'), detail.remembered === true && 'remembered for next time',
@@ -95,6 +102,7 @@ function EntryForm({ detail, lists, onClose, onChange }: { detail: Detail; lists
       <p>{p.subject}<br /><small>{p.sender}, {moment(p.arrived)}</small></p>
       {p.inferred?.map((i) => <p key={i} className="quiet">Worked out by the app: {i}</p>)}
       {p.shop && <p className="quiet">Matched by amount and time: {p.shop}</p>}
+      <Files email={p.email_id} files={p.files} />
       <ShowEmail id={p.email_id} />
       {p.shop && <button type="button" className="plain" disabled={busy} onClick={() => undo('not-this-email', { email_id: p.email_id })}>This email is about something else</button>}
     </div>) : <p className="quiet">Added by hand.</p>}

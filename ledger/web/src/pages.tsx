@@ -86,9 +86,9 @@ export function TodayPage({ lists, reloadLists }: { lists: Lists; reloadLists: (
   }}</Loaded>
 }
 
-const shift = (month: string, by: number) => { const [y, m] = month.split('-').map(Number) as [number, number]; const d = new Date(Date.UTC(y, m - 1 + by, 1)); return d.toISOString().slice(0, 7) }
+export const shift = (month: string, by: number) => { const [y, m] = month.split('-').map(Number) as [number, number]; const d = new Date(Date.UTC(y, m - 1 + by, 1)); return d.toISOString().slice(0, 7) }
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
-const current = () => today().slice(0, 7)
+export const current = () => today().slice(0, 7)
 
 export function LedgerPage({ lists, reloadLists }: { lists: Lists; reloadLists: () => void }) {
   const [month, setMonth] = useState(current)

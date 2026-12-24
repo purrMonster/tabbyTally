@@ -15,7 +15,7 @@ FROM postgres:17-bookworm AS base
 RUN apt-get update && apt-get install -y --no-install-recommends dovecot-imapd openssl && rm -rf /var/lib/apt/lists/* && useradd --create-home vmail
 COPY --from=python /usr/local /usr/local
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/app/imap-receiver
-RUN ldconfig && pip install --no-cache-dir "psycopg[binary]==3.3.3" PyNaCl==1.6.2 PyJWT==2.15.1 cryptography==51.0.1 fastapi==0.168.4 uvicorn==0.58.0 mcp==2.3.0 httpx==0.29.0
+RUN ldconfig && pip install --no-cache-dir "psycopg[binary]==3.3.3" PyNaCl==1.6.2 PyJWT==2.15.1 cryptography==51.0.1 fastapi==0.168.4 uvicorn==0.58.0 mcp==2.3.0 pypdf==7.4.2 httpx==0.29.0
 COPY processing /app/processing
 COPY imap-receiver /app/imap-receiver
 COPY ledger /app/ledger
@@ -27,7 +27,7 @@ WORKDIR /app/ledger
 FROM base AS part-web
 RUN sh tests/services.sh python -m unittest -v tests.test_api && touch /passed
 FROM base AS part-ahead
-RUN sh tests/services.sh python -m unittest -v tests.test_ahead_app tests.test_ahead_sums tests.test_briefing tests.test_compare tests.test_matching tests.test_reading && touch /passed
+RUN sh tests/services.sh python -m unittest -v tests.test_ahead_app tests.test_ahead_sums tests.test_briefing tests.test_compare tests.test_invoices tests.test_matching tests.test_reading && touch /passed
 FROM base AS part-assistants
 RUN sh tests/services.sh python -m unittest -v tests.test_assistants && touch /passed
 FROM base AS part-worker
@@ -50,7 +50,7 @@ COPY --from=part-mail-1 /passed /passed/mail-1
 COPY --from=part-mail-2 /passed /passed/mail-2
 COPY --from=part-mail-3 /passed /passed/mail-3
 # A new test file that no part runs must not go unnoticed.
-RUN test "$(ls tests/test_*.py | wc -l)" = 13
+RUN test "$(ls tests/test_*.py | wc -l)" = 14
 
 # The older parts of the project, against the same kind of database.
 FROM base AS older

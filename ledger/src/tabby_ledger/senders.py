@@ -20,6 +20,12 @@ BANKS = (
 CHECKERS = {'imap.purelymail.com': 'purelymail.com', 'imap.gmail.com': 'mx.google.com'}
 
 
+def header_block(raw):
+    raw = bytes(raw or b'')
+    ends = [position for position in (raw.find(b'\r\n\r\n'), raw.find(b'\n\n')) if position >= 0]
+    return raw[:min(ends) + 2] if ends else b''
+
+
 def related(domain, other):
     domain, other = domain.lower().rstrip('.'), other.lower().rstrip('.')
     return domain == other or domain.endswith('.' + other) or other.endswith('.' + domain)

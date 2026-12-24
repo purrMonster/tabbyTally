@@ -2330,3 +2330,38 @@ order emails saved on the owner's computer, outside this repository.
 **Where we stopped / next step, by the owner:** merge, then publish `v0.2.0` and update the digest in `purrbrews-containers`.
 
 **How to undo.** 0.1.1 refuses to start after migration 008. Restore the copy made before the update.
+
+## 44. PDF invoices and the Invoices page — 24 December 2026
+
+**In plain words:** the owner asked "what about invoice sorting?". Many invoices give their amount only in an attached
+PDF, and nothing showed which payments still had no invoice.
+
+**What changed**
+
+- `pdftext.py` turns one PDF into text, as a separate program. `invoices.py` decides which PDFs to read and files what they
+  say as a receipt, so `matching.py` treats them like any order email. `invoices_api.py` and `invoices.tsx` are the page.
+- Migration 009: `ledger.invoice_files`, two columns on `ledger.receipts` (`due`, `hidden`), and `ledger.invoice_source`, the
+  only way for the web app to reach a stored message, limited to its owner and to emails whose PDFs were read.
+- The PDFs of already stored emails are read after the update, as the standing rule in 42 asks.
+
+**Decisions, open to change**
+
+- `pypdf` 7.4.2 is a new dependency. It is written in Python, so a bad file can use up time or memory but not much else. It
+  has had several such faults in 2026, so it runs with limits on memory, time and pages, and without the database settings.
+- What the email itself says was paid wins over the total in its PDF.
+- A bill may be paid up to 25 days later. That is shorter than a month, so that the next payment of a monthly bill does not fit too.
+- Two equal orders from one shop within three days stay unmatched. The person links them on the page.
+- An invoice without a readable total is listed only if its subject or file name calls it an invoice, bill or receipt.
+- PDFs of banks are statements and are left for a later version. Photos of paper bills are not handled yet.
+
+**Evidence.** 24 December 2026, run locally: all suites, the browser visit and the image trial pass. Images of 0.1.1 and of the
+unpublished 0.2.0, with made-up data, were each updated in place: a PDF invoice that was already stored named and sorted its
+waiting payment, the other entries stayed, the person stayed signed in, and the history is unbroken.
+
+**Not checked.** A real PDF invoice. The order emails saved on the owner's computer have no PDFs, so every PDF here was made up,
+and shops whose layout differs may show "No total found".
+
+**Where we stopped / next step, by the owner:** merge, then publish `v0.3.0` and update the digest in `purrbrews-containers`.
+0.2.0 was never published, and 0.3.0 contains it, so its tag can be skipped. After that: shared costs in groups.
+
+**How to undo.** Earlier versions refuse to start after migration 009. Restore the copy made before the update.

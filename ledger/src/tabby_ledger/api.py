@@ -14,7 +14,7 @@ import psycopg
 from pydantic import BaseModel, Field
 from tabby_processing import normalize
 
-from . import ahead_api, assistants, auth, books, briefing, groups_api, mailcheck, matching, oidc, people, reading, senders
+from . import ahead_api, assistants, auth, books, briefing, groups_api, invoices_api, mailcheck, matching, oidc, people, reading, senders
 from .access import COOKIE, as_person, database, signed_in
 from .database import record
 from .insights import categories
@@ -308,7 +308,7 @@ def entry(entry_id: UUID, me=Depends(signed_in), db=Depends(database)):
         proof = db.execute("""SELECT v.email_id,v.rule,v.facts->'inferred' AS inferred,e.subject,e.from_addresses->0->>'address' AS sender,
             coalesce(e.message_date,e.internal_date) AS arrived FROM ledger.evidence v JOIN ledger.my_emails e ON e.id=v.email_id
             WHERE v.entry_id=%s ORDER BY arrived""", (entry_id,)).fetchall()
-        proof += db.execute("""SELECT r.email_id,'receipt' AS rule,NULL AS inferred,e.subject,e.from_addresses->0->>'address' AS sender,r.arrived,r.shop
+        proof += db.execute("""SELECT r.email_id,'receipt' AS rule,NULL AS inferred,e.subject,e.from_addresses->0->>'address' AS sender,r.arrived,r.shop,""" + invoices_api.FILES + """
             FROM ledger.receipts r JOIN ledger.my_emails e ON e.id=r.email_id WHERE r.entry_id=%s ORDER BY r.arrived""", (entry_id,)).fetchall()
         move = db.execute(ENTRY + ' WHERE e.id=(SELECT CASE WHEN out_id=%s THEN in_id ELSE out_id END FROM ledger.own_moves WHERE %s IN (out_id,in_id) AND NOT refused)',
                           (entry_id, entry_id)).fetchone()
@@ -693,6 +693,7 @@ def add_category(body: Category, me=Depends(signed_in), db=Depends(database)):
 app.include_router(ahead_api.routes)
 app.include_router(briefing.routes)
 app.include_router(groups_api.routes)
+app.include_router(invoices_api.routes)
 app.include_router(assistants.keys)
 app.include_router(assistants.v1)
 app.router.add_route('/mcp', assistants.mcp_door, include_in_schema=False)

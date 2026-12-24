@@ -224,6 +224,11 @@ dialog::backdrop { background: rgb(24 20 16 / .5) }
 .lines div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0 }
 .lines dd { margin: 0; color: var(--ink); font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap }
 .proof p { margin-bottom: 4px }
+.files { margin: 8px 0 10px }
+.files li + li { margin-top: 8px }
+.files .button { max-width: 100%; justify-content: flex-start }
+.files span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.files small { display: block; margin-top: 2px }
 .history li { padding: 6px 0 }
 .history small { display: block }
 .email { background: var(--field); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin: 4px 0 14px }
@@ -373,4 +378,13 @@ dialog::backdrop { background: rgb(24 20 16 / .5) }
   .when, .ahead figcaption, .ahead details { margin-left: 42px }
   .tip { max-width: 78% }
   .when span:nth-child(3) { display: none }
+}
+
+/* invoices */
+.shop { margin: 0; font-size: 1.25rem }
+.several { font-size: 1.25rem; margin: 0 0 4px }
+.views { margin: 24px 0 28px }
+@media (max-width: 760px) {
+  .views .choice div { display: grid }
+  .views .choice span { min-height: 44px }
 }

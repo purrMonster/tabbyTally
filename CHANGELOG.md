@@ -4,6 +4,21 @@ Releases of tabbyTally. Each one is an image, `ghcr.io/purrmonster/tabbytally:<v
 `.github/workflows/release.yml` from a `v<version>` tag, with a Compose file that starts it. The reasons behind every
 change are in the [runbook](docs/processing/RUNBOOK.md).
 
+## [0.3.0] - unreleased
+
+- **PDF invoices are read.** When an order email or a bill has its amount only in an attached PDF, the PDF gives it, and the
+  payment is matched as before. Several invoices for one payment, such as the food and the delivery, are added up.
+- **An Invoices page,** by month and shop. It shows every invoice with its payment, the invoices without a payment, and the
+  payments without an invoice. An invoice can be linked to a payment by hand, or marked as not an invoice.
+- **The PDF stays with the payment** and can be saved from the payment or from the Invoices page.
+- **Bills to pay later** are matched to a payment up to 25 days after the bill, when the bank names the same sender.
+- An invoice that follows its order by up to 3 days joins the payment that the order explained.
+- A PDF locked with a password, damaged or without a total is still listed, and the page says why it was not read.
+
+Only PDFs from senders on a person's list are read, and only if the mail provider confirmed the sender. A bank's PDFs are not opened.
+Updating reads the PDFs of emails that are already stored. Names, categories and links a person chose stay. The update runs
+migration 009, after which earlier versions no longer start on the same database, so make a copy first.
+
 ## [0.2.0] - unreleased
 
 - **Payments are matched to order and receipt emails by amount and time,** across all of a person's mailboxes, then named and

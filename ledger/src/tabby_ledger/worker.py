@@ -3,8 +3,9 @@ import json
 import sys
 
 from psycopg.types.json import Jsonb
+from tabby_processing import normalize
 
-from . import books, matching, reading, senders, shops
+from . import books, invoices, matching, reading, senders, shops
 from .database import record
 
 LOCK = 734302
@@ -31,16 +32,10 @@ def repeated(db, email):
                        email['message_id'], email['subject'], Jsonb(email['from_addresses']))).fetchone() is not None
 
 
-def header_block(raw):
-    raw = bytes(raw or b'')
-    ends = [position for position in (raw.find(b'\r\n\r\n'), raw.find(b'\n\n')) if position >= 0]
-    return raw[:min(ends) + 2] if ends else b''
-
-
 def file_email(db, email):
     person = email['person_id']
     sender = email['from_addresses'][0]['address'].lower() if len(email['from_addresses']) == 1 else None
-    checked = senders.check(header_block(email['head']), sender, email['imap_host'])
+    checked = senders.check(senders.header_block(email['head']), sender, email['imap_host'])
     if checked != 'fail' and repeated(db, email):
         found = reading.Reading('repeat', 'same_message')
     else:
@@ -49,11 +44,14 @@ def file_email(db, email):
             told = shops.read(email, sender, email['from_addresses'][0].get('name')) if checked == 'pass' else None
             shop = shops.listed(sender)
             if told and (shop or reading.bank_of(sender) is None and not shops.under(sender, 'bank.in')):
-                db.execute("""INSERT INTO ledger.receipts(email_id,person_id,shop,kind,amounts,arrived) VALUES (%s,%s,%s,%s,%s,%s)
-                    ON CONFLICT (email_id) DO NOTHING""", (email['id'], person, *told, email['message_date'] or email['internal_date']))
+                db.execute("""INSERT INTO ledger.receipts AS r (email_id,person_id,shop,kind,amounts,arrived,due) VALUES (%s,%s,%s,%s,%s,%s,%s)
+                    ON CONFLICT (email_id) DO UPDATE SET due=r.due OR excluded.due""",
+                           (email['id'], person, *told, email['message_date'] or email['internal_date'], bool(shops.DUE.search(normalize.normalize(email, 200_000).text))))
             if shop:
                 # A shop never moves money by itself, so its emails raise no questions.
-                found = reading.Reading('set_aside', 'receipt' if told else 'shop')
+                found = reading.Reading('set_aside', 'receipt' if told or invoices.already_read(db, email['id']) else 'shop')
+            elif (found.result == 'set_aside' or found.result == 'needs_look' and found.reason in invoices.ANSWERED) and invoices.already_read(db, email['id']):
+                found = reading.Reading('set_aside', 'receipt')
     if found.result == 'entry':
         event = found.event
         account, guessed = books.find_account(db, person, event['bank'], event['product'], event['last4'])
@@ -109,9 +107,9 @@ def catch_up(db):
     Done here and not in a migration, because the old worker may still be running while the database is upgraded."""
     rows = db.execute("""DELETE FROM ledger.email_results WHERE decided_by='rules' AND result='needs_look'
         AND reason='account_not_known' AND suggestion->>'last4' ~ '^[0-9]{4}$' RETURNING email_id""").fetchall()
-    # Emails from shops, and from senders a person allowed, that were read before receipts were understood.
+    # Emails from shops, and from senders a person allowed, that were read before receipts, or bills to pay later, were understood.
     rows += db.execute("""DELETE FROM ledger.email_results r USING imap_receiver.emails e WHERE e.id=r.email_id AND r.decided_by='rules'
-        AND r.result IN ('needs_look','set_aside','heads_up') AND r.rules_version<>%s AND r.rules_version LIKE 'reading-v1+%%'
+        AND r.result IN ('needs_look','set_aside','heads_up') AND r.rules_version<>%s AND r.rules_version ~ '^reading-v[12][+]'
         AND NOT EXISTS (SELECT 1 FROM unnest(%s::text[]) AS bank WHERE split_part(lower(e.from_addresses->0->>'address'),'@',2)=bank
          OR split_part(lower(e.from_addresses->0->>'address'),'@',2) LIKE '%%.'||bank) RETURNING r.email_id""",
                        (reading.VERSION, [domain for domain, _ in senders.BANKS])).fetchall()
@@ -138,6 +136,15 @@ def loop(connect, stop, interval=2):
                     with open('/tmp/worker-alive', 'w') as beat:
                         beat.write(str(time.time()))
                     if not counts:
+                        # PDFs before matching, so that every invoice is there to compare.
+                        try:
+                            read = invoices.once(db)
+                        except Exception as error:
+                            log('invoice_failed', error=type(error).__name__)
+                            read = False
+                        if read is not None:
+                            matched_at = 0
+                            continue
                         # Also once a minute, for what only had to wait and for choices made on the pages.
                         if time.monotonic() - matched_at >= 60 or not matched_at:
                             if found := matching.run(db):

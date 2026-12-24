@@ -36,10 +36,16 @@ export type Settings = { mailboxes: Mailbox[]; unlisted: Unlisted[]; senders: { 
 export type Hello = { me: Person | null; records_start: string; colors: string[]; ways: { password: boolean; oidc: string | null } }
 export type Detail = {
   entry: Entry; lines: { name: string; is_account: boolean; paise: number }[]
-  proof: { email_id: string; rule: string; inferred: string[] | null; subject: string; sender: string; arrived: string; shop?: string }[]
+  proof: { email_id: string; rule: string; inferred: string[] | null; subject: string; sender: string; arrived: string; shop?: string; files?: InvoiceFile[] }[]
   move: Entry | null
   history: { at: string; actor: string; action: string; detail: Record<string, unknown> }[]
 }
+export type InvoiceFile = { sha256: string; name: string; state: 'read' | 'no_total' | 'locked' | 'unreadable' | 'too_big' }
+export type Invoice = {
+  email_id: string; shop: string; amounts: number[]; arrived: string; day: string; due: boolean; subject: string | null; sender: string | null; files: InvoiceFile[]
+  entry_id: string | null; payee: string | null; paid: number | null; paid_on: string | null
+}
+export type Invoices = { invoices: Invoice[]; aside: Invoice[]; payments: Entry[] }
 export type Plan = {
   id: string; name: string; kind: string; account_id: string | null; to_account_id: string | null; paise: number | null; careful_paise: number | null
   every: string; first_on: string; last_on: string | null; weekend: string; remind_days: number; note: string
