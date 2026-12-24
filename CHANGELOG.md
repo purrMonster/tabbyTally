@@ -16,6 +16,11 @@ The pages are laid out again. The colours, the cat and what the app does stay th
   mail, money, access and safety.
 - **Ledger and Invoices say their name** and have the month beside it, with arrows on both sides.
 - **The close button of a side panel stays in view** while the panel scrolls.
+- **Sorting goes from one payment to the next.** Open one from “To sort”, choose its category, and saving opens the next. Skip
+  leaves one for later.
+- **Senders can be searched,** and a company that writes from several addresses is listed once.
+- **Invoices are one list, newest first,** each under its shop's name, with what each shop adds up to beside it.
+- **The day stays in sight** while its payments scroll.
 - **Quieter type.** Fewer sizes and less bold, dates and times that do not break across lines, and no paise in totals beside the
   main one. Single payments still show them.
 - Only a suspicious email or an altered record has a red background. Other warnings have a mark and a red title.

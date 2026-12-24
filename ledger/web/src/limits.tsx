@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { call, date, moment, typed, weekday, whole, type Backups, type Limit, type Limits, type Lists } from './api'
-import { CategoryIcon, Plus } from './icons'
+import { CaretRight, CategoryIcon, Plus } from './icons'
 import { Alert, Choice, Field, Loaded, Problem, Sheet, submit, useAction, useLoad } from './ui'
 
 /** What the number means for the next few days, with one thing to do. */
@@ -49,8 +49,9 @@ export function LimitSettings({ lists }: { lists: Lists }) {
   const every = { week: 'a week', month: 'a month', year: 'a year' }
   return <><div className="head"><h2>Limits</h2><button onClick={() => setOpen('new')}><Plus size={18} weight="bold" aria-hidden="true" /> Add a limit</button></div>
     <p className="quiet">The Today page shows what is left of each one. They count your own payments only.</p>
-    <Loaded load={load}>{(data) => <>{data.limits.length ? <ul className="card links">{data.limits.map((l) => <li key={l.id}><button className="link" onClick={() => setOpen(l)}><CategoryIcon name={l.name} />
-      <span><b>{l.name}</b><small>{l.category_ids.map((id) => lists.categories.find((c) => c.id === id)?.name).filter(Boolean).join(', ')}</small></span><span className="amount">{whole(l.paise)} {every[l.every]}</span></button></li>)}</ul> : <p>No limits yet. Start with the one or two groups that run over most often.</p>}
+    <Loaded load={load}>{(data) => <>{data.limits.length ? <ul className="card links">{data.limits.map((l) => { const counts = l.category_ids.map((id) => lists.categories.find((c) => c.id === id)?.name).filter(Boolean).join(', ')
+      return <li key={l.id}><button className="link" onClick={() => setOpen(l)}><CategoryIcon name={counts || l.name} />
+        <span><b>{l.name}</b>{counts !== l.name && <small>{counts}</small>}</span><span className="amount">{whole(l.paise)} {every[l.every]}</span><CaretRight size={16} aria-hidden="true" /></button></li> })}</ul> : <p>No limits yet. Start with the one or two groups that run over most often.</p>}
       {open && <LimitSheet limit={open === 'new' ? undefined : open} lists={lists} taken={new Map(data.limits.filter((l) => l !== open).flatMap((l) => l.category_ids.map((id) => [id, l.name])))} onClose={() => setOpen(undefined)} onDone={() => void load.reload()} />}</>}</Loaded></>
 }
 
@@ -61,6 +62,6 @@ export function BackupSettings() {
   if (load.data?.elsewhere) return <><h2>Backups</h2><p>Copies of your records are made outside the app, by {load.data.elsewhere}. The app cannot see whether they worked, so check them there.</p><p className="quiet">Mailbox passwords are sealed inside them. After a restore on another computer they are typed in again.</p></>
   return <><h2>Backups</h2><p className="quiet">Every night this Mac saves a copy of your records, then opens it again to check that it works. If the Mac is asleep, the copy is made after it wakes.</p>
     <Loaded load={load}>{(data) => <>{data.late && <div className="ask bad"><Alert>{data.copies.length ? 'The last good copy is more than two days old' : 'No copy yet'}</Alert><p>Turn nightly copies on with <code>nightly.sh on</code> in the app’s ledger folder.</p></div>}
-      {data.copies.length > 0 && <ul className="plainlist card">{data.copies.map((c) => <li key={c.taken_at}><span><b>{moment(c.taken_at)}</b><small>{c.file}, {size(c.bytes)}</small></span><span className={c.checked ? undefined : 'mark'}>{c.checked ? 'Opened and checked' : 'Could not be opened'}</span></li>)}</ul>}
+      {data.copies.length > 0 && <ul className="plainlist card">{data.copies.map((c) => <li key={c.taken_at}><span><b>{moment(c.taken_at)}</b><small>{c.file}, {size(c.bytes)}</small></span><span className={c.checked ? 'quiet' : 'mark'}>{c.checked ? 'Opened and checked' : 'Could not be opened'}</span></li>)}</ul>}
       <p className="quiet">The copies stay on this Mac. If the disk fails, they are lost with it, so copy one to another disk now and then. Mailbox passwords are sealed inside them.</p></>}</Loaded></>
 }

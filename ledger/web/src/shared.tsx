@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { call, day, money, typed, type Balances, type Choices, type Detail, type Entry, type Lists, type Other, type SharedItem, type SharedWith } from './api'
 import { EntrySheet } from './entries'
-import { Money, Plus } from './icons'
-import { Choice, Face, Field, Heading, Loaded, Problem, Sheet, submit, useAction, useLoad } from './ui'
+import { CaretRight, Money, Plus } from './icons'
+import { Choice, Face, Field, Loaded, Problem, Sheet, submit, useAction, useLoad } from './ui'
 
 const now = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 /** Rupees as typed, in paise. Nothing if it is not an amount. */
@@ -169,16 +169,18 @@ export function SharedPage({ lists, reloadLists }: { lists: Lists; reloadLists: 
   const [entry, setEntry] = useState<string>()
   const [adding, setAdding] = useState(false)
   const done = () => { void load.reload(); reloadLists() }
-  return <div className="narrow"><div className="head"><h1>Shared costs</h1></div>
+  return <><div className="head"><h1>Shared costs</h1>
+    <button className="main" onClick={() => setAdding(true)}><Plus size={18} weight="bold" aria-hidden="true" /> A guest paid for me</button></div>
     <Loaded load={load}>{({ people, owed, owing }) => <>
       <section className="panel sums" aria-label="Sums"><dl><div><dt>You are owed</dt><dd className="grand">{money(owed)}</dd></div><div><dt>You owe</dt><dd className="grand">{money(owing)}</dd></div></dl></section>
-      <section className="who-owes"><Heading title="Who owes whom" action="A guest paid for me" onAction={() => setAdding(true)}>To split a payment, open it in the Ledger and choose Split this payment.</Heading>
+      <div className="split"><section><h2>Who owes whom</h2>
         {people.length ? <ul className="card links">{people.map((p) => <li key={p.id}><button className="link" onClick={() => setPerson(p.id)}><Face person={face(p)} /><span><b>{p.name}</b><small>{p.guest ? 'Guest, ' : ''}{standing(p.paise)}</small></span>
-          {p.paise !== 0 && <span className={tone(p.paise)}>{money(p.paise)}</span>}</button></li>)}</ul>
+          {p.paise !== 0 && <span className={tone(p.paise)}>{money(p.paise)}</span>}<CaretRight size={16} aria-hidden="true" /></button></li>)}</ul>
           : <p className="quiet"><Money size={20} aria-hidden="true" /> Nothing is shared yet.</p>}</section>
+      <aside><section><h2>Split a payment</h2><p className="quiet">Open it in the <a href="#/ledger">Ledger</a> and choose Split this payment. Only your own part then counts as your spending.</p></section></aside></div>
       {adding && <GuestPaid guests={people.filter((p) => p.guest)} onClose={() => setAdding(false)} onDone={done} />}
     </>}</Loaded>
     {person && <PersonSheet id={person} onClose={() => setPerson(undefined)} onChange={done} onEntry={(id) => { setPerson(undefined); setEntry(id) }} />}
     {entry && <EntrySheet id={entry} lists={lists} onClose={() => setEntry(undefined)} onChange={done} />}
-  </div>
+  </>
 }

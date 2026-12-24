@@ -121,6 +121,9 @@ export function LedgerPage({ chosen, lists, reloadLists }: { chosen?: string; li
       && words.every((w) => `${e.payee} ${e.payee_text} ${e.note} ${e.category} ${e.account} ${e.reference ?? ''} ${e.paise === null ? '' : `${Math.abs(e.paise) / 100} ${money(e.paise)}`}`.toLowerCase().includes(w)))
   }, [load.data, search, account, category])
   const filtered = search || account || category
+  // While sorting, the next one is the one below, and after the last one the first that is left.
+  const at = category === 'sort' ? shown.findIndex((e) => e.id === entry) : -1
+  const following = at < 0 ? undefined : (shown[at + 1] ?? shown[0])!.id
   const sum = shown.reduce((total, e) => total + (e.state === 'removed' ? 0 : e.paise ?? 0), 0)
   return <>
     <div className="head"><h1>Ledger</h1><MonthPicker name={name} last={month >= current()} onMove={(by) => setMonth(shift(month, by))} />
@@ -138,7 +141,7 @@ export function LedgerPage({ chosen, lists, reloadLists }: { chosen?: string; li
       {shown.length ? <EntryList entries={shown} onOpen={setEntry} /> : <p className="quiet">{filtered ? 'Nothing matches these filters.' : `No entries in ${name}.`}</p>}
       </div><aside>{data.totals.categories.length > 0 && <WhereItWent categories={data.totals.categories} chosen={category} />}</aside></div>
     </>}</Loaded>
-    {entry && <EntrySheet id={entry} lists={lists} onClose={() => setEntry(undefined)} onChange={done} />}
+    {entry && <EntrySheet id={entry} lists={lists} left={at < 0 ? undefined : shown.length} next={following && following !== entry ? () => setEntry(following) : undefined} onClose={() => setEntry(undefined)} onChange={done} />}
     {adding && <PaymentSheet lists={lists} onClose={() => setAdding(false)} onDone={done} />}
   </>
 }

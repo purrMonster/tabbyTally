@@ -81,14 +81,20 @@ function MailboxCard({ box, onDone }: { box: Mailbox; onDone: () => void }) {
 function Senders({ data, onDone }: { data: Settings; onDone: () => void }) {
   const [form, setForm] = useState({ pattern: '', name: '' })
   const [adding, setAdding] = useState(false)
+  const [search, setSearch] = useState('')
   const { busy, error, run } = useAction()
+  // One company can write from several addresses. Its name is said once.
+  const found = data.senders.filter((s) => `${s.name} ${s.pattern}`.toLowerCase().includes(search.trim().toLowerCase()))
+  const companies = [...Map.groupBy(found, (s) => s.name)]
   const send = (pattern: string, name: string, allowed: boolean) => run(async () => { await call('senders', { pattern, name, allowed }); setForm({ pattern: '', name: '' }); setAdding(false); onDone() })
   return <>
     <Heading title="Senders" action="Add a sender" onAction={() => setAdding(true)}>The app looks at who sent each email and opens it only if the sender is switched on here. A domain covers every address under it.</Heading>
     {data.unlisted.length > 0 && <div className="ask"><h3>Not on the list</h3><p>These look like banks, cards or shops. Allowing one also fetches its earlier emails.</p><UnlistedSenders senders={data.unlisted} onDone={onDone} /></div>}
     {!adding && <Problem>{error}</Problem>}
-    <ul className="plainlist card">{data.senders.map((s) => <li key={s.pattern}><label className="switch"><span><b>{s.name}</b><small>{s.pattern}{!s.allowed && ', never opened'}</small></span>
-      <input type="checkbox" role="switch" aria-label={`Open emails from ${s.name}, ${s.pattern}`} checked={s.allowed} disabled={busy} onChange={() => send(s.pattern, s.name, !s.allowed)} /></label></li>)}</ul>
+    {data.senders.length > 10 && <Field label="Find a sender">{(id) => <input id={id} type="search" placeholder="Name or address" value={search} onChange={(e) => setSearch(e.target.value)} />}</Field>}
+    {companies.length ? <ul className="card senders">{companies.map(([name, rows]) => <li key={name}><b>{name}</b><div>{rows.map((s) => <label className="switch" key={s.pattern}><span>{s.pattern}{!s.allowed && <small className="mark"> Never opened</small>}</span>
+      <input type="checkbox" role="switch" aria-label={`Open emails from ${s.name}, ${s.pattern}`} checked={s.allowed} disabled={busy} onChange={() => send(s.pattern, s.name, !s.allowed)} /></label>)}</div></li>)}</ul>
+      : <p className="quiet" role="status">No sender matches “{search}”.</p>}
     {adding && <Sheet title="Add a sender" onClose={() => setAdding(false)}><form onSubmit={submit(() => send(form.pattern, form.name, true))}>
       <Field label="Address or domain" hint="For example orders@shop.com, or shop.com for everyone there.">{(id, hint) => <input id={id} aria-describedby={hint} required autoCapitalize="none" value={form.pattern} onChange={(e) => setForm({ ...form, pattern: e.target.value })} />}</Field>
       <Field label="Name">{(id) => <input id={id} required maxLength={80} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />}</Field>

@@ -132,7 +132,8 @@ export function AheadPage({ lists }: { lists: Lists }) {
   const done = () => void load.reload()
   const { openItem, openPlan, sheets } = useItemSheets(load.data, names, done)
   return <>
-    <div className="head"><h1>Ahead</h1><button className="main" onClick={() => setAdding(true)}><Plus size={18} weight="bold" aria-hidden="true" /> Add a date</button></div>
+    <div className="head far"><h1>Ahead</h1><Choice bare legend="How far" value={days} options={[['30', '30 days'], ['45', '45 days'], ['90', '90 days']]} onChange={setDays} />
+      <button className="main" onClick={() => setAdding(true)}><Plus size={18} weight="bold" aria-hidden="true" /> Add a date</button></div>
     <Loaded load={load}>{(data) => {
       const lines = data.accounts.filter((a) => a.now !== null) as (AheadAccount & Line)[]
       // Start with the account that needs attention first.
@@ -145,8 +146,7 @@ export function AheadPage({ lists }: { lists: Lists }) {
       const everyday = data.plans.filter((p) => p.kind === 'everyday')
       const warnings = lines.map((a) => ({ id: a.id, ...shortfall(a, data.today) })).filter((w) => w.title)
       return <>
-        <div className="controls"><Choice legend="How far" value={days} options={[['30', '30 days'], ['45', '45 days'], ['90', '90 days']]} onChange={setDays} />
-          {lines.length > 1 && <Field label="Account">{(id) => <select id={id} value={together ? 'all' : (view as AheadAccount).id} onChange={(e) => setChosen(e.target.value)}>{lines.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}<option value="all">All together</option></select>}</Field>}</div>
+        {lines.length > 1 && <div className="controls"><Field label="Account">{(id) => <select id={id} value={together ? 'all' : (view as AheadAccount).id} onChange={(e) => setChosen(e.target.value)}>{lines.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}<option value="all">All together</option></select>}</Field></div>}
         {view ? <section className="panel" aria-label={view.name}><div className="sum"><p>{view.name}, lowest on {date(view.lowest.day)}</p><p className="grand">{view.lowest.paise < 0 && '−'}<Amount paise={view.lowest.paise} /></p>
           <dl><div><dt>Now</dt><dd>{whole(view.now)}</dd></div><div><dt>Likely lowest</dt><dd>{whole(view.likely_lowest.paise)}</dd></div></dl></div><BalanceLine line={view} items={mine!} name={view.name} /></section>
           : <section className="panel start"><div><h2>Start with today’s balances</h2><p>Type what each account holds now. The app adds your pay, bills and instalments day by day and shows the tightest day before it comes.</p>

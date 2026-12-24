@@ -2420,6 +2420,19 @@ design-critique. It was made next to shared costs (45), from the branch of 44.
 | A phone had five tabs and shared costs adds one | Settings moved to the top right |
 | Nearly everything was bold, in many sizes | One scale of sizes, bold for names and amounts |
 
+**A second pass, the same day.** The owner wrote: "Do another pass, add more features." The features are made in a thread of
+their own. This pass looked at every page again.
+
+| Found | Done |
+|--|--|
+| Nine payments to sort meant opening and closing nine panels | Saving opens the next one, with the number left as the title |
+| Senders was 46 equal rows, with the same company up to three times | A search box, and one line for each company |
+| Invoices had a heading for every single invoice | One list, and the sums for each shop beside it |
+| Invoices, Shared costs and Settings left the right side of a wide screen empty | They use the same width as the other pages |
+| Rows that open something looked like rows that do not | An arrow at the end of each |
+| In a long month the date scrolled away from its payments | It stays at the top |
+| Labels such as “Show” and “How far” took a line and said nothing new | Only read out to screen readers |
+
 **Decisions, open to change**
 
 - The cream, the ginger and the dark month panel stay. The owner was asked and had not answered, so this is the assistant's choice.
@@ -2429,9 +2442,8 @@ design-critique. It was made next to shared costs (45), from the branch of 44.
 - Totals beside the main one are rounded to whole rupees. Single payments and the main total keep their paise.
 - No new dependency, no change to the server, no migration.
 
-**Evidence.** 24 December 2026, run locally with shared costs (45) included: the app suite (195 tests), the older suites (136), the
-browser visit on a desktop, a tablet, a phone and a small phone, and the image trial pass. After that only the tablet menu's spacing
-changed, and the browser visit was run again.
+**Evidence.** 24 December 2026, run locally with shared costs (45) included, after the second pass: the app suite, the older
+suites, the browser visit on a desktop, a tablet, a phone and a small phone, and the image trial.
 
 **Not checked.** Real data, a real phone, and a screen reader.
 

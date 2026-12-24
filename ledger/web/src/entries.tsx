@@ -58,13 +58,14 @@ function said(detail: Record<string, unknown>) {
     typeof detail.reason === 'string' && detail.reason].filter(Boolean).join(', ')
 }
 
-export function EntrySheet({ id, lists, onClose, onChange }: { id: string; lists: Lists; onClose: () => void; onChange: () => void }) {
+/** With `next`, saving goes on to another entry instead of closing, so a pile can be sorted in one go. `left` counts this one too. */
+export function EntrySheet({ id, lists, next, left, onClose, onChange }: { id: string; lists: Lists; next?: () => void; left?: number; onClose: () => void; onChange: () => void }) {
   const load = useLoad<Detail>('entries/' + id)
-  return <Sheet title="Entry" onClose={onClose}><Loaded load={load}>{(detail) =>
-    <EntryForm key={id + detail.entry.category_id} detail={detail} lists={lists} onClose={onClose} onChange={() => { void load.reload(); onChange() }} />}</Loaded></Sheet>
+  return <Sheet title={left ? `${left} left to sort` : 'Entry'} onClose={onClose}><Loaded load={load}>{(detail) =>
+    <EntryForm key={id + detail.entry.category_id} detail={detail} lists={lists} next={next} sorting={!!left} onClose={onClose} onChange={() => { void load.reload(); onChange() }} />}</Loaded></Sheet>
 }
 
-function EntryForm({ detail, lists, onClose, onChange }: { detail: Detail; lists: Lists; onClose: () => void; onChange: () => void }) {
+function EntryForm({ detail, lists, next, sorting, onClose, onChange }: { detail: Detail; lists: Lists; next?: () => void; sorting?: boolean; onClose: () => void; onChange: () => void }) {
   const { entry, lines, proof, move, history } = detail
   const [payee, setPayee] = useState(entry.payee)
   const [category, setCategory] = useState(entry.category_id ?? '')
@@ -78,7 +79,7 @@ function EntryForm({ detail, lists, onClose, onChange }: { detail: Detail; lists
       payee: payee !== entry.payee || (remember && !entry.payee_known) ? payee : null, category_id: category && (category !== entry.category_id || remember) ? category : null, note, remember,
     }, 'PATCH')
     onChange()
-    onClose()
+    ;(next ?? onClose)()
   })
   const undo = (path: string, body: unknown) => run(async () => { await call(`entries/${entry.id}/${path}`, body); onChange(); onClose() })
   return <>
@@ -89,12 +90,12 @@ function EntryForm({ detail, lists, onClose, onChange }: { detail: Detail; lists
       <button disabled={busy} onClick={() => run(async () => { await call(`entries/${entry.id}/put-back`, {}); onChange(); onClose() })}>Put back</button>
     </> : <form onSubmit={submit(save)}>
       <Field label="Name">{(fid) => <input id={fid} list="payees" value={payee} maxLength={120} required onChange={(e) => setPayee(e.target.value)} />}</Field>
-      {entry.category_id && <Field label="Category">{(fid) => <CategorySelect id={fid} value={category} onChange={setCategory} categories={lists.categories} />}</Field>}
+      {entry.category_id && <Field label="Category">{(fid) => <CategorySelect id={fid} autoFocus={sorting} value={category} onChange={setCategory} categories={lists.categories} />}</Field>}
       <Field label="Note">{(fid) => <textarea id={fid} rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
       <label className="check"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
         <span>Use this name and category for this payee from now on</span></label>
       <Problem>{error}</Problem>
-      <button className="main" disabled={busy}>Save changes</button>
+      <div className="actions"><button className="main" disabled={busy}>{next ? 'Save and go to the next' : 'Save changes'}</button>{next && <button type="button" disabled={busy} onClick={next}>Skip</button>}</div>
     </form>}
     <SharedPart detail={detail} onChange={onChange} />
     <h3>Where the money moved</h3>
