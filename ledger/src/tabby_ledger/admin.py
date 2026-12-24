@@ -86,7 +86,7 @@ def provision(db, worker_password_file, web_password_file):
         db.execute(f'GRANT SELECT,INSERT,UPDATE ON ledger.plans,ledger.plan_marks TO {WEB}')
         db.execute(f'GRANT SELECT,INSERT ON ledger.balances TO {WEB}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE,DELETE ON ledger.limits,ledger.limit_categories TO {WEB}')
-        db.execute(f'GRANT SELECT ON ledger.backups TO {WEB}')
+        db.execute(f'GRANT SELECT ON ledger.backups,ledger.briefing_keys TO {WEB}')
         # The fingerprint of a key can be written but not read back, and nothing about a key can be changed.
         db.execute(f'GRANT SELECT(id,person_id,name,detail,created_at,expires_at,last_used_at),INSERT,DELETE ON ledger.assistant_keys TO {WEB}')
         db.execute(f'GRANT EXECUTE ON FUNCTION ledger.key_holder(text) TO {WEB}')

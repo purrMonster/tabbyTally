@@ -3,7 +3,8 @@ from getpass import getpass
 import os
 import sys
 
-from . import people
+from . import briefing, people
+from .database import record
 
 SITE = os.environ.get('WEB_URL', 'http://localhost:8790').rstrip('/')
 PROVIDER = os.environ.get('OIDC_NAME') or 'Authelia'
@@ -23,6 +24,9 @@ def arguments(parser):
     provider = commands.add_parser('oidc', help=f'Let someone sign in through {PROVIDER}, where they have the same username')
     provider.add_argument('username')
     provider.add_argument('--off', action='store_true', help='Stop that, and sign them out')
+    key = commands.add_parser('briefing-key', help='Make the key another program needs to read the daily briefing numbers. It replaces the last one')
+    key.add_argument('username')
+    key.add_argument('--off', action='store_true', help='Stop the key instead')
     commands.add_parser('lock', help='Stop someone from signing in. Their records stay').add_argument('username')
     group = commands.add_parser('group', help='Put people in a group. A new name makes a new group')
     group.add_argument('group')
@@ -81,6 +85,21 @@ def give_access(db, person, args):
         print(f"{person['name']} can sign in at {SITE} with the username {person['username']}.")
 
 
+def briefing_key(db, person, off):
+    with db.transaction():
+        if off:
+            db.execute('DELETE FROM ledger.briefing_keys WHERE person_id=%s', (person['id'],))
+            token = None
+        else:
+            token = briefing.make_key(db, person['id'])
+        record(db, person['id'], 'setup', 'briefing_key_stopped' if off else 'briefing_key_made', person['id'])
+    if off:
+        print(f"{person['name']} has no briefing key any more.")
+    else:
+        print(f"This key reads {person['name']}'s briefing numbers and nothing else. It is shown once, and any earlier key has stopped working:")
+        print(token)
+
+
 def add(db, args):
     asking = sys.stdin.isatty()
     if not args.username and not asking:
@@ -120,6 +139,8 @@ def run(db, args):
             give_access(db, people.find(db, args.username), args)
         elif args.action == 'oidc':
             people.expect_provider(db, people.find(db, args.username)['id'], not args.off)
+        elif args.action == 'briefing-key':
+            briefing_key(db, people.find(db, args.username), args.off)
         elif args.action == 'lock':
             people.lock(db, people.find(db, args.username)['id'])
         elif args.action == 'group':
@@ -128,7 +149,7 @@ def run(db, args):
             people.rename_group(db, the_group(db, args.group), args.name)
         elif args.action == 'leave-group':
             people.take_out(db, the_group(db, args.group), people.find(db, args.username)['id'])
-        if args.action not in ('add', 'password'):
+        if args.action not in ('add', 'password', 'briefing-key'):
             show(db)
     except people.Problem as problem:
         print(problem, file=sys.stderr)

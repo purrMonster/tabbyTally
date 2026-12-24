@@ -14,15 +14,15 @@ import psycopg
 from pydantic import BaseModel, Field
 from tabby_processing import normalize
 
-from . import ahead_api, assistants, auth, books, groups_api, oidc, people, reading, senders
+from . import ahead_api, assistants, auth, books, briefing, groups_api, oidc, people, reading, senders
 from .access import COOKIE, as_person, database, signed_in
 from .database import record
 from .insights import categories
 
 SITE = os.environ.get('WEB_URL', 'http://localhost:8790').rstrip('/')
 SECURE = SITE.startswith('https://')
-# The container's own health check asks for localhost.
-HOSTS = {'localhost', '127.0.0.1', urlsplit(SITE).hostname}
+# The container's own health check asks for localhost. ALSO_CALLED is for other containers next to this one, such as tabbytally.
+HOSTS = {'localhost', '127.0.0.1', urlsplit(SITE).hostname, *os.environ.get('ALSO_CALLED', '').lower().split()}
 # Two ways to sign in. Each can be off, but not both.
 PASSWORDS = os.environ.get('PASSWORD_SIGN_IN', '1') != '0'
 PROVIDER = oidc.from_settings(SITE)
@@ -606,6 +606,7 @@ def add_category(body: Category, me=Depends(signed_in), db=Depends(database)):
 
 
 app.include_router(ahead_api.routes)
+app.include_router(briefing.routes)
 app.include_router(groups_api.routes)
 app.include_router(assistants.keys)
 app.include_router(assistants.v1)

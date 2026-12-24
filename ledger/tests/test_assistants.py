@@ -12,7 +12,7 @@ import httpx2
 from mcp.client import Client
 from mcp.client.streamable_http import streamable_http_client
 import psycopg
-from tabby_ledger import ahead_api, api, assistants, insights, people
+from tabby_ledger import ahead_api, api, assistants, briefing, insights, people
 from .support import IST, card, mail, upi
 from .test_api import PASSWORD, WebCase
 
@@ -69,6 +69,13 @@ class Keys(KeyCase):
         for path in ('today', 'lists', 'settings', 'entries?month=2026-12', 'assistants', 'groups', 'ahead', 'limits', 'backups'):
             self.assertEqual(self.browser().get('/api/' + path, headers=head).status_code, 401, path)
         self.assertEqual(self.browser().post('/api/assistants', headers=head, json=dict(name='x', detail='totals', days=1)).status_code, 401)
+
+    def test_the_briefing_key_and_this_one_do_not_open_each_others_door(self):
+        ours, theirs = self.key(), briefing.make_key(self.db, self.asha)
+        def got(path, key):
+            return self.browser().get(path, headers={'Authorization': 'Bearer ' + key}).status_code
+        self.assertEqual([got('/api/v1/overview', ours), got('/api/briefing', theirs)], [200, 200])
+        self.assertEqual([got('/api/v1/overview', theirs), got('/api/briefing', ours)], [401, 401])
 
     def test_a_key_ends(self):
         def dead(key):

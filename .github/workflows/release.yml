@@ -91,5 +91,11 @@ jobs:
           cp ledger/.env.example files/env.example  # GitHub does not keep names that begin with a dot
           awk -v v="$version" 'index($0, "## [" v "]") == 1 {on=1; next} on && /^## \[/ {exit} on {print}' CHANGELOG.md > notes.md
           printf '\n**Image:** `%s`\n' "$pin" >> notes.md
-          gh release create "$GITHUB_REF_NAME" files/* --title "tabbyTally $GITHUB_REF_NAME" --notes-file notes.md --verify-tag
+          # A tag made on GitHub's releases page comes with a release already. Then that one gets the files and the notes.
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" files/* --clobber
+            gh release edit "$GITHUB_REF_NAME" --title "tabbyTally $GITHUB_REF_NAME" --notes-file notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" files/* --title "tabbyTally $GITHUB_REF_NAME" --notes-file notes.md --verify-tag
+          fi
           printf '### %s published\n\n```yaml\nimage: %s\n```\n' "$GITHUB_REF_NAME" "$pin" >> "$GITHUB_STEP_SUMMARY"

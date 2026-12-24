@@ -2160,7 +2160,51 @@ published version to the next, because there is only one.
 23 December 2026, after one more full check. Merge it; push the tag `v0.1.0`; make the package
 public once. Then the stack for a node can be written.
 
-## 40. Assistants can read the ledger: an MCP server and an API — 23 December 2026
+## 40. Numbers for luwak's morning briefing — 24 December 2026
+
+**Done when:** a briefing key gets 200 on `/api/briefing` and 401 on `/api/entries`, and the
+numbers are the ones on the pages. The owner's assistant, luwak, asked for this in section 9 of
+its `docs/INTEGRATIONS.md`.
+
+**What changed**
+
+- *One read-only page.* `GET /api/briefing`, in `briefing.py`. It calls the same code as the
+  Ahead and Limits pages, so the numbers cannot drift apart.
+- *A key of its own.* `people.sh briefing-key NAME` prints it once. The database keeps a
+  fingerprint (migration 005). A new key replaces the old one; `--off` and `lock` stop it.
+- *Two settings for a server.* `ALSO_CALLED` lets a container next to the app, such as luwak,
+  use its container name. `BACKUPS_BY` says who else makes the copies, so that Today does not
+  say "Your records are not backed up" where the fleet's own backup does it.
+- *The release job accepts a tag made on GitHub's releases page.* Such a tag brings a release
+  with it, and the job would have failed at its last step, trying to make a second one.
+- *A test that broke with the calendar.* `test_one_time_paid_changed_and_undone` failed from 24
+  December on `main` too, because it marked a payment as made the day before the database's
+  clock said the plan was typed in. The test now sets that moment itself. The app was right.
+
+**Decisions, open to change**
+
+- One field more than luwak asked for: `every` on a limit, because 3,000 a week and 3,000 a
+  year read very differently.
+- A limit's `spent` is for its own week, month or year, not the weekly share on the page.
+- Late items stay in `due` until they are paid or skipped. Money coming in is left out.
+- With several balances typed, `balance` is all of them together, on the careful line.
+- `needs_look` counts emails only. `mail_fresh` is `null` when no mailbox is connected.
+
+**Evidence.** 24 December 2026, made-up data only. The six new tests pass, and so do the web,
+ahead, people, worker and sign-in suites. The image was built and started with `compose.yaml`;
+a key made with `people.sh` got 200 on the briefing and 401 on entries and today. The release
+trial (start, copy, restore) passed. The four services used about 180 MB together, empty.
+
+**How to undo.** `git revert` before the release. After it, going back needs a copy of the
+database from before migration 005. To stop only the access: `people.sh briefing-key NAME --off`.
+
+**Not checked.** A real mailbox. The mail reader's own suite and the browser visits could not
+run where this was written, because Debian's package servers were blocked; GitHub runs them.
+
+**Where we stopped / next step, by the owner:** merge, push the tag `v0.1.0`, then the stack in
+`purrbrews-containers`.
+
+## 41. Assistants can read the ledger: an MCP server and an API — 23 December 2026
 
 **Done when:** a person can make a key, give it to an MCP client, and get answers about their own
 ledger, with no way to change it or to see anyone else's. The owner asked: "can we build an mcp
@@ -2172,7 +2216,7 @@ servers and apis that can read tabbytally's data and make inferences?"
   balance_ahead. The database does the sums; the model only has to explain them.
 - *Two ways in.* `/mcp` (Streamable HTTP, no sessions) and `/api/v1`. Both are made from the same
   functions, including their parameters, in `assistants.py`.
-- *Keys.* Migration 005 and Settings, Assistants. A key belongs to one person, reads totals only or
+- *Keys.* Migration 006 and Settings, Assistants. A key belongs to one person, reads totals only or
   single payments too, and ends after a year at most. Only its fingerprint is stored.
 - *Read-only twice over.* There is no question that writes, and each runs in a transaction that
   PostgreSQL keeps read-only, under the same row rules as the pages.
@@ -2192,11 +2236,19 @@ talks to the running app in the current and the older protocol and gets the same
 two people asking at the same time never mix; writes are refused by PostgreSQL. The browser visit
 makes, uses and removes a key without faults, and the image trial passes.
 
-**How to undo.** Migration 005 means that older code refuses to start on this database. Before
+**How to undo.** Migration 006 means that older code refuses to start on this database. Before
 updating, make a copy with `backup.sh`; to go back, restore it. To only close the door, remove the keys.
 
 **Not checked.** A real assistant, on real or made-up records. Traefik or Authelia in front of `/mcp`:
 a proxy that asks for a sign-in there would turn every key away.
 
-**Where we stopped / next step:** local branch, not pushed. The owner decides whether to push it, and
-whether it belongs in 0.1.0 or a later version.
+**Together with section 40.** Both changes were written on the same day and each brought a migration 005.
+This one became 006 before it ran on any real database, and both go into 0.1.0, which had not been
+published. An assistant's key does not open the briefing, and the briefing key opens no question.
+On 24 December 2026 the two together passed 279 tests, the browser visit and the image trial. The image
+also ran from the fleet's stack file (`purrbrews-containers`, branch `claude/tabbytally-stack`), with
+Docker volumes in place of the node's folders: `/mcp` and `/api/v1` answered under the site's name and
+the container's name, and each key opened only its own door. Traefik was not part of that.
+
+**Where we stopped / next step, by the owner:** merge, and push the tag `v0.1.0`. That publishes the image
+which the stack in `purrbrews-containers` runs.
