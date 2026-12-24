@@ -4,6 +4,22 @@ Releases of tabbyTally. Each one is an image, `ghcr.io/purrmonster/tabbytally:<v
 `.github/workflows/release.yml` from a `v<version>` tag, with a Compose file that starts it. The reasons behind every
 change are in the [runbook](docs/processing/RUNBOOK.md).
 
+## [0.2.0] - unreleased
+
+- **Payments are matched to order and receipt emails by amount and time,** across all of a person's mailboxes, then named and
+  sorted. It happens only when one email and one payment fit each other. The payment shows which email was used, and "This
+  email is about something else" takes the match off.
+- **Transfers between a person's own accounts** are recognised by the bank reference, or by amount and time.
+- **Well-known shops are on the sender list** (food, groceries, rides, shopping, medicine, travel, and two payment services).
+  Each can be switched off under Settings, Senders. Personal mail is still never opened.
+- A shop's category comes from what the person chose for it before, or from their only category that fits, such as "Eating out"
+  for Swiggy. If there is none, the payment gets the shop's name and stays in To sort.
+- The history of a payment no longer shows a meaningless "category from T to o" where it was added.
+
+Updating adds the shops for people who are already there, fetches those shops' earlier emails back to each mailbox's start
+date, and goes over the payments still to sort. Names and categories a person chose stay, and so do senders they switched off.
+The update runs migration 008, after which 0.1.1 no longer starts on the same database, so make a copy first.
+
 ## [0.1.1] - 2026-12-24
 
 - **A mailbox is tried before it is saved.** "Check connection" signs in, opens the folder without changing it, and shows how

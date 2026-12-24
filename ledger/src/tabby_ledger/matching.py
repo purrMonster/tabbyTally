@@ -1,0 +1,200 @@
+"""Explains payments by amount and time: with a shop's email, or as a move between a person's own accounts.
+
+A wrong match is worse than a missing one, so both sides must fit each other and nothing else."""
+from datetime import timedelta
+import re
+
+from . import books, reading, shops
+from .database import record
+
+# The bank names the shop: the email may come somewhat before, or days after when it is about a delivery.
+NAMED = timedelta(hours=-3), timedelta(days=3)
+# The bank names somebody else, such as a driver: only an email at the same moment counts, and only once
+# there has been time for every bank alert to arrive.
+UNNAMED = timedelta(minutes=-20), timedelta(minutes=60)
+SETTLED = timedelta(hours=3)
+MOVE = timedelta(minutes=10)
+
+# The time of a payment is the bank's own, or that of the first alert when it came the same day.
+PAYMENTS = """SELECT e.id,e.kind,e.happened_on,e.payee_id,e.payee_text,e.reference,p.name AS payee,a.id AS account_id,a.kind AS account_kind,l.paise,
+  c.id AS category_id,c.name AS category,c.kind AS category_kind,c.to_sort,coalesce(e.happened_at,(SELECT min(coalesce(m.message_date,m.internal_date))
+   FROM ledger.evidence v JOIN imap_receiver.emails m ON m.id=v.email_id WHERE v.entry_id=e.id
+   AND (coalesce(m.message_date,m.internal_date) AT TIME ZONE 'Asia/Kolkata')::date=e.happened_on)) AS at,
+  EXISTS (SELECT 1 FROM ledger.receipts r WHERE r.entry_id=e.id) AS explained,
+  EXISTS (SELECT 1 FROM ledger.own_moves o WHERE NOT o.refused AND e.id IN (o.out_id,o.in_id)) AS paired
+ FROM ledger.entries e JOIN ledger.postings l ON l.entry_id=e.id AND l.account_id IS NOT NULL JOIN ledger.accounts a ON a.id=l.account_id
+ JOIN ledger.postings o ON o.entry_id=e.id AND o.category_id IS NOT NULL JOIN ledger.categories c ON c.id=o.category_id
+ LEFT JOIN ledger.payees p ON p.id=e.payee_id
+ WHERE e.person_id=%s AND e.state IN ('seen','confirmed') AND e.happened_on>=%s
+ AND (SELECT count(*) FROM ledger.postings n WHERE n.entry_id=e.id)=2"""
+
+
+def fitting_category(db, person_id, payee, kind):
+    """What the person chose for this shop before, or their only category that fits the kind of shop."""
+    if payee and payee['category_id']:
+        return db.execute('SELECT id,name FROM ledger.categories WHERE id=%s AND NOT to_sort', (payee['category_id'],)).fetchone()
+    if kind not in shops.KINDS:
+        return None
+    rows = db.execute("""SELECT id,name FROM ledger.categories WHERE kind='spending' AND NOT to_sort AND name ~* %s
+        AND (person_id=%s OR group_id IN (SELECT group_id FROM ledger.group_members WHERE person_id=%s AND joined_at IS NOT NULL)) LIMIT 2""",
+                      (shops.KINDS[kind], person_id, person_id)).fetchall()
+    return rows[0] if len(rows) == 1 else None
+
+
+def move_to(db, person_id, entry_id, category_id):
+    old = db.execute('DELETE FROM ledger.postings WHERE entry_id=%s AND category_id IS NOT NULL RETURNING paise', (entry_id,)).fetchone()
+    db.execute('INSERT INTO ledger.postings(entry_id,person_id,category_id,paise) VALUES (%s,%s,%s,%s)', (entry_id, person_id, category_id, old['paise']))
+    db.execute('UPDATE ledger.entries SET updated_at=now() WHERE id=%s', (entry_id,))
+
+
+def candidates(receipt, payments, now):
+    """The payments this email could be about."""
+    named, unnamed = [], []
+    for p in payments:
+        if p['paise'] >= 0 or -p['paise'] not in receipt['amounts'] or p['kind'] not in ('purchase', 'transfer') or p['paired']:
+            continue
+        said = f"{p['payee_text']} {p['payee'] or ''}"
+        after = receipt['arrived'] - p['at'] if p['at'] else None
+        if shops.names(receipt['shop'], said):
+            days = (reading.local(receipt['arrived']).date() - p['happened_on']).days
+            if NAMED[0] <= after <= NAMED[1] if after is not None else 0 <= days <= 3:
+                named.append(p)
+        elif after is not None and UNNAMED[0] <= after <= UNNAMED[1] and not shops.other_shop(receipt['shop'], said):
+            unnamed.append(p)
+    return named or (unnamed if now - receipt['arrived'] >= SETTLED else [])
+
+
+def explain(db, person_id, receipt, payment):
+    """Links the email, and names and sorts the payment if nobody has done so."""
+    category = None
+    payee_id = payment['payee_id']
+    payee = db.execute('SELECT id,category_id FROM ledger.payees WHERE person_id=%s AND name=%s', (person_id, receipt['shop'])).fetchone()
+    if payment['to_sort']:
+        category = fitting_category(db, person_id, payee, receipt['kind'])
+        if not payee_id:
+            payee_id = payee['id'] if payee else db.execute('INSERT INTO ledger.payees(person_id,name) VALUES (%s,%s) RETURNING id',
+                                                            (person_id, receipt['shop'])).fetchone()['id']
+            db.execute('UPDATE ledger.entries SET payee_id=%s,updated_at=now() WHERE id=%s', (payee_id, payment['id']))
+        if category:
+            move_to(db, person_id, payment['id'], category['id'])
+    done = bool(category) or not payment['to_sort']
+    db.execute('UPDATE ledger.receipts SET entry_id=%s,category_id=%s,sorted=%s WHERE email_id=%s',
+               (payment['id'], category['id'] if category else None, done, receipt['email_id']))
+    if not receipt['entry_id'] or category:
+        record(db, person_id, 'rules', 'entry_matched', payment['id'], shop=receipt['shop'], email=str(receipt['email_id']),
+               **(dict(category=[payment['category'], category['name']]) if category else {}))
+
+
+def match_receipts(db, person_id, payments, now):
+    open_ones = db.execute('SELECT * FROM ledger.receipts WHERE person_id=%s AND entry_id IS NULL AND NOT refused', (person_id,)).fetchall()
+    fits, by_payment = {}, {}
+    for r in open_ones:
+        found = candidates(r, payments, now)
+        if len(found) == 1:
+            fits[r['email_id']] = found[0]
+        for p in found:
+            by_payment.setdefault(p['id'], []).append(r)
+    count = 0
+    for payment_id, rows in by_payment.items():
+        # A payment service writes about the same order as the shop itself. The shop knows better.
+        rows = [r for r in rows if r['kind'] != 'carrier'] or rows
+        if len({r['shop'] for r in rows}) != 1:
+            continue
+        mine = [r for r in rows if r['email_id'] in fits]
+        payment = fits[mine[0]['email_id']] if mine else None
+        if not payment or payment['explained']:
+            continue
+        # An order and its delivery are two emails about one payment. The first one sorts it.
+        for i, r in enumerate(sorted(mine, key=lambda r: r['arrived'])):
+            explain(db, person_id, r, payment if i == 0 else payment | {'to_sort': False})
+        count += 1
+    return count
+
+
+def sort_later(db, person_id, payments):
+    """A payment whose shop was known but not its category, after the person has chosen one for that shop."""
+    waiting = {p['id']: p for p in payments if p['to_sort'] and p['explained']}
+    count = 0
+    for r in db.execute('SELECT * FROM ledger.receipts WHERE person_id=%s AND entry_id=ANY(%s) AND NOT sorted ORDER BY arrived',
+                        (person_id, list(waiting))).fetchall():
+        payee = db.execute('SELECT id,category_id FROM ledger.payees WHERE person_id=%s AND name=%s', (person_id, r['shop'])).fetchone()
+        if r['entry_id'] in waiting and fitting_category(db, person_id, payee, r['kind']):
+            explain(db, person_id, r, waiting.pop(r['entry_id']))
+            count += 1
+    return count
+
+
+def match_moves(db, person_id, payments):
+    refused = {(r['out_id'], r['in_id']) for r in db.execute('SELECT out_id,in_id FROM ledger.own_moves WHERE person_id=%s AND refused', (person_id,)).fetchall()}
+    # Only what nobody has explained: unsorted, or already known as a move with its other side missing.
+    free = [p for p in payments if not p['explained'] and not p['paired'] and p['account_kind'] != 'loan' and p['kind'] != 'cash'
+            and (p['to_sort'] or p['category'] == books.MOVES)]
+    pairs = []
+    for out in (p for p in free if p['paise'] < 0):
+        for into in (p for p in free if p['paise'] == -out['paise'] and p['account_id'] != out['account_id'] and p['kind'] != 'refund'):
+            if (out['id'], into['id']) in refused:
+                continue
+            same = out['reference'] and re.sub(r'\W', '', out['reference']) == re.sub(r'\W', '', into['reference'] or '')
+            if same or out['at'] and into['at'] and abs(out['at'] - into['at']) <= MOVE and not (out['reference'] and into['reference']):
+                pairs.append((out, into))
+    moves, count = books.category(db, books.MOVES), 0
+    for out, into in pairs:
+        if sum(o['id'] == out['id'] or i['id'] == into['id'] for o, i in pairs) != 1 or not (out['to_sort'] or into['to_sort']):
+            continue
+        db.execute('INSERT INTO ledger.own_moves(out_id,in_id,person_id) VALUES (%s,%s,%s)', (out['id'], into['id'], person_id))
+        for p, other in ((out, into), (into, out)):
+            if p['to_sort']:
+                move_to(db, person_id, p['id'], moves['id'])
+                record(db, person_id, 'rules', 'entry_paired', p['id'], other=str(other['id']), category=[p['category'], moves['name']])
+        count += 1
+    return count
+
+
+def run(db):
+    """Matches what is waiting, for everybody whose mail has all been read."""
+    counts = dict(receipts=0, moves=0)
+    for person in db.execute('SELECT id FROM ledger.people').fetchall():
+        with db.transaction():
+            if db.execute('SELECT ledger.mail_coming(%s) AS more', (person['id'],)).fetchone()['more']:
+                continue
+            # One order with changes made on the pages, which take the same lock when they write to the history.
+            db.execute('SELECT pg_advisory_xact_lock(734301)')
+            first = db.execute("""SELECT least((SELECT min(arrived) FROM ledger.receipts WHERE person_id=%s AND (entry_id IS NULL OR NOT sorted) AND NOT refused),
+                (SELECT min(e.happened_on)::timestamptz FROM ledger.entries e JOIN ledger.postings p ON p.entry_id=e.id JOIN ledger.categories c ON c.id=p.category_id
+                 WHERE e.person_id=%s AND c.to_sort)) AS day,now() AS now""", (person['id'], person['id'])).fetchone()
+            if not first['day']:
+                continue
+            since = first['day'].date() - timedelta(days=5)
+            read = lambda: db.execute(PAYMENTS, (person['id'], since)).fetchall()
+            counts['moves'] += match_moves(db, person['id'], read())
+            counts['receipts'] += match_receipts(db, person['id'], read(), first['now']) + sort_later(db, person['id'], read())
+    return {name: n for name, n in counts.items() if n}
+
+
+def undo_receipt(db, person_id, actor, entry_id, email_id):
+    row = db.execute("""UPDATE ledger.receipts r SET refused=true,entry_id=NULL FROM ledger.receipts old WHERE old.email_id=r.email_id
+        AND r.email_id=%s AND r.entry_id=%s RETURNING r.shop,r.category_id""", (email_id, entry_id)).fetchone()
+    if not row:
+        raise books.Refused('That email is not linked to this payment.')
+    # Only what the email changed goes back. A name or category the person chose afterwards stays.
+    db.execute("""UPDATE ledger.entries e SET payee_id=NULL,updated_at=now() FROM ledger.payees p WHERE e.id=%s AND p.id=e.payee_id AND p.name=%s
+        AND NOT EXISTS (SELECT 1 FROM ledger.receipts r WHERE r.entry_id=e.id)""", (entry_id, row['shop']))
+    back(db, person_id, entry_id, row['category_id'])
+    record(db, person_id, actor, 'match_refused', entry_id, shop=row['shop'])
+
+
+def undo_move(db, person_id, actor, entry_id):
+    row = db.execute('UPDATE ledger.own_moves SET refused=true WHERE %s IN (out_id,in_id) AND NOT refused RETURNING out_id,in_id', (entry_id,)).fetchone()
+    if not row:
+        raise books.Refused('That payment is not part of a transfer.')
+    for side in (row['out_id'], row['in_id']):
+        # A side the bank itself called a card payment or a withdrawal was never waiting to be sorted.
+        if db.execute('SELECT kind FROM ledger.entries WHERE id=%s', (side,)).fetchone()['kind'] not in ('card_payment', 'cash', 'loan_payment'):
+            back(db, person_id, side, books.category(db, books.MOVES)['id'])
+        record(db, person_id, actor, 'match_refused', side)
+
+
+def back(db, person_id, entry_id, category_id):
+    now = db.execute('SELECT category_id,paise FROM ledger.postings WHERE entry_id=%s AND category_id IS NOT NULL', (entry_id,)).fetchall()
+    if category_id and len(now) == 1 and now[0]['category_id'] == category_id:
+        move_to(db, person_id, entry_id, books.category(db, books.TO_SORT if now[0]['paise'] > 0 else books.IN_TO_SORT)['id'])

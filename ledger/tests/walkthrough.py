@@ -66,6 +66,9 @@ def mails():
     yield mail('Your OTP', '123456 is your OTP for a transaction of Rs. 500.00.', when=back(1, 9))
     yield mail('Autopay reminder', 'Rs. 649.00 will be debited from your account on 28-12-2026 for STREAMING.', when=back(2, 9))
     yield mail('Payment received', 'You paid Rs. 120.00', sender='billing@paywallet.example', name='Pay Wallet', when=back(1, 10))
+    yield mail(*upi('486.00', 'swiggy.stores@okbank (SWIGGY)', short(1), '700000000501'), when=back(1, 13))
+    yield mail('Your Swiggy order was delivered', 'Item total Rs. 520.00\nDiscount Rs. 80.00\nDelivery fee Rs. 46.00\nOrder Total: Rs. 486.00', sender='noreply@swiggy.in', name='Swiggy',
+               when=back(1, 14), checks='purelymail.com; dkim=pass header.d=swiggy.in; dmarc=pass header.from=swiggy.in')
     yield mail('Dinner on Friday?', 'private words', sender='friend@gmail.com', name='A Friend', when=back(1, 20))
 
 
@@ -228,6 +231,14 @@ def main():
             for hidden in ('Dinner on Friday', 'A Friend'):
                 expect(page.get_by_text(hidden)).to_have_count(0)
             tour.look('today')
+            ordered = page.locator('.row', has_text='Swiggy')
+            expect(ordered).to_contain_text('Eating out', timeout=90000)
+            ordered.click()
+            expect(page.get_by_text('Matched by amount and time: Swiggy')).to_be_visible()
+            expect(page.locator('.history li').first).not_to_contain_text('category from')
+            page.get_by_role('button', name='This email is about something else').scroll_into_view_if_needed()
+            tour.look('matched-to-an-order')
+            page.keyboard.press('Escape')
             page.get_by_role('link', name='Settings').first.click()
             page.get_by_role('link', name='Accounts and cards').click()
             page.get_by_role('button', name='HDFC Bank card 8888').click()

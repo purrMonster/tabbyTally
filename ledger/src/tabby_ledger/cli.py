@@ -38,6 +38,7 @@ def set_up(db):
     reader_admin.provision()
     print(json.dumps(dict(event='ready', migrations_applied=database.migrate(db))))
     admin.provision(db, KEYS / 'worker/database', KEYS / 'web/database')
+    people.add_new_senders(db)
 
 
 def first_link(db):

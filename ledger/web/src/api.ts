@@ -36,7 +36,8 @@ export type Settings = { mailboxes: Mailbox[]; unlisted: Unlisted[]; senders: { 
 export type Hello = { me: Person | null; records_start: string; colors: string[]; ways: { password: boolean; oidc: string | null } }
 export type Detail = {
   entry: Entry; lines: { name: string; is_account: boolean; paise: number }[]
-  proof: { email_id: string; rule: string; inferred: string[] | null; subject: string; sender: string; arrived: string }[]
+  proof: { email_id: string; rule: string; inferred: string[] | null; subject: string; sender: string; arrived: string; shop?: string }[]
+  move: Entry | null
   history: { at: string; actor: string; action: string; detail: Record<string, unknown> }[]
 }
 export type Plan = {
@@ -116,7 +117,7 @@ export const REASONS: Record<string, string> = {
   sender_not_checked: 'Your mail provider did not confirm the sender', sender_check_failed: 'This did not come from the bank it names',
   date_unclear: 'The date is unclear', date_far_from_email: 'The date does not fit the email', body_unavailable: 'The email has no text',
   input_incomplete: 'The email is too long to read', capture_incomplete: 'The email could not be read in full', input_invalid: 'The email has broken text',
-  program_error: 'The app stumbled on this one', account_deleted: 'About an account you deleted', code: 'One-time codes', no_amount: 'No amount in the email', failed_payment: 'Payments that failed',
+  program_error: 'The app stumbled on this one', account_deleted: 'About an account you deleted', receipt: 'Orders and receipts', shop: 'Other emails from shops', code: 'One-time codes', no_amount: 'No amount in the email', failed_payment: 'Payments that failed',
   coming_up: 'Payments still to come', statement: 'Statements', notice_or_offer: 'Notices and offers', not_a_payment: 'You said it is not a payment',
   started_not_finished: 'Transfers started, not finished',
 }

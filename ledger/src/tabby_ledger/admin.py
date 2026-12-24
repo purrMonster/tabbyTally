@@ -6,7 +6,8 @@ from psycopg import sql
 READER, WORKER, WEB = 'imap_receiver_runtime', 'tabby_worker', 'tabby_web'
 OWNED = ('ledger.accounts', 'ledger.account_numbers', 'ledger.payees', 'ledger.payee_keys', 'ledger.entries',
          'ledger.postings', 'ledger.email_results', 'ledger.evidence', 'ledger.audit', 'mailroom.mailboxes',
-         'mailroom.senders', 'mailroom.unlisted_senders', 'ledger.deleted_numbers', 'ledger.categories', 'ledger.group_members')
+         'mailroom.senders', 'mailroom.unlisted_senders', 'ledger.deleted_numbers', 'ledger.receipts',
+         'ledger.own_moves', 'ledger.categories', 'ledger.group_members')
 
 
 def login(db, role, password_file):
@@ -67,6 +68,12 @@ def provision(db, worker_password_file, web_password_file):
         db.execute(f'GRANT SELECT ON ledger.deleted_numbers TO {WORKER}')
         db.execute(f'GRANT INSERT ON ledger.accounts,ledger.account_numbers TO {WORKER}')
         db.execute(f'GRANT SELECT,INSERT ON ledger.entries,ledger.postings,ledger.evidence TO {WORKER}')
+        # Matching names and sorts what is still to sort. Amounts, days and accounts stay out of its reach.
+        db.execute(f'GRANT UPDATE(payee_id,updated_at) ON ledger.entries TO {WORKER}')
+        db.execute(f'GRANT DELETE ON ledger.postings TO {WORKER}')
+        db.execute(f'GRANT INSERT ON ledger.payees TO {WORKER}')
+        db.execute(f'GRANT SELECT,INSERT,UPDATE ON ledger.receipts,ledger.own_moves TO {WORKER}')
+        db.execute(f'GRANT EXECUTE ON FUNCTION ledger.mail_coming(uuid) TO {WORKER}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE,DELETE ON ledger.email_results TO {WORKER}')
         for table in OWNED:
             if table not in ('mailroom.unlisted_senders', 'ledger.audit'):
@@ -89,6 +96,8 @@ def provision(db, worker_password_file, web_password_file):
         db.execute(f'GRANT SELECT,INSERT,UPDATE ON ledger.plans,ledger.plan_marks TO {WEB}')
         db.execute(f'GRANT SELECT,DELETE ON ledger.deleted_numbers TO {WEB}')
         db.execute(f'GRANT SELECT,INSERT ON ledger.balances TO {WEB}')
+        db.execute(f'GRANT SELECT,UPDATE(entry_id,refused) ON ledger.receipts TO {WEB}')
+        db.execute(f'GRANT SELECT,UPDATE(refused) ON ledger.own_moves TO {WEB}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE,DELETE ON ledger.limits,ledger.limit_categories TO {WEB}')
         db.execute(f'GRANT SELECT ON ledger.backups,ledger.briefing_keys TO {WEB}')
         # The fingerprint of a key can be written but not read back, and nothing about a key can be changed.

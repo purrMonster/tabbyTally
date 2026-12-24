@@ -41,10 +41,11 @@ export function ShowEmail({ id, label = 'Show the email' }: { id: string; label?
   return <div><button type="button" className="plain" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide the email' : label}</button>{open && <EmailText id={id} />}</div>
 }
 
-const ACTIONS: Record<string, string> = { entry_added: 'Added', entry_changed: 'Changed', entry_removed: 'Removed', entry_put_back: 'Put back' }
+const ACTIONS: Record<string, string> = { entry_added: 'Added', entry_changed: 'Changed', entry_removed: 'Removed', entry_put_back: 'Put back',
+  entry_matched: 'Matched to an email', entry_paired: 'Matched as a transfer', match_refused: 'Match taken off' }
 function said(detail: Record<string, unknown>) {
-  const change = (name: string) => { const pair = detail[name] as string[] | undefined; return pair && `${name} from “${pair[0] || 'empty'}” to “${pair[1] || 'empty'}”` }
-  return [change('category'), typeof detail.payee === 'string' && `name to “${detail.payee}”`, change('note'), detail.remembered === true && 'remembered for next time',
+  const change = (name: string) => { const pair = detail[name]; return Array.isArray(pair) && `${name} from “${pair[0] || 'empty'}” to “${pair[1] || 'empty'}”` }
+  return [typeof detail.shop === 'string' && detail.shop, change('category'), typeof detail.payee === 'string' && `name to “${detail.payee}”`, change('note'), detail.remembered === true && 'remembered for next time',
     typeof detail.reason === 'string' && detail.reason].filter(Boolean).join(', ')
 }
 
@@ -55,7 +56,7 @@ export function EntrySheet({ id, lists, onClose, onChange }: { id: string; lists
 }
 
 function EntryForm({ detail, lists, onClose, onChange }: { detail: Detail; lists: Lists; onClose: () => void; onChange: () => void }) {
-  const { entry, lines, proof, history } = detail
+  const { entry, lines, proof, move, history } = detail
   const [payee, setPayee] = useState(entry.payee)
   const [category, setCategory] = useState(entry.category_id ?? '')
   const [note, setNote] = useState(entry.note)
@@ -70,6 +71,7 @@ function EntryForm({ detail, lists, onClose, onChange }: { detail: Detail; lists
     onChange()
     onClose()
   })
+  const undo = (path: string, body: unknown) => run(async () => { await call(`entries/${entry.id}/${path}`, body); onChange(); onClose() })
   return <>
     <p className="total"><span className={tone(entry)}>{amountOf(entry)}</span></p>
     <p className="quiet">{KINDS[entry.kind]} on {day(entry.happened_on)}{entry.happened_at && ` at ${time(entry.happened_at)}`}, {entry.account}</p>
@@ -92,8 +94,13 @@ function EntryForm({ detail, lists, onClose, onChange }: { detail: Detail; lists
     {proof.length ? proof.map((p) => <div key={p.email_id} className="proof">
       <p>{p.subject}<br /><small>{p.sender}, {moment(p.arrived)}</small></p>
       {p.inferred?.map((i) => <p key={i} className="quiet">Worked out by the app: {i}</p>)}
+      {p.shop && <p className="quiet">Matched by amount and time: {p.shop}</p>}
       <ShowEmail id={p.email_id} />
+      {p.shop && <button type="button" className="plain" disabled={busy} onClick={() => undo('not-this-email', { email_id: p.email_id })}>This email is about something else</button>}
     </div>) : <p className="quiet">Added by hand.</p>}
+    {move && <div className="proof"><p>The other side of this transfer<br /><small>{signed(move.paise ?? 0)}, {move.account}, {day(move.happened_on)}</small></p>
+      <p className="quiet">Matched by amount and time.</p>
+      <button type="button" className="plain" disabled={busy} onClick={() => undo('not-a-transfer', {})}>This is not a transfer</button></div>}
     {entry.reference && <p className="quiet">Bank reference {entry.reference}</p>}
     <h3>History</h3>
     <ul className="history">{history.map((h, i) => <li key={i}>
