@@ -92,6 +92,11 @@ class Rules:
             self.notice(address, name)
         return verdict is True
 
+    def progress(self, checked, waiting):
+        """What the person sees while a mailbox is read: how many emails were looked at, and how many are left."""
+        self.db.execute('UPDATE mailroom.mailboxes SET checked=coalesce(checked,0)+%s,waiting=%s WHERE mailbox_id=%s',
+                        (checked, waiting, self.mailbox_id))
+
     def notice(self, address, name):
         domain = address.rpartition('@')[2]
         if domain in PERSONAL or not (MONEY.search(address) or MONEY.search(name)):
@@ -128,10 +133,17 @@ def prepare(db, client, target, rules, response_number, error):
     """Start, or restart after the server renumbers, from the person's own start date.
 
     Returns what was done, or None when the saved position is still good."""
-    row = db.execute('SELECT uid_validity,initialized_at FROM imap_receiver.mailboxes WHERE id=%s',
-                     (target['id'],)).fetchone()
+    row = db.execute("""SELECT b.uid_validity,b.last_uid,b.initialized_at,r.checked FROM imap_receiver.mailboxes b
+        JOIN mailroom.mailboxes r ON r.mailbox_id=b.id WHERE b.id=%s""", (target['id'],)).fetchone()
+    if not row:
+        raise error('Mailbox no longer exists.')
     validity, end = response_number(client, 'UIDVALIDITY'), response_number(client, 'UIDNEXT') - 1
     if row['initialized_at'] is not None and row['uid_validity'] == validity:
+        if row['checked'] is None:
+            # Read before the app kept count.
+            uids = search(client, error, 'SINCE', imap_date(rules.start_date))
+            done = sum(uid <= row['last_uid'] for uid in uids)
+            rules.progress(done, len(uids) - done)
         return None
     uids = search(client, error, 'SINCE', imap_date(rules.start_date))
     last = min(uids) - 1 if uids else end
@@ -139,6 +151,7 @@ def prepare(db, client, target, rules, response_number, error):
         db.execute("""UPDATE imap_receiver.mailboxes SET uid_validity=%s,last_uid=%s,
             initialized_at=coalesce(initialized_at,now()),last_error_code=NULL WHERE id=%s""",
                    (validity, last, target['id']))
+        db.execute('UPDATE mailroom.mailboxes SET checked=0,waiting=%s WHERE mailbox_id=%s', (len(uids), target['id']))
         # Everything since the start date is about to be read with today's list, which covers older requests.
         db.execute('UPDATE mailroom.look_backs SET done_at=now() WHERE mailbox_id=%s AND done_at IS NULL', (target['id'],))
     # After renumbering, mail already held is recognised by its fingerprint, so reading it twice is harmless.

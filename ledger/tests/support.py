@@ -65,8 +65,12 @@ class DatabaseCase(unittest.TestCase):
         with database.connect() as db:
             reader_migrate.migrate(db)
             reader_admin.provision()
-            database.migrate(db)
-            admin.provision(db, root / 'worker', root / 'web')
+            cls.upgrade(db)
+
+    @classmethod
+    def upgrade(cls, db):
+        database.migrate(db)
+        admin.provision(db, cls.root / 'worker', cls.root / 'web')
 
     @classmethod
     def tearDownClass(cls):

@@ -1,8 +1,8 @@
 import type { Icon } from '@phosphor-icons/react'
-import { useState } from 'react'
-import { boxState, call, day, type Account, type Category, type Group, type Groups, type Hello, type Lists, type Mailbox, type Settings } from './api'
+import { useEffect, useState } from 'react'
+import { boxState, call, day, reading, type Account, type Category, type Group, type Groups, type Hello, type Lists, type MailCheck, type Mailbox, type Settings } from './api'
 import { Assistants } from './assistants'
-import { Bank, CaretLeft, CaretRight, CategoryIcon, ClockCounterClockwise, CreditCard, EnvelopeSimple, Gauge, Robot, Tag, UsersThree } from './icons'
+import { Bank, CaretLeft, CaretRight, CategoryIcon, ClockCounterClockwise, CreditCard, EnvelopeSimple, Gauge, Robot, SyncBadge, Tag, UsersThree } from './icons'
 import { BackupSettings, LimitSettings } from './limits'
 import { UnlistedSenders } from './pages'
 import { PeopleAndGroups } from './people'
@@ -14,10 +14,14 @@ const BANKS = ['HDFC Bank', 'ICICI Bank', 'Axis Bank', 'State Bank of India', 'S
 
 function AddMailbox({ onDone }: { onDone: () => void }) {
   const [form, setForm] = useState({ username: '', password: '', host: HOSTS[0]![0], other: '', folder: 'INBOX', since: new Date().toLocaleDateString('en-CA').slice(0, 7) + '-01' })
-  const set = (part: Partial<typeof form>) => setForm({ ...form, ...part })
+  const [found, setFound] = useState<MailCheck>()
+  // What was checked is what gets saved, so any change asks for a new check.
+  const set = (part: Partial<typeof form>) => { setForm({ ...form, ...part }); setFound(undefined) }
   const { busy, error, run } = useAction()
+  const box = { username: form.username, password: form.password, host: form.host || form.other, folder: form.folder, since: form.since }
   return <form autoComplete="off" onSubmit={submit(async () => {
-    if (await run(async () => call('mailboxes', { username: form.username, password: form.password, host: form.host || form.other, folder: form.folder, since: form.since }))) {
+    if (!found) await run(async () => setFound(await call<MailCheck>('mailboxes/check', box)))
+    else if (await run(async () => call('mailboxes', box))) {
       set({ username: '', password: '' })
       onDone()
     }
@@ -27,32 +31,50 @@ function AddMailbox({ onDone }: { onDone: () => void }) {
       <input id={id} aria-describedby={hint} required placeholder="imap.example.com" value={form.other} onChange={(e) => set({ other: e.target.value })} />}</Field>}
     <Field label="Email address">{(id) => <input id={id} type="email" required autoComplete="off" value={form.username} onChange={(e) => set({ username: e.target.value })} />}</Field>
     <Field label={form.host === 'imap.gmail.com' ? 'App password' : 'Mailbox password'} hint={form.host === 'imap.gmail.com'
-      ? 'Google needs an app password here, not your normal one. Make it at myaccount.google.com/apppasswords.' : 'Kept encrypted on this Mac. This page can never show it again.'}>{(id, hint) =>
+      ? 'Google needs an app password here, not your normal one. Make it at myaccount.google.com/apppasswords.' : 'Kept encrypted. This page can never show it again.'}>{(id, hint) =>
       <input id={id} aria-describedby={hint} type="password" required autoComplete="new-password" value={form.password} onChange={(e) => set({ password: e.target.value })} />}</Field>
     <Field label="Read mail from" hint="Earlier emails are left alone.">{(id, hint) => <input id={id} aria-describedby={hint} type="date" required value={form.since} onChange={(e) => set({ since: e.target.value })} />}</Field>
     <Problem>{error}</Problem>
-    <button className="main" disabled={busy}>Connect</button>
+    {found && <div role="status"><p><b>The connection works.</b> Nothing is saved yet.</p>
+      <Counts rows={[['Signed in to', found.host], [`Emails in ${found.folder}`, found.total], [`Emails since ${day(found.since)}`, found.found]]} />
+      <p className="quiet">After you save, the app looks at who sent each of those {found.found} and opens only the ones from senders on your list.</p></div>}
+    <button className="main" disabled={busy}>{found ? busy ? 'Saving…' : 'Save and start reading' : busy ? 'Checking the connection…' : 'Check connection'}</button>
   </form>
 }
 
+const plural = (n: number, word: string) => `${n.toLocaleString('en-IN')} ${word}${n === 1 ? '' : 's'}`
+
+function Counts({ rows }: { rows: [string, string | number][] }) {
+  return <dl className="counts">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{typeof value === 'number' ? value.toLocaleString('en-IN') : value}</dd></div>)}</dl>
+}
+
 function MailboxCard({ box, onDone }: { box: Mailbox; onDone: () => void }) {
-  const [asking, setAsking] = useState<'password' | 'disconnect'>()
+  const [asking, setAsking] = useState<'password' | 'disconnect' | 'purge'>()
+  const [size, setSize] = useState<{ emails: number; payments: number }>()
   const [password, setPassword] = useState('')
   const { busy, error, run } = useAction()
   const act = (path: string, body = {}) => run(async () => { await call(`mailboxes/${box.id}/${path}`, body); setAsking(undefined); setPassword(''); onDone() })
+  const askPurge = () => run(async () => { setSize(await call(`mailboxes/${box.id}/purge`)); setAsking('purge') })
   const state = boxState(box)
   return <li className="card pad">
-    <h3>{box.username}</h3><p className={state.tone === 'bad' ? 'problem' : 'quiet'}>{state.text}</p>
-    <p><small>{box.host}, reading from {day(box.start_date)}. {box.stored} {box.stored === 1 ? 'email' : 'emails'} kept.</small></p>
+    <h3 className="mailbox">{box.username}<SyncBadge sync={state.sync} /></h3><p className={state.sync === 'failed' ? 'problem' : 'quiet'}>{state.text}</p>
+    <p><small>{box.host}, reading from {day(box.start_date)}.</small></p>
+    {box.checked !== null && <Counts rows={[['Emails found', box.checked + (box.waiting ?? 0)], ['Checked', box.checked], ['From your senders, kept', box.stored],
+      ['Processed', box.filed], ['Payments', box.payments], ['Waiting for your answer', box.asking]]} />}
+    {box.checked !== null && box.checked > 0 && !box.waiting && !box.stored && <p>None of these emails came from a sender on your list. <a href="#/settings/senders">See the senders</a></p>}
     <Problem>{error}</Problem>
     {asking === 'password' ? <form onSubmit={submit(() => act('password', { password }))}>
       <Field label="New mailbox password">{(id) => <input id={id} type="password" autoComplete="new-password" autoFocus required value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
-      <div className="actions"><button className="main" disabled={busy}>Save password</button><button type="button" onClick={() => setAsking(undefined)}>Cancel</button></div></form>
+      <div className="actions"><button className="main" disabled={busy}>{busy ? 'Checking the connection…' : 'Check and save'}</button><button type="button" onClick={() => setAsking(undefined)}>Cancel</button></div></form>
       : asking === 'disconnect' ? <><p>The app forgets this mailbox’s password and stops reading it. Emails and entries it already has are kept.</p>
         <div className="actions"><button className="danger" disabled={busy} onClick={() => act('disconnect')}>Disconnect</button><button onClick={() => setAsking(undefined)}>Cancel</button></div></>
+      : asking === 'purge' && size ? <><p><b>This removes from the app:</b> the mailbox and its password, the {plural(size.emails, 'email')} it read from it, and {plural(size.payments, 'payment')} that came only from those emails, with your changes to them. It cannot be undone.</p>
+        <p>The emails in your real mailbox are not touched. The app’s history still lists that the payments were added, and older backups still hold them.</p>
+        <div className="actions"><button className="danger" disabled={busy} onClick={() => act('purge')}>Delete and purge</button><button onClick={() => setAsking(undefined)}>Cancel</button></div></>
         : <div className="actions"><button onClick={() => setAsking('password')}>{box.login_saved_at ? 'Change password' : 'Connect again'}</button>
           {box.login_saved_at && <><button disabled={busy} onClick={() => act(box.enabled ? 'pause' : 'resume')}>{box.enabled ? 'Pause' : 'Resume'}</button>
-            <button onClick={() => setAsking('disconnect')}>Disconnect</button></>}</div>}
+            <button onClick={() => setAsking('disconnect')}>Disconnect</button></>}
+          <button className="danger" disabled={busy} onClick={askPurge}>Delete and purge</button></div>}
   </li>
 }
 
@@ -80,9 +102,15 @@ function AccountSheet({ account: a, onClose, onDone }: { account: Account; onClo
   const [last4, setLast4] = useState('')
   const [product, setProduct] = useState<'account' | 'card' | 'loan'>(a.kind === 'card' ? 'card' : a.kind === 'loan' ? 'loan' : 'account')
   const { busy, error, run } = useAction()
+  const [name, setName] = useState(a.name)
+  const [size, setSize] = useState<{ payments: number; plans: number }>()
   const act = (path: string, body: unknown) => run(async () => { await call(path, body); onDone(); onClose() })
   return <Sheet title={a.name} onClose={onClose}>
     <p className="quiet">{a.bank}, {kindName(a.kind).toLowerCase()}{a.numbers.length > 0 && `, ending ${a.numbers.join(', ')}`}{a.closed && ', closed'}</p>
+    {a.found && <p>The app added this because a bank email named it. If it is a new number for a card you already have here, delete this one and add its number to that card.</p>}
+    <form onSubmit={submit(() => act(`accounts/${a.id}/name`, { name }))}>
+      <Field label="Name">{(id) => <input id={id} required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
+      <button disabled={busy || name.trim() === a.name}>Rename</button></form>
     <h3>Add a number</h3><p className="quiet">Use this when a card is replaced, so emails about either number land here.</p>
     <form onSubmit={submit(() => act(`accounts/${a.id}/numbers`, { last4, product }))}>
       <Field label="Last four digits">{(id) => <input id={id} inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required value={last4} onChange={(e) => setLast4(e.target.value)} />}</Field>
@@ -90,6 +118,9 @@ function AccountSheet({ account: a, onClose, onDone }: { account: Account; onClo
       <Problem>{error}</Problem><button className="main" disabled={busy}>Add number</button></form>
     <h3>{a.closed ? 'Closed' : 'No longer in use?'}</h3><p className="quiet">{a.closed ? 'It is hidden when you add entries.' : 'Its past entries stay. You can reopen it at any time.'}</p>
     <button disabled={busy} onClick={() => act(`accounts/${a.id}/closed`, { closed: !a.closed })}>{a.closed ? 'Reopen' : 'Mark closed'}</button>
+    <h3>Delete it</h3>{size ? <><p>This deletes the account{size.plans > 0 && `, its ${plural(size.plans, 'planned date')}`} and the {plural(size.payments, 'payment')} in it. New emails about it are ignored. If you add its number again, payments from its emails come back, without your changes.</p>
+      <div className="actions"><button className="danger" disabled={busy} onClick={() => act(`accounts/${a.id}/delete`, {})}>Delete account</button><button onClick={() => setSize(undefined)}>Cancel</button></div></>
+      : <button className="danger" disabled={busy} onClick={() => run(async () => setSize(await call(`accounts/${a.id}/delete`)))}>Delete account</button>}
   </Sheet>
 }
 
@@ -101,12 +132,12 @@ function Accounts({ lists, onDone }: { lists: Lists; onDone: () => void }) {
   const groups: [string, Account[]][] = [['Bank accounts and wallets', lists.accounts.filter((a) => !a.closed && !['card', 'loan'].includes(a.kind))], ['Cards', lists.accounts.filter((a) => !a.closed && a.kind === 'card')],
     ['Loans', lists.accounts.filter((a) => !a.closed && a.kind === 'loan')], ['Closed', lists.accounts.filter((a) => a.closed)]]
   return <>
-    <Heading title="Accounts and cards" action="Add an account" onAction={() => setAdding(true)}>The last four digits tell the app which account an email is about.</Heading>
+    <Heading title="Accounts and cards" action="Add an account" onAction={() => setAdding(true)}>The app adds an account when a bank email names one it does not know. The last four digits tell it which account an email is about.</Heading>
     {!lists.accounts.length && <p>No accounts yet.</p>}
     {groups.filter(([, rows]) => rows.length).map(([name, rows]) => <section key={name}><h3 className="group">{name}</h3>
       <ul className="card links">{rows.map((a) => <li key={a.id}><button className="link" onClick={() => setOpen(a)}>
         <span className="badge" aria-hidden="true">{a.kind === 'card' ? <CreditCard size={20} /> : <Bank size={20} />}</span>
-        <span><b>{a.name}</b><small>{a.bank}</small></span><span className="digits">{a.numbers.join(', ')}</span><CaretRight size={16} aria-hidden="true" /></button></li>)}</ul></section>)}
+        <span><b>{a.name}</b><small>{a.bank}{a.found && ', added from an email'}</small></span><span className="digits">{a.numbers.join(', ')}</span><CaretRight size={16} aria-hidden="true" /></button></li>)}</ul></section>)}
     {open && <AccountSheet account={open} onClose={() => setOpen(undefined)} onDone={onDone} />}
     {adding && <Sheet title="Add an account" onClose={() => setAdding(false)}><form onSubmit={submit(() => run(async () => { await call('accounts', { ...form, last4: form.last4 || null }); setForm({ name: '', bank: '', kind: 'bank', last4: '' }); setAdding(false); onDone() }))}>
       <Field label="Name">{(id) => <input id={id} required maxLength={80} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />}</Field>
@@ -156,10 +187,15 @@ const SECTIONS: [string, string, Icon][] = [['mailboxes', 'Mailboxes', EnvelopeS
 
 /** Wide screens show the list beside the chosen section. A phone shows the list first, then one section at a time. */
 export function SettingsPage({ section, hello, lists, reloadLists, reloadHello }: { section?: string; hello: Hello; lists: Lists; reloadLists: () => void; reloadHello: () => void }) {
-  const load = useLoad<Settings>('settings', 15)
+  const [following, setFollowing] = useState(false)
+  const load = useLoad<Settings>('settings', following ? 3 : 15)
+  const busy = !!load.data?.mailboxes.some(reading)
+  useEffect(() => setFollowing(busy), [busy])
   const done = () => { void load.reload(); reloadLists() }
   const chosen = SECTIONS.some(([key]) => key === section) ? section! : ''
   const show = chosen || 'mailboxes'
+  // An email may have added an account since the page was opened.
+  useEffect(() => { if (show === 'accounts') reloadLists() }, [show])
   return <div className={chosen ? 'settings inside' : 'settings'}>
     <h1>Settings</h1>
     <a className="back" href="#/settings"><CaretLeft size={18} weight="bold" aria-hidden="true" />Settings</a>

@@ -184,6 +184,17 @@ textarea { display: block; resize: vertical }
 .lot h4 { font-size: .875rem; font-weight: 600; color: var(--mut); margin: 16px 0 8px }
 .myself { display: flex; align-items: center; gap: 14px; margin-bottom: 16px }
 .myself small { display: block }
+h3.mailbox { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; overflow-wrap: anywhere }
+.sync { display: inline-flex; align-items: center; gap: 5px; font-size: .875rem; font-weight: 600; color: var(--mut); white-space: nowrap }
+.sync.syncing { color: var(--blue) }
+.sync.failed { color: var(--bad) }
+.sync.latest { color: var(--good) }
+.plainlist .sync { margin-left: 8px }
+.counts { margin: 12px 0; max-width: 420px }
+.counts div { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0 }
+.counts div + div { border-top: 1px solid var(--line) }
+.counts dt { color: var(--mut) }
+.counts dd { margin: 0; font-weight: 550; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; text-align: right }
 .plainlist + .actions { margin-top: 12px }
 .colors { border: 0; margin: 0 0 20px; padding: 0 }
 .colors div { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 4px }
@@ -271,6 +282,8 @@ dialog::backdrop { background: rgb(24 20 16 / .5) }
 @media (prefers-reduced-motion: no-preference) {
   .switch input::before { transition: transform .16s ease-out }
   .coat i { animation: grow .45s cubic-bezier(.2, .8, .2, 1) backwards }
+  .sync.syncing svg { animation: turn 1.6s linear infinite }
+  @keyframes turn { to { transform: rotate(360deg) } }
   @keyframes grow { from { transform: scaleY(0) } }
   dialog[open] { animation: arrive .24s ease-out }
   @keyframes arrive { from { transform: translateX(40px); opacity: 0 } }

@@ -4,6 +4,24 @@ Releases of tabbyTally. Each one is an image, `ghcr.io/purrmonster/tabbytally:<v
 `.github/workflows/release.yml` from a `v<version>` tag, with a Compose file that starts it. The reasons behind every
 change are in the [runbook](docs/processing/RUNBOOK.md).
 
+## [0.1.1] - 2026-12-24
+
+- **A mailbox is tried before it is saved.** "Check connection" signs in, opens the folder without changing it, and shows how
+  many emails there are. If the address, server or password is wrong, it says which and saves nothing. A changed password is
+  checked the same way.
+- **You can see how far the reading is.** Each mailbox shows how many emails were found, checked, kept and processed, how many
+  were payments, and how many wait for an answer. The page follows along while mail is being read.
+- **A sync icon next to each mailbox:** syncing, failed or latest, with a line that says what it is doing.
+- **Delete and purge** removes a mailbox, its password, the emails read from it and the payments that came only from them. It
+  says how many first. The real mailbox is not touched.
+- **Accounts and cards add themselves** when a checked bank email names one the app does not know. Each can be renamed or
+  deleted. A deleted one is not added again unless its number is.
+- Clearer messages when the mail server cannot be reached or the mail reader has stopped.
+
+Updating brings all of this to what is already there: existing mailboxes get their counts, and emails that waited for an
+unknown account add it. Nothing already recorded is changed. The update runs migration 007, after which 0.1.0 no longer starts
+on the same database, so make a copy first.
+
 ## [0.1.0] - 2026-12-24
 
 The first release. It has been tested with made-up people and mail only, and has not read a real mailbox yet. Versions stay

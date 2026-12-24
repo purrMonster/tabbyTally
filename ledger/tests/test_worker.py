@@ -56,19 +56,19 @@ class Filing(DatabaseCase):
         self.assertEqual(self.db.execute('SELECT foreign_minor,foreign_currency FROM ledger.entries').fetchone(),
                          dict(foreign_minor=2000, foreign_currency='USD'))
 
-    def test_unknown_account_asks_and_files_after_it_is_added(self):
-        email = self.receive(mail(*upi(last4='9999')))
-        worker.once(self.worker)
-        self.assertEqual(self.result(email)['reason'], 'account_not_known')
-        self.db.execute('INSERT INTO ledger.account_numbers VALUES (%s,%s,%s,%s,%s)',
-                        (self.asha, self.accounts[self.asha, '1111'], 'HDFC Bank', 'account', '9999'))
-        self.assertEqual(worker.read_again(self.worker), 1)
-        worker.once(self.worker)
-        self.assertEqual(self.result(email)['result'], 'entry')
+    def test_an_unknown_account_is_added_once(self):
+        self.assertEqual(self.file(mail(*upi(last4='9999')), mail(*upi(last4='9999', ref='600000000002'))), ['entry', 'entry'])
+        added = self.db.execute("SELECT name,kind FROM ledger.accounts WHERE added_by='email'").fetchall()
+        self.assertEqual(added, [{'name': 'HDFC Bank account 9999', 'kind': 'bank'}])
 
-    def test_the_other_persons_account_number_does_not_match(self):
-        self.assertEqual(self.file(mail(*upi(last4='4444')), person=self.asha), ['needs_look'])
-        self.assertEqual(self.file(mail(*upi(last4='4444')), person=self.ravi), ['entry'])
+    def test_nothing_is_added_for_mail_that_was_not_checked(self):
+        self.assertEqual(self.file(mail(*upi(last4='9999'), checks=BAD), mail(*upi(last4='9999'), checks=None)), ['suspicious', 'needs_look'])
+        self.assertEqual(self.db.execute("SELECT count(*) AS n FROM ledger.accounts WHERE added_by='email'").fetchone()['n'], 0)
+
+    def test_the_other_persons_account_is_not_used(self):
+        self.assertEqual(self.file(mail(*upi(last4='4444')), person=self.asha), ['entry'])
+        owner = self.db.execute('SELECT a.person_id FROM ledger.postings p JOIN ledger.accounts a ON a.id=p.account_id').fetchone()['person_id']
+        self.assertEqual(owner, self.asha)
 
     def test_known_payee_gets_name_and_category(self):
         food = self.db.execute("INSERT INTO ledger.categories(name,kind,person_id) VALUES ('Food','spending',%s) RETURNING id", (self.asha,)).fetchone()

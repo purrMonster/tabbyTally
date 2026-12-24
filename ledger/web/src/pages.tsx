@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { accountNames, dueWords, ItemRow, shortfall, useItemSheets } from './ahead'
 import { boxState, call, date, day, moment, money, REASONS, type Ahead, type Backups, type Entry, type Limits, type Lists, type Question, type Today, type Totals, type Unlisted } from './api'
 import { EntryList, EntrySheet, PaymentSheet, QuestionCard, ShowEmail } from './entries'
-import { CaretLeft, CaretRight, Cat, Plus } from './icons'
+import { CaretLeft, CaretRight, Cat, Plus, SyncBadge } from './icons'
 import { LimitCards } from './limits'
 import { MonthPanel, WhereItWent } from './month'
 import { InvitationCard } from './people'
@@ -38,7 +38,7 @@ export function TodayPage({ lists, reloadLists }: { lists: Lists; reloadLists: (
   const done = () => { void load.reload(); void ahead.reload(); void limits.reload(); reloadLists() }
   return <Loaded load={load}>{(t) => {
     const month = new Date(t.date + 'T00:00:00').toLocaleDateString('en-IN', { month: 'long' })
-    const broken = t.mailboxes.filter((b) => boxState(b).tone === 'bad')
+    const broken = t.mailboxes.filter((b) => boxState(b).sync === 'failed')
     const questions = all ? t.questions : t.questions.slice(0, 5)
     const due = (ahead.data?.items ?? []).filter((i) => i.state === 'open' && (i.late || i.soon))
     const next = (ahead.data?.items ?? []).filter((i) => i.state === 'open' && !i.late && !i.soon).slice(0, 5)
@@ -74,7 +74,7 @@ export function TodayPage({ lists, reloadLists }: { lists: Lists; reloadLists: (
           : <p className="quiet">{ahead.data.plans.length ? 'Nothing else in the next 30 days.' : 'Add your pay, bills and card dates to see tight days before they come.'}</p>}</section>}
         {t.month.categories.length > 0 && <WhereItWent categories={t.month.categories} />}
         {t.mailboxes.length > 0 ? <section><h2>Mail</h2>
-          <ul className="plainlist">{t.mailboxes.map((b) => <li key={b.id}><span><b>{b.username}</b><small>{boxState(b).text}. {b.stored} {b.stored === 1 ? 'email' : 'emails'} kept.</small></span></li>)}</ul>
+          <ul className="plainlist">{t.mailboxes.map((b) => <li key={b.id}><span><b>{b.username}</b><SyncBadge sync={boxState(b).sync} /><small>{boxState(b).text}. {b.stored} {b.stored === 1 ? 'email' : 'emails'} kept.</small></span></li>)}</ul>
           {t.set_aside.length > 0 && <p className="quiet">Read this week without an entry: {t.set_aside.map((s) => `${(REASONS[s.reason] ?? s.reason).toLowerCase()} (${s.count})`).join(', ')}. <button className="plain" onClick={() => setAside(true)}>See them</button></p>}
         </section> : <section><h2>Ready and waiting</h2><p className="quiet">Accounts and cards: {lists.accounts.length}. Payee names: {lists.payees.length}. Categories: {lists.categories.filter((c) => !c.to_sort).length}.</p>
           <p><a href="#/settings/accounts">See your accounts</a></p></section>}

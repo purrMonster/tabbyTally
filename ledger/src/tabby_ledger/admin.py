@@ -6,7 +6,7 @@ from psycopg import sql
 READER, WORKER, WEB = 'imap_receiver_runtime', 'tabby_worker', 'tabby_web'
 OWNED = ('ledger.accounts', 'ledger.account_numbers', 'ledger.payees', 'ledger.payee_keys', 'ledger.entries',
          'ledger.postings', 'ledger.email_results', 'ledger.evidence', 'ledger.audit', 'mailroom.mailboxes',
-         'mailroom.senders', 'mailroom.unlisted_senders', 'ledger.categories', 'ledger.group_members')
+         'mailroom.senders', 'mailroom.unlisted_senders', 'ledger.deleted_numbers', 'ledger.categories', 'ledger.group_members')
 
 
 def login(db, role, password_file):
@@ -50,6 +50,7 @@ def provision(db, worker_password_file, web_password_file):
 
         # Reader: the only one that can see a sealed login.
         db.execute(f'GRANT SELECT ON mailroom.mailboxes,mailroom.logins,mailroom.senders,mailroom.look_backs TO {READER}')
+        db.execute(f'GRANT UPDATE(checked,waiting) ON mailroom.mailboxes TO {READER}')
         db.execute(f'GRANT UPDATE(after_uid,done_at) ON mailroom.look_backs TO {READER}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE ON mailroom.unlisted_senders TO {READER}')
         for table in ('mailroom.mailboxes', 'mailroom.senders', 'mailroom.unlisted_senders'):
@@ -63,6 +64,8 @@ def provision(db, worker_password_file, web_password_file):
         db.execute(f'GRANT SELECT ON mailroom.mailboxes,mailroom.senders TO {WORKER}')
         db.execute(f'GRANT SELECT(id,name) ON ledger.people TO {WORKER}')
         db.execute(f'GRANT SELECT ON ledger.accounts,ledger.account_numbers,ledger.categories,ledger.group_members,ledger.payees,ledger.payee_keys TO {WORKER}')
+        db.execute(f'GRANT SELECT ON ledger.deleted_numbers TO {WORKER}')
+        db.execute(f'GRANT INSERT ON ledger.accounts,ledger.account_numbers TO {WORKER}')
         db.execute(f'GRANT SELECT,INSERT ON ledger.entries,ledger.postings,ledger.evidence TO {WORKER}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE,DELETE ON ledger.email_results TO {WORKER}')
         for table in OWNED:
@@ -84,6 +87,7 @@ def provision(db, worker_password_file, web_password_file):
         db.execute(f'GRANT SELECT,INSERT ON ledger.evidence TO {WEB}')
         db.execute(f'GRANT SELECT,UPDATE(result,reason,decided_by) ON ledger.email_results TO {WEB}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE ON ledger.plans,ledger.plan_marks TO {WEB}')
+        db.execute(f'GRANT SELECT,DELETE ON ledger.deleted_numbers TO {WEB}')
         db.execute(f'GRANT SELECT,INSERT ON ledger.balances TO {WEB}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE,DELETE ON ledger.limits,ledger.limit_categories TO {WEB}')
         db.execute(f'GRANT SELECT ON ledger.backups,ledger.briefing_keys TO {WEB}')
@@ -92,5 +96,5 @@ def provision(db, worker_password_file, web_password_file):
         db.execute(f'GRANT EXECUTE ON FUNCTION ledger.key_holder(text) TO {WEB}')
         db.execute(f'GRANT SELECT ON ledger.audit,mailroom.senders,mailroom.unlisted_senders TO {WEB}')
         db.execute(f"""GRANT EXECUTE ON FUNCTION ledger.read_again(),mailroom.add_mailbox(text,integer,text,text,bytea,date),
-            mailroom.replace_login(uuid,bytea),mailroom.pause(uuid,boolean),mailroom.disconnect(uuid),
+            mailroom.replace_login(uuid,bytea),mailroom.pause(uuid,boolean),mailroom.disconnect(uuid),mailroom.purge(uuid),mailroom.purge_size(uuid),ledger.delete_account(uuid),
             mailroom.set_sender(text,text,boolean) TO {WEB}""")

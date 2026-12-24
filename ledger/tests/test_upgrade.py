@@ -1,0 +1,58 @@
+"""An update must not break what is there, and must bring its fixes to it. The database here starts as 0.1.0 left it."""
+from unittest import mock
+
+from tabby_ledger import books, database, worker
+from .support import DatabaseCase, card, mail, upi
+
+ORIGINAL = 6  # 0.1.0 ended with this migration
+
+
+class Upgrade(DatabaseCase):
+    @classmethod
+    def upgrade(cls, db):
+        with mock.patch.object(database, 'migrations', return_value=database.migrations()[:ORIGINAL]):
+            database.migrate(db)
+
+    def old_results(self):
+        """One payment that was entered, two that wait for an unknown card, one the person set aside."""
+        paid, *waiting, refused = (self.receive(raw) for raw in (
+            mail(*upi()), mail(*card(last4='8888')), mail(*card(last4='8888', at='15:00:00')), mail(*card(last4='9999'))))
+        account = self.accounts[self.asha, '1111']
+        event = dict(kind='purchase', bank='HDFC Bank', product='account', last4='1111', minor=45000, currency='INR', direction='debit',
+                     day='2026-12-05', moment=None, payee='SHOP ONE', reference='600000000001')
+        with self.db.transaction():
+            entry = books.write(self.db, self.asha, event, account, source='email', actor='rules', note='mine')
+        books.add_evidence(self.db, self.asha, entry, paid, account, event, 'rule')
+        for email, result, reason, by, suggestion in ((paid, 'entry', 'rule', 'rules', None), (refused, 'set_aside', 'not_a_payment', 'person', None),
+                                                      *((e, 'needs_look', 'account_not_known', 'rules', '{"last4":"8888"}') for e in waiting)):
+            self.db.execute("""INSERT INTO ledger.email_results(email_id,person_id,result,reason,decided_by,suggestion,rules_version)
+                VALUES (%s,%s,%s,%s,%s,%s,'old')""", (email, self.asha, result, reason, by, suggestion))
+        self.db.execute("""UPDATE imap_receiver.mailboxes SET uid_validity=1,last_uid=4,initialized_at=now(),last_scan_at=now()""")
+        return entry, waiting, refused
+
+    def test_what_was_there_stays_and_gets_the_fixes(self):
+        entry, waiting, refused = self.old_results()
+        tables = ('ledger.entries', 'ledger.postings', 'ledger.evidence', 'ledger.accounts', 'ledger.audit', 'imap_receiver.emails', 'mailroom.logins')
+        dump = lambda: {t: self.db.execute(f'SELECT to_jsonb(t) AS row FROM {t} t ORDER BY t::text').fetchall() for t in tables}
+        before = dump()
+        super().upgrade(self.db)
+        for table, rows in dump().items():
+            self.assertEqual([{k: v for k, v in r['row'].items() if k != 'added_by'} for r in rows], [r['row'] for r in before[table]], table)
+        with database.acting_as(self.db, self.asha):
+            box = self.db.execute('SELECT * FROM mailroom.my_mailboxes').fetchone()
+        # Not counted yet, and nothing made up. The reader counts it at its next start: see test_mailroom.
+        self.assertEqual((box['checked'], box['stored'], box['filed'], box['payments'], box['asking']), (None, 4, 4, 1, 2))
+        service = self.role('worker')
+        worker.catch_up(service)
+        worker.once(service)
+        self.assertEqual([self.result(e)['result'] for e in waiting], ['entry', 'entry'])
+        self.assertEqual(self.result(refused)['reason'], 'not_a_payment')
+        added = self.db.execute("SELECT name FROM ledger.accounts WHERE added_by='email'").fetchall()
+        self.assertEqual(added, [{'name': 'HDFC Bank card 8888'}])
+        self.assertEqual(self.db.execute('SELECT note FROM ledger.entries WHERE id=%s', (entry,)).fetchone()['note'], 'mine')
+        self.assertIsNone(self.db.execute('SELECT ledger.audit_break() AS broken').fetchone()['broken'])
+        # Running the set-up again, as every start does, changes nothing.
+        self.assertEqual(database.migrate(self.db), 0)
+        # A mailbox from before can be purged like any other.
+        with database.acting_as(self.db, self.asha):
+            self.assertEqual(self.db.execute('SELECT * FROM mailroom.purge_size(%s)', (self.box[self.asha],)).fetchone(), {'emails': 4, 'payments': 3})

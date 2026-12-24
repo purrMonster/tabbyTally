@@ -55,7 +55,7 @@ function SignIn({ ways, trouble, onDone }: { ways: Hello['ways']; trouble?: stri
 function App() {
   const route = useHash()
   const hello = useLoad<Hello>('hello')
-  const lists = useLoad<Lists>(hello.data?.me ? 'lists' : null)
+  const lists = useLoad<Lists>(hello.data?.me ? 'lists' : null, 60)
   useEffect(() => { const out = () => void hello.reload(); addEventListener('signed-out', out); return () => removeEventListener('signed-out', out) }, [hello.reload])
   const join = /^join\/([\w-]+)$/.exec(route)
   const refresh = () => void hello.reload()

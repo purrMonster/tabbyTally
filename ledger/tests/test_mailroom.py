@@ -1,6 +1,6 @@
 """The mail reader against a real IMAP server, then the worker. Everything in the mailboxes is made up."""
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import date, datetime
 import imaplib
 import os
 from pathlib import Path
@@ -11,7 +11,8 @@ import time
 import unittest
 
 from nacl.public import PublicKey, SealedBox
-from tabby_ledger import admin, worker
+from tabby_ledger import admin, mailcheck, worker
+from tabby_ledger.books import Refused
 from tabby_ledger.database import acting_as
 from .support import IST, DatabaseCase, card, mail, upi
 
@@ -109,6 +110,59 @@ class Reader(DatabaseCase):
         self.assertNotIn('private words', stored)
         with self.inbox() as client:
             self.assertEqual(client.search(None, 'SEEN')[1], [b''])
+
+    def progress(self):
+        with acting_as(self.db, self.asha):
+            return self.db.execute('SELECT * FROM mailroom.my_mailboxes').fetchone()
+
+    def test_a_mailbox_is_tried_before_it_is_saved(self):
+        self.deliver(mail(*upi()), mail('Dinner?', 'private words', sender='friend@gmail.com'))
+        self.deliver(mail(*upi(day='29-11-26')), when=datetime(2026, 11, 29, 12, 0, tzinfo=IST))
+        since, right = date(2026, 12, 1), ('asha@example.test', 'made-up-one')
+        found = mailcheck.look(HOST, 993, *right, 'INBOX', since)
+        self.assertEqual((found['total'], found['found']), (3, 2))
+        with self.inbox() as client:
+            self.assertEqual(client.search(None, 'SEEN')[1], [b''])
+        for where, login, folder, words in (((HOST, 993), ('asha@example.test', 'wrong'), 'INBOX', 'refused this address and password'),
+                                            ((HOST, 993), right, 'No such "folder"', 'no folder called'),
+                                            ((HOST, 1), right, 'INBOX', 'does not accept mail connections on port 1'),
+                                            ((HOST, 5432), right, 'INBOX', 'secure connection|broke off'),
+                                            (('localhost', 993), right, 'INBOX', 'could not prove who it is'),
+                                            (('mail.invalid', 993), right, 'INBOX', 'No server called mail.invalid')):
+            with self.assertRaisesRegex(Refused, words) as caught:
+                mailcheck.look(*where, *login, folder, since)
+            self.assertNotIn(login[1], str(caught.exception))
+
+    def test_progress_is_counted_and_ends_at_nothing_left(self):
+        self.deliver(*(mail('Dinner?', 'private words', sender='friend@gmail.com') for _ in range(59)), mail(*upi()))
+        self.assertIsNone(self.progress()['checked'])
+        with self.reading():
+            self.wait(self.scanned())
+            box = self.wait(lambda: (p := self.progress())['waiting'] == 0 and p)
+            self.assertEqual((box['checked'], box['stored'], box['filed']), (60, 1, 0))
+            self.deliver(mail(*upi(ref='600000000002')))
+            self.wait(lambda: self.progress()['checked'] == 61)
+        worker.once(self.role('worker'))
+        box = self.progress()
+        self.assertEqual((box['filed'], box['payments'], box['asking']), (2, 2, 0))
+        # A mailbox read by 0.1.0 has no count yet. It gets one without reading anything again.
+        self.db.execute('UPDATE mailroom.mailboxes SET checked=NULL,waiting=NULL')
+        with self.reading():
+            self.wait(lambda: self.progress()['checked'] == 61)
+        self.assertEqual(self.progress()['stored'], 2)
+
+    def test_a_mailbox_purged_while_it_is_read_stays_gone(self):
+        self.deliver(*(mail(*upi(ref=str(600000000100 + n))) for n in range(60)))
+        with self.reading() as process:
+            self.wait(lambda: self.progress()['stored'] > 0)
+            with acting_as(self.db, self.asha):
+                self.assertTrue(self.db.execute('SELECT mailroom.purge(%s) AS ok', (self.box[self.asha],)).fetchone()['ok'])
+            self.wait(self.scanned(self.ravi), 40)
+            time.sleep(6)
+            self.assertIsNone(process.poll())
+        self.assertEqual(self.count('imap_receiver.emails'), 0)
+        # The reader goes on with the other mailbox and stores nothing more for this one.
+        self.assertEqual(self.count('mailroom.mailboxes'), 1)
 
     def test_each_mailbox_goes_to_its_own_person(self):
         self.deliver(mail(*upi()))

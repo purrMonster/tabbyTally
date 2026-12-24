@@ -21,14 +21,16 @@ export type Question = {
 export type Mailbox = {
   id: string; username: string; host: string; folder: string; enabled: boolean; start_date: string; last_scan_at: string | null
   last_error_code: string | null; initialized_at: string | null; login_saved_at: string | null; stored: number; looking_back: boolean
+  checked: number | null; waiting: number | null; filed: number; payments: number; asking: number
 }
+export type MailCheck = { host: string; folder: string; since: string; total: number; found: number }
 export type Unlisted = { address: string; display_name: string; messages: number; last_seen: string }
 export type Today = {
   date: string; month: Totals; recent: Entry[]; mailboxes: Mailbox[]; questions: Question[]; unlisted: Unlisted[]; invitations: Invitation[]
   set_aside: { reason: string; count: number }[]; chain_ok: boolean
 }
 export type Category = { id: string; name: string; kind: 'spending' | 'income' | 'move'; to_sort: boolean; group_id: string | null; group_name: string | null; mine: boolean }
-export type Account = { id: string; name: string; bank: string; kind: string; closed: boolean; numbers: string[] }
+export type Account = { id: string; name: string; bank: string; kind: string; closed: boolean; found: boolean; numbers: string[] }
 export type Lists = { categories: Category[]; accounts: Account[]; payees: string[] }
 export type Settings = { mailboxes: Mailbox[]; unlisted: Unlisted[]; senders: { pattern: string; name: string; allowed: boolean }[] }
 export type Hello = { me: Person | null; records_start: string; colors: string[]; ways: { password: boolean; oidc: string | null } }
@@ -114,21 +116,30 @@ export const REASONS: Record<string, string> = {
   sender_not_checked: 'Your mail provider did not confirm the sender', sender_check_failed: 'This did not come from the bank it names',
   date_unclear: 'The date is unclear', date_far_from_email: 'The date does not fit the email', body_unavailable: 'The email has no text',
   input_incomplete: 'The email is too long to read', capture_incomplete: 'The email could not be read in full', input_invalid: 'The email has broken text',
-  program_error: 'The app stumbled on this one', code: 'One-time codes', no_amount: 'No amount in the email', failed_payment: 'Payments that failed',
+  program_error: 'The app stumbled on this one', account_deleted: 'About an account you deleted', code: 'One-time codes', no_amount: 'No amount in the email', failed_payment: 'Payments that failed',
   coming_up: 'Payments still to come', statement: 'Statements', notice_or_offer: 'Notices and offers', not_a_payment: 'You said it is not a payment',
   started_not_finished: 'Transfers started, not finished',
 }
 
 export const BOX_ERRORS: Record<string, string> = {
   login_refused: 'The mailbox refused the password. Enter it again, or a new app password.', login_missing: 'Enter the mailbox password to start.',
+  gaierror: 'The mail server was not found. Trying again on its own.', TimeoutError: 'The mail server did not answer in time. Trying again on its own.',
   mailbox_identity_changed: 'The mailbox moved to a new server. Reading starts again within a minute.',
 }
-export function boxState(box: Mailbox): { tone: 'good' | 'bad' | 'plain'; text: string } {
-  if (!box.login_saved_at) return { tone: 'plain', text: 'Disconnected. Its past emails and entries are kept.' }
-  if (!box.enabled) return { tone: 'plain', text: 'Paused' }
-  if (box.last_error_code) return { tone: 'bad', text: BOX_ERRORS[box.last_error_code] ?? 'Cannot reach the mailbox. Trying again on its own.' }
-  if (!box.last_scan_at) return { tone: 'plain', text: 'Connecting for the first time' }
-  if (box.looking_back) return { tone: 'plain', text: 'Fetching earlier emails from a sender you allowed' }
-  const minutes = Math.floor((Date.now() - Date.parse(box.last_scan_at)) / 60000)
-  return minutes > 10 ? { tone: 'bad', text: `Last read ${moment(box.last_scan_at)}. The mail reader may have stopped.` } : { tone: 'good', text: `Read at ${time(box.last_scan_at)}` }
+/** The reader is still working through the mail that was waiting. */
+export const reading = (box: Mailbox) => !!box.login_saved_at && box.enabled && !box.last_error_code && (!box.last_scan_at || !!box.waiting || box.looking_back || box.filed < box.stored)
+/** 'off' is a mailbox the app is not reading because its owner said so. */
+export type Sync = 'syncing' | 'failed' | 'latest' | 'off'
+export function boxState(box: Mailbox): { sync: Sync; text: string } {
+  if (!box.login_saved_at) return { sync: 'off', text: 'Disconnected. Its past emails and entries are kept.' }
+  if (!box.enabled) return { sync: 'off', text: 'Paused' }
+  if (box.last_error_code) return { sync: 'failed', text: BOX_ERRORS[box.last_error_code] ?? 'Cannot reach the mailbox. Trying again on its own.' }
+  const since = (moment: string) => (Date.now() - Date.parse(moment)) / 60000
+  if (!box.initialized_at) return since(box.login_saved_at) > 2 ? { sync: 'failed', text: 'The mail reader has not started on this mailbox. It may have stopped.' }
+    : { sync: 'syncing', text: 'Signing in' }
+  if (since(box.last_scan_at ?? box.login_saved_at) > 10) return { sync: 'failed', text: box.last_scan_at ? `Last read ${moment(box.last_scan_at)}. The mail reader may have stopped.` : 'The first read has not finished. The mail reader may have stopped.' }
+  if (!box.last_scan_at || box.waiting) return { sync: 'syncing', text: `${box.checked ?? 0} of ${(box.checked ?? 0) + (box.waiting ?? 0)} emails checked` }
+  if (box.looking_back) return { sync: 'syncing', text: 'Fetching earlier emails from a sender you allowed' }
+  if (box.filed < box.stored) return { sync: 'syncing', text: `All emails read, ${box.filed} of ${box.stored} processed` }
+  return { sync: 'latest', text: `Everything read at ${time(box.last_scan_at)}` }
 }
