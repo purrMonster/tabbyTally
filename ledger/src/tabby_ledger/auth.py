@@ -4,6 +4,8 @@ import hmac
 import secrets
 import time
 
+from .database import acting_as
+
 HOURS = 24 * 30
 COST = dict(n=2 ** 15, r=8, p=1, maxmem=64 * 1024 * 1024, dklen=32)
 
@@ -35,6 +37,13 @@ def invite(db, person_id, hours=24 * 7):
 def invited(db, token):
     return db.execute("""SELECT p.id,p.username,p.name FROM ledger.invites i JOIN ledger.people p ON p.id=i.person_id
         WHERE i.token_hash=%s AND i.used_at IS NULL AND i.expires_at>now()""", (fingerprint(token),)).fetchone()
+
+
+def end_all(db, person_id):
+    """Signs out every browser and ends every assistant's key."""
+    with acting_as(db, person_id):
+        db.execute('DELETE FROM ledger.sessions WHERE person_id=%s', (person_id,))
+        db.execute('DELETE FROM ledger.assistant_keys WHERE person_id=%s', (person_id,))
 
 
 def start_session(db, person_id, hours=HOURS):

@@ -1,5 +1,6 @@
 """Balance ahead, important dates, limits and the last backup."""
 from datetime import date, datetime, timedelta
+import os
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -12,6 +13,8 @@ from .database import record
 
 routes = APIRouter(prefix='/api')
 RUPEES = r'^[0-9][0-9,]{0,17}(\.[0-9]{1,2})?$'
+# Who makes the copies when it is not backup.sh, in words for the page. The app cannot see those copies, so it does not call them late.
+BACKUPS_BY = os.environ.get('BACKUPS_BY', '').strip()
 KINDS = '^(in|bill|card|loan|move|everyday|date)$'
 
 
@@ -86,19 +89,15 @@ def load_plans(db):
         (created_at AT TIME ZONE 'Asia/Kolkata')::date AS created_on FROM ledger.plans WHERE removed_at IS NULL ORDER BY name,id""").fetchall()
 
 
-@routes.get('/ahead')
-def look_ahead(days: int = 45, me=Depends(signed_in), db=Depends(database)):
-    if not 7 <= days <= 120:
-        raise HTTPException(400, 'Choose between 7 and 120 days.')
+def forecast(db, days):
     today = now().date()
-    with as_person(db, me):
-        accounts, plans = db.execute(ACCOUNTS).fetchall(), load_plans(db)
-        marks = {(r['plan_id'], r['due_on']): r for r in db.execute('SELECT plan_id,due_on,state,paise,day,marked_at FROM ledger.plan_marks').fetchall()}
-        seen = db.execute("""SELECT p.id,p.account_id,p.paise,e.happened_on AS day FROM ledger.postings p JOIN ledger.entries e ON e.id=p.entry_id
-            WHERE p.account_id IS NOT NULL AND e.state<>'removed' AND e.happened_on>=%s ORDER BY e.happened_on,p.id""", (today - timedelta(days=60),)).fetchall()
-        mail = db.execute("""SELECT a.name,array_agg((v.happened_at AT TIME ZONE 'Asia/Kolkata')::date) AS days FROM ledger.evidence v
-            JOIN ledger.accounts a ON a.id=v.account_id WHERE NOT a.closed AND v.happened_at>now()-interval '180 days'
-            AND EXISTS (SELECT 1 FROM mailroom.my_mailboxes WHERE enabled) GROUP BY a.id,a.name ORDER BY a.name""").fetchall()
+    accounts, plans = db.execute(ACCOUNTS).fetchall(), load_plans(db)
+    marks = {(r['plan_id'], r['due_on']): r for r in db.execute('SELECT plan_id,due_on,state,paise,day,marked_at FROM ledger.plan_marks').fetchall()}
+    seen = db.execute("""SELECT p.id,p.account_id,p.paise,e.happened_on AS day FROM ledger.postings p JOIN ledger.entries e ON e.id=p.entry_id
+        WHERE p.account_id IS NOT NULL AND e.state<>'removed' AND e.happened_on>=%s ORDER BY e.happened_on,p.id""", (today - timedelta(days=60),)).fetchall()
+    mail = db.execute("""SELECT a.name,array_agg((v.happened_at AT TIME ZONE 'Asia/Kolkata')::date) AS days FROM ledger.evidence v
+        JOIN ledger.accounts a ON a.id=v.account_id WHERE NOT a.closed AND v.happened_at>now()-interval '180 days'
+        AND EXISTS (SELECT 1 FROM mailroom.my_mailboxes WHERE enabled) GROUP BY a.id,a.name ORDER BY a.name""").fetchall()
     items = ahead.upcoming(plans, marks, seen, today, days)
     # An account nothing is paid from, such as a wallet, is only watched for going below zero.
     pays = {plan['account_id'] for plan in plans if plan['kind'] not in ('in', 'date')}
@@ -124,6 +123,14 @@ def look_ahead(days: int = 45, me=Depends(signed_in), db=Depends(database)):
     later.sort(key=lambda row: (row['day'], row['name']))
     return {'today': today, 'days': days, 'accounts': lines, 'together': together, 'items': [{k: v for k, v in i.items() if k != 'marked_at'} for i in items],
             'later': later, 'plans': plans, 'quiet': ahead.quiet(mail, today)}
+
+
+@routes.get('/ahead')
+def look_ahead(days: int = 45, me=Depends(signed_in), db=Depends(database)):
+    if not 7 <= days <= 120:
+        raise HTTPException(400, 'Choose between 7 and 120 days.')
+    with as_person(db, me):
+        return forecast(db, days)
 
 
 def own_account(db, account_id, kinds, words):
@@ -227,23 +234,27 @@ def set_floor(account_id: UUID, body: Floor, me=Depends(signed_in), db=Depends(d
 
 # Limits
 
-@routes.get('/limits')
-def limits(me=Depends(signed_in), db=Depends(database)):
+def limit_rows(db):
     today = now().date()
     since = min(today.replace(month=1, day=1), today - timedelta(days=42))
-    with as_person(db, me):
-        rows = db.execute("""SELECT l.id,l.name,l.paise,l.every,array_agg(c.category_id ORDER BY c.category_id) AS category_ids FROM ledger.limits l
-            JOIN ledger.limit_categories c ON c.limit_id=l.id GROUP BY l.id ORDER BY l.created_at,l.name""").fetchall()
-        spent = {}
-        for r in db.execute("""SELECT c.limit_id,e.happened_on AS day,sum(p.paise)::bigint AS paise FROM ledger.entries e JOIN ledger.postings p ON p.entry_id=e.id
-            JOIN ledger.limit_categories c ON c.category_id=p.category_id WHERE e.state<>'removed' AND e.happened_on>=%s GROUP BY 1,2""", (since,)).fetchall():
-            spent.setdefault(r['limit_id'], {})[r['day']] = r['paise']
-        # Payments nobody has sorted yet are in no limit, so the numbers can be too kind.
-        unsorted = db.execute("""SELECT count(DISTINCT e.id) AS n,coalesce(sum(p.paise),0)::bigint AS paise FROM ledger.entries e JOIN ledger.postings p ON p.entry_id=e.id
-            JOIN ledger.categories c ON c.id=p.category_id WHERE c.to_sort AND c.kind='spending' AND e.state<>'removed' AND e.happened_on>=%s""",
-                              (today - timedelta(days=today.weekday()),)).fetchone()
-        started = db.execute('SELECT EXISTS (SELECT 1 FROM ledger.entries) AS yes').fetchone()['yes']
+    rows = db.execute("""SELECT l.id,l.name,l.paise,l.every,array_agg(c.category_id ORDER BY c.category_id) AS category_ids FROM ledger.limits l
+        JOIN ledger.limit_categories c ON c.limit_id=l.id GROUP BY l.id ORDER BY l.created_at,l.name""").fetchall()
+    spent = {}
+    for r in db.execute("""SELECT c.limit_id,e.happened_on AS day,sum(p.paise)::bigint AS paise FROM ledger.entries e JOIN ledger.postings p ON p.entry_id=e.id
+        JOIN ledger.limit_categories c ON c.category_id=p.category_id WHERE e.state<>'removed' AND e.happened_on>=%s GROUP BY 1,2""", (since,)).fetchall():
+        spent.setdefault(r['limit_id'], {})[r['day']] = r['paise']
+    # Payments nobody has sorted yet are in no limit, so the numbers can be too kind.
+    unsorted = db.execute("""SELECT count(DISTINCT e.id) AS n,coalesce(sum(p.paise),0)::bigint AS paise FROM ledger.entries e JOIN ledger.postings p ON p.entry_id=e.id
+        JOIN ledger.categories c ON c.id=p.category_id WHERE c.to_sort AND c.kind='spending' AND e.state<>'removed' AND e.happened_on>=%s""",
+                          (today - timedelta(days=today.weekday()),)).fetchone()
+    started = db.execute('SELECT EXISTS (SELECT 1 FROM ledger.entries) AS yes').fetchone()['yes']
     return {'limits': [row | ahead.left(row, spent.get(row['id'], {}), today) for row in rows], 'unsorted': unsorted, 'started': started, 'today': today}
+
+
+@routes.get('/limits')
+def limits(me=Depends(signed_in), db=Depends(database)):
+    with as_person(db, me):
+        return limit_rows(db)
 
 
 def write_limit(db, me, limit_id, body):
@@ -294,4 +305,4 @@ def remove_limit(limit_id: UUID, me=Depends(signed_in), db=Depends(database)):
 @routes.get('/backups')
 def backups(me=Depends(signed_in), db=Depends(database)):
     rows = db.execute('SELECT taken_at,file,bytes,checked FROM ledger.backups ORDER BY id DESC LIMIT 14').fetchall()
-    return {'copies': rows, 'late': not rows or not rows[0]['checked'] or now() - rows[0]['taken_at'] > timedelta(hours=50)}
+    return {'copies': rows, 'elsewhere': BACKUPS_BY or None, 'late': not BACKUPS_BY and (not rows or not rows[0]['checked'] or now() - rows[0]['taken_at'] > timedelta(hours=50))}

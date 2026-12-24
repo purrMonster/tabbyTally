@@ -4,7 +4,7 @@ Releases of tabbyTally. Each one is an image, `ghcr.io/purrmonster/tabbytally:<v
 `.github/workflows/release.yml` from a `v<version>` tag, with a Compose file that starts it. The reasons behind every
 change are in the [runbook](docs/processing/RUNBOOK.md).
 
-## [0.1.0] - 2026-12-23
+## [0.1.0] - 2026-12-24
 
 The first release. It has been tested with made-up people and mail only, and has not read a real mailbox yet. Versions stay
 at 0.x until a month of real alerts agrees with the bank statements.
@@ -31,6 +31,11 @@ Then open `http://localhost:8790`. Only that computer can reach it until you cha
 - **Any number of people and groups.** People are added by script. Groups share categories; nobody sees anyone else's
   accounts, payments or emails.
 - **Two ways to sign in.** A username and password, Authelia or another OpenID Connect provider, or both.
+- **Numbers for a daily briefing.** `GET /api/briefing` gives another program the balance, spending, what is due and the
+  limits, with a key that opens nothing else.
+- **An AI assistant can read it,** if a person makes a key for that under Settings, Assistants. There is an MCP server at
+  `/mcp`, and the same questions as plain HTTP under `/api/v1`. It can only read, a key can be limited to totals, and every
+  key ends by itself. What the assistant reads goes to the company that runs it.
 - **Copies that are tried out.** `backup.sh` restores each copy in a throwaway database before calling it good. The nightly
   schedule is for a Mac and comes with the source.
 

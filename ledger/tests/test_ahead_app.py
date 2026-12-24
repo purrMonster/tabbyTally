@@ -23,7 +23,10 @@ class AheadApp(WebCase):
         return answer.json()
 
     def plan(self, app=None, status=200, **changes):
-        return self.ask('POST', 'plans', dict(name='Card bill', kind='card', account_id=self.bank, amount='6,000', every='month', first_on='2027-01-10') | changes, app, status).get('id')
+        made = self.ask('POST', 'plans', dict(name='Card bill', kind='card', account_id=self.bank, amount='6,000', every='month', first_on='2027-01-10') | changes, app, status).get('id')
+        # Typed in at the test's own time. The database's clock is the real one, and a date from before a plan was typed in does not count.
+        self.db.execute('UPDATE ledger.plans SET created_at=%s WHERE id=%s', (NOW, made))
+        return made
 
     def named(self, name):
         # Category names stay from one test to the next, as they are shared.
@@ -146,7 +149,9 @@ class AheadApp(WebCase):
         self.assertEqual(self.view()[0]['quiet'], [{'account': 'HDFC card', 'days': 16, 'usual': 1, 'last': '2026-12-07'}])
 
     def test_backups_are_shown_and_missed(self):
-        self.assertEqual(self.ask('GET', 'backups'), {'copies': [], 'late': True})
+        self.assertEqual(self.ask('GET', 'backups'), {'copies': [], 'elsewhere': None, 'late': True})
+        with mock.patch.object(ahead_api, 'BACKUPS_BY', 'the nightly job'):
+            self.assertEqual(self.ask('GET', 'backups'), {'copies': [], 'elsewhere': 'the nightly job', 'late': False})
         self.db.execute("INSERT INTO ledger.backups(taken_at,file,bytes,checked) VALUES (%s,'ledger-1.dump',5,true)", (NOW - timedelta(hours=8),))
         self.assertEqual(self.ask('GET', 'backups')['late'], False)
         self.db.execute("INSERT INTO ledger.backups(taken_at,file,bytes,checked) VALUES (%s,'ledger-2.dump',5,false)", (NOW,))

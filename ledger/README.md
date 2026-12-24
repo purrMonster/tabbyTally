@@ -36,6 +36,7 @@ Nobody is built in. People are added on the computer the app runs on, and sign i
 ./people.sh password asha --link         # the same for a forgotten password; without --link you type a new one
 ./people.sh add ravi Ravi --oidc         # no password: Ravi signs in through Authelia, where his username is ravi too
 ./people.sh oidc asha                    # lets Asha use Authelia as well as her password; --off stops it
+./people.sh briefing-key asha            # a key for another program: the briefing numbers only (see below); --off stops it
 ./people.sh lock asha                    # stops every way in, keeps the records
 ./people.sh group "Flat 4" asha ravi     # puts people in a group, and makes it if it is new
 ./people.sh rename-group "Flat 4" "Home"
@@ -60,6 +61,13 @@ There are two ways, and either can be switched off. The settings go in a file ca
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The app's own login at the provider | `tabbytally`, and no secret |
 | `OIDC_NAME` | The name on the button | `Authelia` |
 | `OIDC_SIGNUP` | `1` makes an empty account for everyone the provider lets in | Only people added with `people.sh` |
+
+On a server, two more settings of the web service help. They are not in `compose.yaml`; a stack of your own sets them:
+
+| Setting | What it does | Without it |
+|--|--|--|
+| `ALSO_CALLED` | Other names the app answers to, with spaces between, such as `tabbytally` for a container next to it | Only `WEB_URL`'s name and localhost |
+| `BACKUPS_BY` | Who makes the copies there, in words for the page. Today stops asking for `backup.sh`'s own | The app expects `backup.sh` |
 
 The app does not start when both ways are off, or when `OIDC_ISSUER` is set without a secret. Without Compose, the image also takes `OIDC_CLIENT_SECRET_FILE`, the path of a file with the secret.
 
@@ -90,6 +98,42 @@ Who may use the app is decided twice: Authelia's policy says who gets through, a
 - A sign-in through the provider lasts a week, one with a password a month. Removing someone at the provider does not end a sign-in that is already open; `./people.sh lock` does, at once.
 - Signing out leaves the app only, not the provider.
 
+## Assistants and programs
+
+An AI assistant, or a program of your own, can read one person's ledger and answer questions such as "why was this month more expensive?". Nothing is open until that person makes a key under Settings, Assistants.
+
+- **It only reads.** Each question runs in a transaction that PostgreSQL itself keeps read-only, as the person who made the key.
+- **Two sizes of key.** *Totals only* gives sums, limits, balances and the names of accounts and categories. *Totals and single payments* adds payees, notes and planned dates. Neither gives emails, email addresses, passwords, account numbers or bank references.
+- **It ends.** After 30, 90 or 365 days, when it is removed, or when the person changes their password, signs out everywhere or is locked. The app keeps a fingerprint of the key, not the key.
+- **What an assistant reads leaves this computer.** It goes to the company that runs the model. A model running on your own machine keeps it at home.
+- Payees and notes come from emails, so somebody else can choose their words. The server tells assistants to treat them as information, but no such rule is certain. Be careful with an assistant that can also send or buy things.
+
+For Claude Code, the page shows this command with the key filled in:
+
+```bash
+claude mcp add --transport http tabbytally http://localhost:8790/mcp --header "Authorization: Bearer KEY"
+```
+
+Other MCP clients need the same address and header. Connectors added on claude.ai are called from Anthropic's servers, so they cannot reach an address that only your own network can, and they usually expect OAuth, which this does not have.
+
+| Question | Answers |
+|--|--|
+| `overview` | Today's date, this month so far, how complete the records are, and the names to use in the other questions |
+| `totals` | Spending or money in, by category, payee, account, month, week, weekday or day |
+| `compare` | What changed between two periods, largest first |
+| `payments` | Single payments, by words, category, account or amount |
+| `repeats` | Payees paid at a steady rhythm, and what they cost in a year |
+| `limits` | What is used and left of each limit |
+| `balance_ahead` | Where each balance is heading, and when one goes too low |
+
+The same over HTTP, with amounts as text in rupees:
+
+```bash
+curl -H "Authorization: Bearer KEY" "http://localhost:8790/api/v1/totals?from_date=2027-01-01&to_date=2027-01-31&by=category"
+```
+
+The sums are made by the database, so an assistant does not have to add anything up. Both ways use [`insights.py`](src/tabby_ledger/insights.py).
+
 ## The image, updates and releases
 
 `ghcr.io/purrmonster/tabbytally:VERSION` is one image for everything except the database, for amd64 and arm64. There is no `latest`. In this repository, [`compose.override.yaml`](compose.override.yaml) makes Compose build it from the source instead of downloading it.
@@ -100,7 +144,7 @@ The services do not run as root, except for the two short steps that make keys a
 
 **To update,** make a copy, put the new release's `compose.yaml` in place of the old one, and run `docker compose up -d`. The database is upgraded on the way. An older version does not start on a newer database, so going back needs that copy.
 
-**To make a release,** set the version in `pyproject.toml` and `compose.yaml`, add its section to `CHANGELOG.md`, and merge. `tests/version.sh VERSION` checks that the three agree. Then push the tag `vVERSION`: GitHub runs every test, publishes the image, starts it as a new user would, and makes the release with these files.
+**To make a release,** set the version in `pyproject.toml` and `compose.yaml`, add its section to `CHANGELOG.md`, and merge. `tests/version.sh VERSION` checks that the three agree. Then push the tag `vVERSION`, or make it on GitHub's releases page: GitHub runs every test, publishes the image, starts it as a new user would, and makes the release with these files.
 
 ## Copies
 
@@ -126,6 +170,20 @@ Mailbox passwords in a copy stay sealed. On another computer they are typed in a
 - A payment in the ledger within 10 days and 2% of a planned one marks it as paid. Once an account's bank emails are read, the ledger keeps its balance current.
 - **Limits** are for a week, a month or a year. A monthly limit is shared out over the weeks that are left, so a costly week makes the next ones smaller. Only the person's own payments count.
 - Reminders are shown on the page only.
+
+## Numbers for a daily briefing
+
+`GET /api/briefing` gives another program, such as [luwak](https://github.com/purrMonster/luwak), a few numbers for the morning. It only reads.
+
+```bash
+./people.sh briefing-key asha
+curl -H "Authorization: Bearer KEY" https://tabbytally.example.home.arpa/api/briefing
+```
+
+- The key belongs to one person, sees what that person sees, and opens this address only. Everything else answers 401. It is shown once and kept as a fingerprint. A new one replaces it; `--off` or `lock` stops it.
+- The answer has the balance now and at its lowest in the next 45 days (the careful line, all accounts with a typed balance together), what was spent yesterday, since Monday and this month, what is due in the next 7 days or already late, each limit with what is spent of it in its own week, month or year, and how many emails need a look.
+- Amounts are whole paise. `null` means not known: no balance typed, or no mailbox connected. `mail_fresh` is false when a mailbox was not read in the last 10 minutes, so the numbers can be behind.
+- It has the names given to dates and limits, and no payees, account names, email text or references.
 
 ## How an email becomes an entry
 

@@ -7,6 +7,7 @@
 #   people.sh add asha --oidc              no password: they sign in through Authelia, with the same username there
 #   people.sh oidc asha [--off]            the same for someone who is already here, next to their password
 #   people.sh password asha [--link]       a new password, for example when it was forgotten
+#   people.sh briefing-key asha [--off]    a key for another program, for the daily briefing numbers only
 #   people.sh lock asha                    stops them from signing in; their records stay
 #   people.sh group "Our home" asha ravi   puts them in a group, and makes it if it is new
 #   people.sh rename-group "Our home" "Flat 4"

@@ -13,6 +13,6 @@ if [ "$1" = image ]; then
 fi
 out= fresh=$1
 [ "$1" = pictures ] && fresh=browser,authelia out="--output=$2"
-[ "$1" = tests ] && fresh=part-web,part-ahead,part-worker,part-mail-0,part-mail-1,part-mail-2,part-mail-3
+[ "$1" = tests ] && fresh=part-web,part-ahead,part-assistants,part-worker,part-mail-0,part-mail-1,part-mail-2,part-mail-3
 docker build --progress plain --add-host imap.purelymail.com:127.0.0.1 --add-host authelia.example.test:127.0.0.1 --add-host tabbytally.example.test:127.0.0.1 -f ledger/Dockerfile.test --target "$1" --no-cache-filter "$fresh" ${out:+"$out"} . || exit 1
 [ -z "$out" ] || ! cat "$2/faults.txt" "$2/authelia-faults.txt" | grep .
