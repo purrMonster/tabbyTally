@@ -6,7 +6,7 @@ export function InvitationCard({ invitation, onDone }: { invitation: Invitation;
   const { busy, error, run } = useAction()
   const answer = (join: boolean) => run(async () => { await call(`groups/${invitation.id}/answer`, { join }); onDone() })
   return <li className="ask"><h3>{invitation.invited_by ? `${invitation.invited_by} invites you to ${invitation.name}` : `You are invited to ${invitation.name}`}</h3>
-    <p>The people in a group see each other’s names and share its categories. Nobody sees your accounts, payments or emails.</p><Problem>{error}</Problem>
+    <p>The people in a group see each other’s names and share its categories. They see a payment of yours only if you split it with them: the shop, the date, the total and their share. Nobody sees your accounts, notes or emails.</p><Problem>{error}</Problem>
     <div className="actions"><button className="main" disabled={busy} onClick={() => answer(true)}>Join</button><button disabled={busy} onClick={() => answer(false)}>No, thanks</button></div></li>
 }
 
@@ -72,7 +72,7 @@ export function PeopleAndGroups({ hello, onDone, reloadLists }: { hello: Hello; 
       <Problem>{error}</Problem>{changed && <p role="status">Your password is changed.</p>}
       <div className="actions"><button onClick={() => setOpen('me')}>Name and colour</button>{hello.ways.password && me.has_password && <button onClick={() => { setChanged(false); setOpen('password') }}>Change password</button>}
         <button disabled={busy} onClick={() => leave(false)}>Sign out</button><button disabled={busy} onClick={() => leave(true)}>Sign out everywhere</button></div></div>
-    <section className="lot"><Heading title="Groups" action="Make a group" onAction={() => setOpen('group')}>A home, a family, a trip: anything you want to name. People in a group share its categories. Nobody sees anyone else’s accounts, payments or emails.</Heading>
+    <section className="lot"><Heading title="Groups" action="Make a group" onAction={() => setOpen('group')}>A home, a family, a trip: anything you want to name. People in a group share its categories and can split payments. Nobody sees anyone else’s accounts, emails, or payments that were not split with them.</Heading>
       <Loaded load={load}>{({ groups, invitations }) => <ul className="asks">
         {invitations.map((i) => <InvitationCard key={i.id} invitation={i} onDone={refresh} />)}
         {groups.map((g) => <GroupCard key={g.id} group={g} me={me} onDone={refresh} />)}

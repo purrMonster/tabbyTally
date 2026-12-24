@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { call, day, dateBlock, moment, money, type Entry, type Invoice, type Invoices, type Lists } from './api'
 import { EntryList, EntrySheet, Files, ShowEmail } from './entries'
-import { CaretLeft, CaretRight, FileText } from './icons'
+import { FileText } from './icons'
 import { current, shift } from './pages'
-import { Choice, Loaded, Problem, Sheet, useAction, useLoad } from './ui'
+import { Choice, Loaded, MonthPicker, Problem, Sheet, useAction, useLoad } from './ui'
 
 type View = 'all' | 'unpaid' | 'missing'
 /** Emails about the same payment, such as an order and its invoice, are one line. */
@@ -29,18 +29,19 @@ function Rows({ items, onOpen }: { items: Item[]; onOpen: (item: Item) => void }
   return <ul>{items.map((item) => { const i = item.first, files = item.emails.reduce((n, e) => n + e.files.length, 0); return <li key={item.key}>
     <button type="button" className="row" onClick={() => onOpen(item)}>
       <span className={i.entry_id ? 'badge' : 'badge open'} aria-hidden="true"><FileText size={20} /></span>
-      <span className="who"><b>{i.subject || 'No subject'}</b><small>{[dateBlock(i.day)[0], item.emails.length > 1 && `${item.emails.length} emails`, files > 0 && several(files, 'PDF', 'PDFs')].filter(Boolean).join(', ')}</small></span>
+      <span className="who"><b>{i.shop}</b><small>{[i.subject || 'No subject', dateBlock(i.day)[0], item.emails.length > 1 && `${item.emails.length} emails`, files > 0 && several(files, 'PDF', 'PDFs')].filter(Boolean).join(', ')}</small></span>
       <span className="amount">{said(i)}</span>
       <small className={i.entry_id ? 'kind' : 'kind mark'}>{status(i)}</small>
     </button></li> })}</ul>
 }
 
-function Shops({ items, onOpen }: { items: Item[]; onOpen: (item: Item) => void }) {
-  const shops = (Object.entries(Object.groupBy(items, (i) => i.first.shop)) as [string, Item[]][]).sort(([a], [b]) => a.localeCompare(b))
-  return <div className="list">{shops.map(([shop, rows]) => {
+/** What each shop adds up to, beside the invoices themselves. */
+function Shops({ items }: { items: Item[] }) {
+  const shops = [...Map.groupBy(items, (i) => i.first.shop)].sort(([a], [b]) => a.localeCompare(b))
+  return <section><h2>By shop</h2><ul className="plainlist">{shops.map(([shop, rows]) => {
     const paid = rows.reduce((sum, r) => sum - (r.first.paid ?? 0), 0)
-    return <section key={shop} className="day"><header><h2 className="shop">{shop}</h2><span>{several(rows.length, 'invoice', 'invoices')}{paid > 0 && `, ${money(paid)} paid`}</span></header><Rows items={rows} onOpen={onOpen} /></section>
-  })}</div>
+    return <li key={shop}><span><b>{shop}</b><small>{several(rows.length, 'invoice', 'invoices')}</small></span>{paid > 0 ? <span className="amount">{money(paid)}</span> : <small>Nothing paid</small>}</li>
+  })}</ul></section>
 }
 
 function FindPayment({ invoice, onDone }: { invoice: Invoice; onDone: () => void }) {
@@ -81,21 +82,20 @@ export function InvoicesPage({ lists, reloadLists }: { lists: Lists; reloadLists
   const name = new Date(month + '-01T00:00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
   const done = () => { void load.reload(); reloadLists() }
   return <>
-    <div className="head"><h1><span className="sr">Invoices, </span><span aria-live="polite">{name}</span></h1>
-      <div className="actions"><button className="round" aria-label="Previous month" onClick={() => setMonth(shift(month, -1))}><CaretLeft size={18} weight="bold" aria-hidden="true" /></button>
-        <button className="round" aria-label="Next month" disabled={month >= current()} onClick={() => setMonth(shift(month, 1))}><CaretRight size={18} weight="bold" aria-hidden="true" /></button></div></div>
+    <div className="head"><h1>Invoices</h1><MonthPicker name={name} last={month >= current()} onMove={(by) => setMonth(shift(month, by))} /></div>
     <p className="quiet">Orders, receipts and bills from your mailboxes, and the payments they belong to.</p>
     <Loaded load={load}>{(data) => {
       const items = group(data.invoices), unpaid = items.filter((i) => !i.first.entry_id)
-      return <>
-        <div className="views"><Choice<View> legend="Show" value={view} onChange={setView} options={[['all', `All invoices (${items.length})`], ['unpaid', `Without a payment (${unpaid.length})`], ['missing', `Payments without an invoice (${data.payments.length})`]]} /></div>
+      return <div className="split bills"><div>
+        <div className="views"><Choice<View> bare legend="Show" value={view} onChange={setView} options={[['all', `All invoices (${items.length})`], ['unpaid', `Without a payment (${unpaid.length})`], ['missing', `Payments without an invoice (${data.payments.length})`]]} /></div>
         {view === 'missing' ? data.payments.length ? <EntryList entries={data.payments} onOpen={setEntry} /> : <p className="quiet">Every payment in {name} has an invoice.</p>
-          : (view === 'all' ? items : unpaid).length ? <Shops items={view === 'all' ? items : unpaid} onOpen={setOpen} />
+          : (view === 'all' ? items : unpaid).length ? <div className="list"><Rows items={view === 'all' ? items : unpaid} onOpen={setOpen} /></div>
             : <p className="quiet">{view === 'unpaid' && items.length ? `Every invoice in ${name} has a payment.` : `No invoices in ${name}. They come from the shops and other senders you allow under Settings, Senders.`}</p>}
         {view !== 'missing' && data.aside.length > 0 && <section><button className="plain" aria-expanded={aside} onClick={() => setAside(!aside)}>{aside ? 'Hide' : 'Show'} {several(data.aside.length, 'email', 'emails')} you said {data.aside.length === 1 ? 'is' : 'are'} not an invoice</button>
           {aside && <div className="list"><Rows items={group(data.aside)} onOpen={setOpen} /></div>}</section>}
+        </div><aside>{items.length > 0 && <Shops items={items} />}</aside>
         {open && <InvoiceSheet key={open.key} item={open} aside={data.aside.some((a) => a.email_id === open.first.email_id)} onClose={() => setOpen(undefined)} onDone={done} onEntry={(id) => { setOpen(undefined); setEntry(id) }} />}
-      </>
+      </div>
     }}</Loaded>
     {entry && <EntrySheet id={entry} lists={lists} onClose={() => setEntry(undefined)} onChange={done} />}
   </>

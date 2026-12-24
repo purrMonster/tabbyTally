@@ -16,7 +16,7 @@ import urllib.request
 
 from playwright.sync_api import expect, sync_playwright
 
-from .support import BAD, IST, card, mail, pdf, upi, with_files
+from .support import BAD, IST, Lounge, card, mail, pdf, png, upi, with_files
 
 NOW = datetime.now(IST).replace(microsecond=0)
 PICTURES, KEYS, SITE = Path('/pictures'), Path('/keys'), 'http://localhost:8790'
@@ -84,7 +84,8 @@ def programs():
     for role, user, command, cwd in (('reader', 'imap_receiver_runtime', [sys.executable, '-m', 'src.cli', 'observe'], '/app/imap-receiver'),
                                      ('worker', 'tabby_worker', ['tabby-ledger', 'worker'], '/'), ('web', 'tabby_web', ['tabby-ledger', 'web'], '/')):
         environment = dict(os.environ, PGUSER=user, PGPASSWORD_FILE=str(KEYS / role / 'database'), RECONCILE_SECONDS='10',
-                           MAILROOM_KEY_FILE=str(KEYS / 'reader/mail_key'), MAILROOM_PUBLIC_KEY_FILE=str(KEYS / 'web/mail_key_public'))
+                           MAILROOM_KEY_FILE=str(KEYS / 'reader/mail_key'), MAILROOM_PUBLIC_KEY_FILE=str(KEYS / 'web/mail_key_public'),
+                           MEOWGRAM_URL='http://127.0.0.1:8799', MEOWGRAM_USER='bot', MEOWGRAM_PASSWORD='made-up-bot-word')
         environment.pop('PGPASSWORD')
         yield subprocess.Popen(command, cwd=cwd, env=environment, stdout=open(f'/tmp/{role}.log', 'w'), stderr=subprocess.STDOUT)
 
@@ -130,6 +131,7 @@ class Tour:
 
 
 LOOKS = (('dark', dict(viewport=dict(width=1280, height=860), color_scheme='dark')),
+         ('tablet', dict(viewport=dict(width=800, height=1100), has_touch=True)),
          ('phone', dict(viewport=dict(width=390, height=844), has_touch=True)),
          ('small-phone', dict(viewport=dict(width=320, height=640), has_touch=True, color_scheme='dark')))
 
@@ -168,11 +170,39 @@ def visit(look):
             tour.look('entry')
             page.keyboard.press('Escape')
             expect(page.locator('dialog')).to_have_count(0)
+            page.locator('.row', has_text='Book Shop').click()
+            page.get_by_role('button', name='Change split').click()
+            expect(page.locator('.splitter')).to_be_visible()
+            page.get_by_role('button', name='Save split').scroll_into_view_if_needed()
+            tour.look('split')
+            page.keyboard.press('Escape')
+            page.get_by_role('link', name='Shared', exact=True).click()
+            expect(page.locator('.link', has_text='Ravi')).to_be_visible()
+            tour.look('shared')
+            page.locator('.link', has_text='Ravi').click()
+            expect(page.get_by_text('What it is made of')).to_be_visible()
+            tour.look('shared-with-a-person')
+            page.keyboard.press('Escape')
             page.get_by_role('link', name='Invoices', exact=True).click()
             expect(page.locator('.row').first).to_be_visible()
             tour.look('invoices')
             page.locator('.row', has_text='Zomato').click()
             tour.look('invoice')
+            page.keyboard.press('Escape')
+            page.goto(SITE + '/#/reminders')
+            expect(page.locator('.row').first).to_be_visible()
+            tour.look('reminders')
+            page.get_by_role('link', name='Ledger').click()
+            page.get_by_label('Look in all months').check()
+            page.get_by_label('Search', exact=True).fill('green')
+            expect(page.locator('.row')).to_have_count(1)
+            # A full-page picture with the cursor still in a field moves the page under the next tap.
+            page.get_by_label('Search', exact=True).blur()
+            tour.look('ledger-all-months')
+            page.locator('.row').click()
+            expect(page.locator('dialog')).to_be_visible()
+            page.locator('.photo img').scroll_into_view_if_needed()
+            tour.look('entry-with-a-bill')
             page.keyboard.press('Escape')
             page.get_by_role('link', name='Settings').click()
             expect(page.get_by_role('link', name='Accounts and cards')).to_be_visible()
@@ -180,12 +210,18 @@ def visit(look):
             page.get_by_role('link', name='Accounts and cards').click()
             expect(page.get_by_role('heading', name='Accounts and cards')).to_be_visible()
             tour.look('settings-accounts')
+            for part, shown in (('senders', '.senders'), ('categories', '.chips'), ('limits', '.links'), ('reminders', '.pad'), ('people', '.myself')):
+                page.goto(SITE + '/#/settings/' + part)
+                expect(page.locator(shown).first).to_be_visible()
+                tour.look('settings-' + part)
         except Exception as error:
+            page.screenshot(path=PICTURES / f'{name}-stopped.png')
             return [f'{name} stopped: {error}'] + (tour.faults if tour else [])
         return [f'{name}: {fault}' for fault in tour.faults]
 
 
 def main():
+    lounge = Lounge(8799)
     running = list(programs())
     for _ in range(100):
         try:
@@ -234,6 +270,11 @@ def main():
             for part in ('Accounts and cards', 'Senders', 'Categories', 'People and groups'):
                 page.get_by_role('link', name=part).click()
                 expect(page.get_by_role('heading', name=part, level=2)).to_be_visible()
+                if part == 'Senders':
+                    page.get_by_label('Find a sender').fill('hdfc')
+                    expect(page.locator('.senders li')).to_have_count(1)
+                    expect(page.get_by_role('switch')).to_have_count(2)
+                    page.get_by_label('Find a sender').fill('')
                 tour.look('settings-' + part.split()[0].lower())
             page.get_by_role('link', name='Today').click()
             expect(page.get_by_text('Green Grocer').first).to_be_visible(timeout=30000)
@@ -251,7 +292,7 @@ def main():
             tour.look('matched-to-an-order')
             page.keyboard.press('Escape')
             page.get_by_role('link', name='Invoices', exact=True).click()
-            expect(page.get_by_role('heading', name='Zomato')).to_be_visible(timeout=30000)
+            expect(page.locator('.row', has_text='Zomato')).to_be_visible(timeout=30000)
             tour.look('invoices')
             page.locator('.row', has_text='Your order from Zomato').click()
             expect(page.get_by_text('Which payment is it for?')).to_be_visible()
@@ -382,9 +423,35 @@ def main():
             page.get_by_role('button', name='Add to ledger').click()
             expect(page.locator('.row', has_text='Tailor')).to_be_visible()
             tour.look('ledger')
+            page.locator('.sorting').click()
+            expect(page.get_by_role('status')).to_contain_text('10 of')
+            expect(page.locator('.row', has_text='Green Grocer')).to_have_count(0)
+            tour.look('ledger-to-sort')
+            page.locator('.row', has_text='DRIVER 1').click()
+            expect(page.get_by_role('heading', name='10 left to sort')).to_be_visible()
+            page.locator('dialog').get_by_label('Category', exact=True).select_option(label='Transport')
+            page.get_by_role('button', name='Save and go to the next').click()
+            expect(page.get_by_role('heading', name='9 left to sort')).to_be_visible()
+            expect(page.get_by_label('Name', exact=True)).to_have_value('DRIVER 0')
+            expect(page.locator('dialog').get_by_label('Category', exact=True)).to_be_focused()
+            tour.look('sorting')
+            page.get_by_role('button', name='Skip').click()
+            expect(page.get_by_label('Name', exact=True)).to_have_value('PET CLINIC')
+            page.keyboard.press('Escape')
+            expect(page.get_by_role('status')).to_contain_text('9 of')
+            page.get_by_role('link', name='Eating out').click()
+            expect(page.locator('.row', has_text='Corner Cafe')).to_be_visible()
+            expect(page.locator('.row', has_text='Tailor')).to_have_count(0)
+            page.go_back()
+            expect(page.locator('.row', has_text='Tailor')).to_be_visible()
+            page.get_by_role('button', name='Clear filters').click()
+            expect(page.locator('.row', has_text='Green Grocer')).to_be_visible()
             page.get_by_label('Search').fill('driver')
             expect(page.get_by_role('status')).to_contain_text('7 of')
             page.get_by_role('button', name='Clear filters').click()
+            page.locator('.row', has_text='DRIVER 2').evaluate('(row) => scrollTo(0, row.getBoundingClientRect().top + scrollY - 160)')
+            day = page.locator('.day', has_text='DRIVER 2').locator('header')
+            assert abs(day.bounding_box()['y'] - 64) < 2, 'the day does not stay in sight'
             page.locator('.row', has_text='Tailor').click()
             page.get_by_role('button', name='This is not a payment').click()
             page.get_by_label('Why is this not a payment?').fill('Entered twice')
@@ -432,9 +499,120 @@ def main():
             expect(second.get_by_text('Connect a mailbox to begin')).to_be_visible()
             for secret in ('Green Grocer', 'Book Shop', 'asha@example.test', 'Rent', 'Left to spend'):
                 expect(second.get_by_text(secret)).to_have_count(0)
-            faults += tour.faults
+            # Shared costs: a payment split with somebody here and with a guest, seen from both sides, and paid back.
+            page.goto(SITE)
+            page.reload()
+            page.get_by_label('Username').fill('asha')
+            page.get_by_label('Password').fill(PASSWORD)
+            page.get_by_role('button', name='Sign in').click()
+            page.locator('.row', has_text='Book Shop').click()
+            page.get_by_role('button', name='Split this payment').click()
+            page.get_by_role('button', name='Everybody in Goa trip').click()
+            page.get_by_label('Someone without an account').fill('Meera')
+            page.get_by_role('button', name='Add guest').click()
+            expect(page.locator('.splitter .lines div')).to_have_count(3)
+            expect(page.locator('.splitter .lines')).to_contain_text('₹333.00')
+            page.get_by_role('button', name='Split payment').scroll_into_view_if_needed()
+            tour.look('split-equally')
+            page.get_by_label('Exact amounts').check()
+            page.locator('.splitter .lines').get_by_label('Ravi').fill('2000')
+            page.locator('.splitter .lines').get_by_label('Meera').fill('100')
+            expect(page.get_by_text('more than the payment')).to_be_visible()
+            page.locator('.splitter .lines').get_by_label('Ravi').fill('500')
+            expect(page.locator('.splitter .lines')).to_contain_text('₹399.00')
+            tour.look('split-exact-amounts')
+            page.get_by_role('button', name='Split payment').click()
+            expect(page.get_by_role('button', name='Change split')).to_be_visible()
+            tour.look('entry-split')
+            page.keyboard.press('Escape')
+            expect(page.locator('.row', has_text='Book Shop')).to_contain_text('your part ₹399.00')
+            page.get_by_role('link', name='Shared', exact=True).click()
+            page.get_by_role('button', name='A guest paid for me').click()
+            page.get_by_label('Who paid').fill('Kabir')
+            page.get_by_label('What for').fill('Boat tickets')
+            page.get_by_label('Whole amount in rupees').fill('1,200')
+            page.get_by_label('Your share in rupees').fill('400')
+            tour.look('guest-paid')
+            page.get_by_role('button', name='Add', exact=True).click()
+            expect(page.locator('.link', has_text='Kabir')).to_contain_text('you owe')
+            tour.look('shared')
+            page.locator('.link', has_text='Ravi').click()
+            page.get_by_role('button', name='Settle up').click()
+            page.locator('dialog').get_by_label('Amount in rupees').fill('200')
+            tour.look('settle-up')
+            page.get_by_role('button', name='Record it').click()
+            expect(page.locator('dialog .total')).to_contain_text('₹300.00')
+            tour.look('shared-with-a-person')
+            page.keyboard.press('Escape')
+            second.get_by_role('link', name='Shared', exact=True).click()
+            second.locator('.link', has_text='Asha').click()
+            expect(second.locator('dialog')).to_contain_text('Book Shop')
+            expect(second.locator('dialog .total')).to_contain_text('₹300.00')
+            for secret in ('Meera', 'a present', 'Eating out', 'HDFC'):
+                expect(second.get_by_text(secret)).to_have_count(0)
+            seen = Tour(second, 'second')
+            seen.count = 1
+            seen.look('shared-with-asha')
+            # A bill by hand, the page that lists what is missing, messages, search in all months and export.
+            page.goto(SITE + '/#/today')
+            expect(page.get_by_text('no bill or note')).to_be_visible()
+            tour.look('today-bills')
+            page.get_by_role('link', name='See them').click()
+            grocer = page.locator('.row', has_text='Green Grocer')
+            expect(grocer).to_be_visible()
+            expect(page.locator('.row', has_text='Swiggy')).to_have_count(0)
+            expect(page.locator('.row', has_text='Book Shop')).to_have_count(0)
+            tour.look('reminders')
+            grocer.click()
+            page.locator('input[type=file]').set_input_files(dict(name='notes.txt', mimeType='text/plain', buffer=b'not a bill'))
+            expect(page.get_by_text('Add a photo (JPEG')).to_be_visible()
+            tour.expected('400')
+            page.locator('input[type=file]').set_input_files([dict(name='Grocer bill.png', mimeType='image/png', buffer=png(240, 320)), dict(name='Grocer bill.pdf', mimeType='application/pdf', buffer=pdf('Bill', 'Total 640.00'))])
+            photo = page.get_by_alt_text('Bill: Grocer bill.png')
+            expect(photo).to_be_visible()
+            page.wait_for_function('() => document.querySelector(".photo img").naturalWidth === 240')
+            photo.scroll_into_view_if_needed()
+            tour.look('entry-with-a-bill')
+            with page.expect_download() as saved:
+                page.get_by_role('link', name='Grocer bill.pdf').click()
+            assert Path(saved.value.path()).read_bytes().startswith(b'%PDF-')
+            page.get_by_role('button', name='Remove Grocer bill.pdf').click()
+            page.get_by_role('button', name='Delete this bill').click()
+            expect(page.get_by_role('link', name='Grocer bill.pdf')).to_have_count(0)
+            page.keyboard.press('Escape')
+            expect(grocer).to_have_count(0)
+            page.locator('.row', has_text='DRIVER 0').click()
+            page.get_by_role('button', name='There is no bill').click()
+            expect(page.get_by_role('button', name='There is no bill')).to_have_count(0)
+            page.keyboard.press('Escape')
+            expect(page.locator('.row', has_text='DRIVER 0')).to_have_count(0)
+            page.get_by_role('link', name='Messages through meowGram').click()
+            page.get_by_label('When a payment has no bill').check()
+            page.get_by_label('When a spending limit').check()
+            page.get_by_role('button', name='Save').click()
+            expect(page.get_by_text('Saved.')).to_be_visible()
+            page.get_by_role('button', name='Send a test message').click()
+            expect(page.locator('.plainlist li', has_text='this is a test message')).to_contain_text('Sent', timeout=30000)
+            assert f'Asha: this is a test message. {SITE}/#/reminders' in lounge.said.values()
+            tour.look('settings-reminders')
+            page.get_by_role('link', name='Ledger').click()
+            page.get_by_label('Search', exact=True).fill('640')
+            page.get_by_label('Look in all months').check()
+            expect(page.get_by_text('1 entry in all months')).to_be_visible()
+            expect(page.locator('.row')).to_have_count(1)
+            tour.look('ledger-all-months')
+            page.get_by_role('button', name='Export').click()
+            page.get_by_label('From').fill(on(-40))
+            page.get_by_label('To', exact=True).fill(on(0))
+            tour.look('export')
+            with page.expect_download() as saved:
+                page.get_by_role('link', name='Download').click()
+            table = Path(saved.value.path()).read_text('utf-8-sig')
+            assert table.startswith('Date,Name,Rupees') and 'Green Grocer,-640.00' in table, table[:300]
+            page.keyboard.press('Escape')
+            faults += tour.faults + seen.faults
             browser.close()
-        with ProcessPoolExecutor(3, multiprocessing.get_context('spawn')) as pool:
+        with ProcessPoolExecutor(4, multiprocessing.get_context('spawn')) as pool:
             for found in pool.map(visit, LOOKS):
                 faults += found
     except Exception as error:

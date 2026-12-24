@@ -7,6 +7,8 @@ export type Entry = {
   payee_known: boolean; note: string; reference: string | null; foreign_minor: number | null; foreign_currency: string | null
   source: string; removed_reason: string | null; paise: number | null; account: string | null; category: string | null
   category_id: string | null; category_kind: string | null; to_sort: boolean
+  /** My part, if the payment is split. */
+  my_share: number | null
 }
 export type Totals = {
   spent: number; money_in: number; to_sort: number; awaiting_rupees: number
@@ -27,7 +29,7 @@ export type MailCheck = { host: string; folder: string; since: string; total: nu
 export type Unlisted = { address: string; display_name: string; messages: number; last_seen: string }
 export type Today = {
   date: string; month: Totals; recent: Entry[]; mailboxes: Mailbox[]; questions: Question[]; unlisted: Unlisted[]; invitations: Invitation[]
-  set_aside: { reason: string; count: number }[]; chain_ok: boolean
+  set_aside: { reason: string; count: number }[]; chain_ok: boolean; bills_wanted: number
 }
 export type Category = { id: string; name: string; kind: 'spending' | 'income' | 'move'; to_sort: boolean; group_id: string | null; group_name: string | null; mine: boolean }
 export type Account = { id: string; name: string; bank: string; kind: string; closed: boolean; found: boolean; numbers: string[] }
@@ -38,8 +40,25 @@ export type Detail = {
   entry: Entry; lines: { name: string; is_account: boolean; paise: number }[]
   proof: { email_id: string; rule: string; inferred: string[] | null; subject: string; sender: string; arrived: string; shop?: string; files?: InvoiceFile[] }[]
   move: Entry | null
+  split: { id: string; shares: { person_id: string | null; guest_id: string | null; name: string; color: string | null; paise: number }[] } | null
+  paid_back: { id: string; name: string } | null
+  bills: Bill[]; wants_bill: boolean
   history: { at: string; actor: string; action: string; detail: Record<string, unknown> }[]
 }
+export type Bill = { id: string; name: string; kind: string; bytes: number; added_at: string }
+export type Ping = { id: string; kind: string; text: string; state: 'waiting' | 'sent' | 'failed'; problem: string | null; created_at: string; sent_at: string | null }
+export type Reminders = {
+  payments: Entry[]; limits: Limit[]; days: number; pings: Ping[]
+  /** Whether this app has an address for meowGram. */
+  possible: boolean; settings: { bills: boolean; limits: boolean; evening_below: number | null }
+}
+export type Found = { count: number; paise: number; entries: Entry[] }
+export type Other = { id: string; name: string; color: string | null; guest: boolean }
+/** Above zero they owe me, below zero I owe them. */
+export type Balances = { people: (Other & { paise: number; last: string | null })[]; owed: number; owing: number }
+export type SharedItem = { id: string; what: 'split' | 'paid_back'; mine: boolean; title: string | null; day: string; total: number; paise: number; entry_id: string | null }
+export type SharedWith = { other: Other; paise: number; items: SharedItem[]; more: boolean }
+export type Choices = { people: { id: string; name: string; color: string }[]; guests: { id: string; name: string }[]; groups: { id: string; name: string; people: string[] }[] }
 export type InvoiceFile = { sha256: string; name: string; state: 'read' | 'no_total' | 'locked' | 'unreadable' | 'too_big' }
 export type Invoice = {
   email_id: string; shop: string; amounts: number[]; arrived: string; day: string; due: boolean; subject: string | null; sender: string | null; files: InvoiceFile[]
@@ -107,16 +126,18 @@ export const foreign = (minor: number, currency: string) => {
   const digits = new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2
   return `${currency} ${(minor / 10 ** digits).toLocaleString('en-IN', { minimumFractionDigits: digits })}`
 }
-export const day = (iso: string, long = false) => new Date(iso + 'T00:00:00').toLocaleDateString('en-IN',
-  long ? { weekday: 'long', day: 'numeric', month: 'long' } : { day: 'numeric', month: 'short', year: 'numeric' })
-export const date = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'long' })
+/** Keeps “24 December” and “6:40 pm” on one line. */
+const glue = (text: string) => text.replace(/(\d) (?=\p{L})/gu, '$1\u00a0')
+export const day = (iso: string, long = false) => glue(new Date(iso + 'T00:00:00').toLocaleDateString('en-IN',
+  long ? { weekday: 'long', day: 'numeric', month: 'long' } : { day: 'numeric', month: 'short', year: 'numeric' }))
+export const date = (iso: string) => glue(new Date(iso + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'long' }))
 /** The day and month, and the weekday, for a narrow date column. */
-export const dateBlock = (iso: string) => { const d = new Date(iso + 'T00:00:00'); return [d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), d.toLocaleDateString('en-IN', { weekday: 'short' })] as const }
+export const dateBlock = (iso: string) => { const d = new Date(iso + 'T00:00:00'); return [glue(d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })), d.toLocaleDateString('en-IN', { weekday: 'short' })] as const }
 export const weekday = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long' })
 export const nextDay = (iso: string, by = 1) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + by); return d.toISOString().slice(0, 10) }
 const clock: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }
-export const time = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', clock)
-export const moment = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', ...clock })
+export const time = (iso: string) => glue(new Date(iso).toLocaleTimeString('en-IN', clock))
+export const moment = (iso: string) => glue(new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', ...clock }))
 
 export const REASONS: Record<string, string> = {
   format_not_known: 'The app does not know this bank’s wording yet', account_not_known: 'No account has this number yet',

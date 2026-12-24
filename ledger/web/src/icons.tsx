@@ -17,14 +17,14 @@ const GUESSES: [RegExp, Icon][] = [
 
 export function CategoryIcon({ name, unsorted }: { name: string | null; unsorted?: boolean }) {
   const Found = unsorted || !name ? Question : GUESSES.find(([words]) => words.test(name))?.[1] ?? Tag
-  return <span className={unsorted ? 'badge open' : 'badge'} aria-hidden="true"><Found size={20} /></span>
+  return <span className={unsorted ? 'badge open' : 'badge'} aria-hidden="true"><Found size={18} /></span>
 }
 
 const SYNCS: Record<Sync, [string, Icon]> = { syncing: ['Syncing', ArrowsClockwise], failed: ['Failed', WarningCircle], latest: ['Latest', CheckCircle], off: ['Not syncing', PauseCircle] }
-export function SyncBadge({ sync }: { sync: Sync }) {
+export function SyncBadge({ sync, text }: { sync: Sync; text?: string }) {
   const [word, Shape] = SYNCS[sync]
-  return <span className={'sync ' + sync}><Shape size={18} weight="bold" aria-hidden="true" />{word}</span>
+  return <span className={'sync ' + sync}><Shape size={18} weight="bold" aria-hidden="true" />{text ?? word}</span>
 }
 
-export { CalendarBlank as TodayIcon, Binoculars as AheadIcon, Receipt as LedgerIcon, Files as InvoicesIcon, Gear as SettingsIcon }
-export { Bank, CaretLeft, CaretRight, Cat, CreditCard, ClockCounterClockwise, EnvelopeSimple, FilePdf, FileText, Gauge, MagnifyingGlass, Plus, Robot, Tag, UsersThree, Warning, X } from '@phosphor-icons/react'
+export { CalendarBlank as TodayIcon, Binoculars as AheadIcon, Receipt as LedgerIcon, Files as InvoicesIcon, HandCoins as SharedIcon, Gear as SettingsIcon }
+export { Bank, Bell, CaretLeft, CaretRight, Cat, CreditCard, ClockCounterClockwise, DownloadSimple, EnvelopeSimple, FilePdf, FileText, Gauge, MagnifyingGlass, Money, Paperclip, Plus, Robot, Tag, UsersThree, Warning, X } from '@phosphor-icons/react'

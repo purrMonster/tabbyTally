@@ -3,7 +3,7 @@ import { call, date, dateBlock, day, moment, nextDay, typed, weekday, whole, typ
 import { Plus } from './icons'
 import { BalanceLine } from './line'
 import { Amount } from './month'
-import { Choice, Field, Loaded, Problem, Sheet, submit, useAction, useLoad } from './ui'
+import { Alert, Choice, Field, Loaded, Problem, Sheet, submit, useAction, useLoad } from './ui'
 
 const KINDS: [string, string][] = [['bill', 'A bill or regular payment'], ['card', 'A card bill'], ['loan', 'A loan instalment'], ['in', 'Money coming in'], ['move', 'A move between my accounts'],
   ['everyday', 'Everyday spending, a month'], ['date', 'Only a date to remember']]
@@ -132,7 +132,8 @@ export function AheadPage({ lists }: { lists: Lists }) {
   const done = () => void load.reload()
   const { openItem, openPlan, sheets } = useItemSheets(load.data, names, done)
   return <>
-    <div className="head"><h1>The next {days} days</h1><button className="main" onClick={() => setAdding(true)}><Plus size={18} weight="bold" aria-hidden="true" /> Add a date</button></div>
+    <div className="head far"><h1>Ahead</h1><Choice bare legend="How far" value={days} options={[['30', '30 days'], ['45', '45 days'], ['90', '90 days']]} onChange={setDays} />
+      <button className="main" onClick={() => setAdding(true)}><Plus size={18} weight="bold" aria-hidden="true" /> Add a date</button></div>
     <Loaded load={load}>{(data) => {
       const lines = data.accounts.filter((a) => a.now !== null) as (AheadAccount & Line)[]
       // Start with the account that needs attention first.
@@ -145,14 +146,13 @@ export function AheadPage({ lists }: { lists: Lists }) {
       const everyday = data.plans.filter((p) => p.kind === 'everyday')
       const warnings = lines.map((a) => ({ id: a.id, ...shortfall(a, data.today) })).filter((w) => w.title)
       return <>
-        <div className="controls"><Choice legend="How far" value={days} options={[['30', '30 days'], ['45', '45 days'], ['90', '90 days']]} onChange={setDays} />
-          {lines.length > 1 && <Field label="Account">{(id) => <select id={id} value={together ? 'all' : (view as AheadAccount).id} onChange={(e) => setChosen(e.target.value)}>{lines.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}<option value="all">All together</option></select>}</Field>}</div>
+        {lines.length > 1 && <div className="controls"><Field label="Account">{(id) => <select id={id} value={together ? 'all' : (view as AheadAccount).id} onChange={(e) => setChosen(e.target.value)}>{lines.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}<option value="all">All together</option></select>}</Field></div>}
         {view ? <section className="panel" aria-label={view.name}><div className="sum"><p>{view.name}, lowest on {date(view.lowest.day)}</p><p className="grand">{view.lowest.paise < 0 && '−'}<Amount paise={view.lowest.paise} /></p>
           <dl><div><dt>Now</dt><dd>{whole(view.now)}</dd></div><div><dt>Likely lowest</dt><dd>{whole(view.likely_lowest.paise)}</dd></div></dl></div><BalanceLine line={view} items={mine!} name={view.name} /></section>
           : <section className="panel start"><div><h2>Start with today’s balances</h2><p>Type what each account holds now. The app adds your pay, bills and instalments day by day and shows the tightest day before it comes.</p>
             {data.accounts.length ? <button className="main" onClick={() => setBalances(true)}>Type balances</button> : <a className="button main" href="#/settings/accounts">Add an account first</a>}</div></section>}
         <div className="split"><div>
-          {warnings.length > 0 && <section aria-label="Low days"><ul className="asks">{warnings.map((w) => <li className="ask bad" key={w.id}><h3>{w.title}</h3><p>{w.text}</p></li>)}</ul></section>}
+          {warnings.length > 0 && <section aria-label="Low days"><ul className="asks">{warnings.map((w) => <li className="ask bad" key={w.id}><Alert>{w.title}</Alert><p>{w.text}</p></li>)}</ul></section>}
           <section><h2>Coming up</h2>{months.length ? months.map(([key, items]) => <div className="day" key={key}><header><h3>{key === 'late' ? 'Past its day' : new Date(key + '-01T00:00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}</h3></header>
             <ul className="due">{items.map((i) => <ItemRow key={i.plan_id + i.due_on} item={i} names={names} onOpen={openItem} onDone={done} />)}</ul></div>) : <p className="quiet">Nothing typed in yet. Add your pay, rent, card bills, instalments and renewals.</p>}</section>
         </div><aside>

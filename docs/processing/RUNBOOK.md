@@ -2365,3 +2365,128 @@ and shops whose layout differs may show "No total found".
 0.2.0 was never published, and 0.3.0 contains it, so its tag can be skipped. After that: shared costs in groups.
 
 **How to undo.** Earlier versions refuse to start after migration 009. Restore the copy made before the update.
+
+## 45. Shared costs and guests — 24 December 2026
+
+**In plain words:** the owner asked for shared costs after the invoices, and for a "guest feature to add custom names for split". A
+payment can now be split, and the app keeps track of who owes whom.
+
+**What changed**
+
+- Migration 010: `ledger.guests`, `ledger.splits`, `ledger.split_shares` and `ledger.settlements`. The view `ledger.between` is the
+  only way to learn of something another person recorded. `shared_api.py` and `shared.tsx` are the page.
+- A split replaces the category line of the entry by two: the payer's own part in its category, and the rest in "Between people". All
+  totals, limits, the briefing and the assistants' answers follow from that without changes of their own.
+- Matching with order emails still names and sorts a payment that is already split.
+
+**Decisions, open to change**
+
+- The other person sees the shop, date, total and their share. This was chosen so that work could go on; the owner has been told
+  and has not confirmed it. The guest feature is read as "any name, without an account", which is not confirmed either.
+- Only the payer's part is their spending. The other person's share enters their own spending when they pay it back, because nothing
+  is ever written into somebody else's ledger.
+- People can be split with only while they share a group. An open balance can still be settled after one of them has left.
+- A split needs no agreement from the other person. They see who made it, and only its maker can change it.
+- The same amount between the same two people within 3 days is taken as one payment recorded twice. By hand the app asks first.
+- What is owed stays when the payment is purged with its mailbox. Reading the mailbox again brings the payment back without its split.
+- Assistants are not told who owes whom, because that names other people.
+
+**Evidence.** 24 December 2026, run locally: all suites, the browser visit and the image trial pass, with 13 new tests for shared
+costs. A 0.3.0 installation with a made-up payment was updated in place: every entry, line and history row stayed identical, the person
+stayed signed in, the old payment could be split, and 0.3.0 then refused to start on the newer database, as intended.
+
+**Not checked.** Real data, and two real people using it at the same time.
+
+**Where we stopped / next step, by the owner:** merge `claude/invoices`, then `claude/shared-costs`. 0.4.0 contains 0.2.0 and 0.3.0, so
+only its tag is needed. The redesign (`claude/ui-rework`) comes after it.
+
+**How to undo.** Earlier versions refuse to start after migration 010. Restore the copy made before the update.
+
+## 46. The pages laid out again — 24 December 2026
+
+**In plain words:** the owner asked for the look of the app to be reworked with three skills: ui-ux-pro-max, ui-typography and
+design-critique. It was made next to shared costs (45), from the branch of 44.
+
+**What the critique found, on pictures of every page with made-up data**
+
+| Found | Done |
+|--|--|
+| What needs an answer came third on Today, on a phone after two screens of limits | It comes right after the month |
+| Eight cards of equal weight, half of them pink, so nothing stood out | One list. Only a suspicious email or an altered record has its own colour |
+| “To sort: 9” was a number that led nowhere | A button to those payments |
+| The category and the amount stood far from the name on a wide screen | A narrower list, with where the money went beside it |
+| Ledger and Invoices had the same title, the month | Each says its name, with the month beside it |
+| The close button scrolled away in long side panels | It stays |
+| A phone had five tabs and shared costs adds one | Settings moved to the top right |
+| Nearly everything was bold, in many sizes | One scale of sizes, bold for names and amounts |
+
+**A second pass, the same day.** The owner wrote: "Do another pass, add more features." The features are made in a thread of
+their own. This pass looked at every page again.
+
+| Found | Done |
+|--|--|
+| Nine payments to sort meant opening and closing nine panels | Saving opens the next one, with the number left as the title |
+| Senders was 46 equal rows, with the same company up to three times | A search box, and one line for each company |
+| Invoices had a heading for every single invoice | One list, and the sums for each shop beside it |
+| Invoices, Shared costs and Settings left the right side of a wide screen empty | They use the same width as the other pages |
+| Rows that open something looked like rows that do not | An arrow at the end of each |
+| In a long month the date scrolled away from its payments | It stays at the top |
+| Labels such as “Show” and “How far” took a line and said nothing new | Only read out to screen readers |
+
+**Decisions, open to change**
+
+- The cream, the ginger and the dark month panel stay. The owner was asked and had not answered, so this is the assistant's choice.
+  ui-ux-pro-max proposed dark blue glass with a handwritten font for a finance app. That was not used; its rules for
+  touch, focus, forms, menus and charts were.
+- The chosen category is in the address (`#/ledger/sort`), so other pages can link to it.
+- Totals beside the main one are rounded to whole rupees. Single payments and the main total keep their paise.
+- No new dependency, no change to the server, no migration.
+
+**Evidence.** 24 December 2026, run locally with shared costs (45) included, after the second pass: the app suite, the older
+suites, the browser visit on a desktop, a tablet, a phone and a small phone, and the image trial.
+
+**Not checked.** Real data, a real phone, and a screen reader.
+
+**How to undo.** Start the version before it. The database is the same.
+
+## 47. Bills by hand, messages, search and export — 24 December 2026
+
+**In plain words:** the owner asked for more features. The coordinator chose bills and notes first, then messages through meowGram and a
+page in the app, then search and export. Built on 45 and 46.
+
+**Done when:** a photo, a PDF, a note or "there is no bill" answers a payment; one that has none of them is on a page and, if the person
+wants, in one message that cannot be posted twice; every month can be searched and exported; an older installation keeps all it has.
+
+**Decisions, open to change**
+
+- Bills are in the database and not in a folder. The services have no writable disk, copies include them without a new step, and the
+  database decides who may read them. The cost is bigger copies: every nightly copy holds every bill.
+- The type of a file comes from its first bytes, not from its name. Nothing opens or changes the file. A photo keeps what the phone wrote
+  into it, such as the place. Only its owner can open it.
+- Messages are off twice: without `MEOWGRAM_URL`, and until a person switches them on. meowGram's bots can only write in the room that
+  everybody reads, so a message has a name and a count. The plan's short codes were left out, because nothing reads replies yet.
+- A new payment waits 10 minutes, so that an order email can answer it. The plan said at once.
+- A message is written to the database before it is sent, and its id is the `Idempotency-Key`. Redirects are not followed, because the
+  password would go along.
+- A limit is told once in its period, even when the spending goes down and up again.
+- Search is a POST, so that what somebody looks for is in no address and no log.
+
+**Evidence.** 24 December 2026, run locally: the app suite (209 tests, 14 of them new), the older suites (136), the browser visit on a
+desktop, a tablet, a phone and a small phone, and the image trial pass. A 0.3.0 installation with made-up mail was updated in place: every
+payment, line, email and history row stayed identical, the person stayed signed in, no message was written, a bill could be added to an older
+payment, and 0.3.0 then refused to start on the newer database, as intended. The browser visit found that only the first of several chosen
+files was saved, which is fixed. After the runs only the wording of one label changed.
+
+**Brought into the design of 46** on the same day: Reminders has the two columns of the other pages, Export stands beside "Look in all months"
+so that it takes no row of its own on a phone, and sorting from one payment to the next also works in all months. All suites and the browser
+visit ran again on the two together.
+
+**Not checked.** A real meowGram: its interface was read, and a stand-in with the same rules was used. The fleet's meowGram has bots switched
+off, and it accepts only `ldaps://`, which the fleet's LLDAP does not offer yet. Also not checked: real data, a real phone and its camera.
+
+**Where we stopped / next step, by the owner:** the owner said yes to the push on 24 December. 0.3.0 is merged and tagged, and
+`claude/ui-rework` holds 0.4.0, 0.5.0 and 0.6.0: merge it into `main`, then publish only `v0.6.0`. For the fleet, the stack needs `WEB_URL`
+for the worker, the three `MEOWGRAM_*` settings, and more memory for the worker: it is held to 256 MB there, and reading a PDF may take up
+to 768 MB.
+
+**How to undo.** Earlier versions refuse to start after migration 011. Restore the copy made before the update.

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { call, day, moment } from './api'
-import { Robot } from './icons'
+import { CaretRight, Robot } from './icons'
 import { Choice, Field, Heading, Loaded, Problem, Sheet, submit, useAction, useLoad } from './ui'
 
 type Key = { id: string; name: string; detail: 'totals' | 'payments'; created_at: string; expires_at: string; last_used_at: string | null; ended: boolean }
@@ -34,7 +34,7 @@ export function Assistants() {
   const close = () => { setOpen(undefined); setMade('') }
   return <><Heading title="Assistants" action="Make a key" onAction={() => setOpen('new')}>A key lets an AI assistant, or a program of your own, read your ledger and answer questions about it. It can never change anything, and it never sees your emails, passwords or account numbers, or anyone else’s records.</Heading>
     <Loaded load={load}>{({ keys }) => keys.length ? <ul className="card links">{keys.map((k) => <li key={k.id}><button className="link" onClick={() => setOpen(k)}><span className="badge" aria-hidden="true"><Robot size={20} /></span>
-      <span><b>{k.name}</b><small>{READS[k.detail]}. {k.ended ? 'Stopped working on' : 'Works until'} {day(new Date(k.expires_at).toLocaleDateString('en-CA'))}. {k.last_used_at ? `Last used ${moment(k.last_used_at)}.` : 'Not used yet.'}</small></span></button></li>)}</ul>
+      <span><b>{k.name}</b><small>{READS[k.detail]}. {k.ended ? 'Stopped working on' : 'Works until'} {day(new Date(k.expires_at).toLocaleDateString('en-CA'))}. {k.last_used_at ? `Last used ${moment(k.last_used_at)}.` : 'Not used yet.'}</small></span><CaretRight size={16} aria-hidden="true" /></button></li>)}</ul>
       : <p>No keys, so no assistant can read anything.</p>}</Loaded>
     {open === 'new' && !made && <Sheet title="Make a key" onClose={close}><NewKey onMade={(key) => { setMade(key); void load.reload() }} /></Sheet>}
     {made && <Sheet title="Your new key" onClose={close}><p>Copy it now. It is shown only this once. Anyone who has it can read what you chose, so keep it like a password.</p>

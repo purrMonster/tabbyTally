@@ -4,19 +4,24 @@ import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AheadPage } from './ahead'
 import { call, type Hello, type Lists } from './api'
-import { AheadIcon, Cat, InvoicesIcon, LedgerIcon, SettingsIcon, TodayIcon } from './icons'
+import { RemindersPage } from './bills'
+import { AheadIcon, Cat, InvoicesIcon, LedgerIcon, SettingsIcon, SharedIcon, TodayIcon } from './icons'
 import { InvoicesPage } from './invoices'
 import { LedgerPage, TodayPage } from './pages'
 import { SettingsPage } from './settings'
+import { SharedPage } from './shared'
 import './style.css'
 import { Face, Field, Loaded, Problem, submit, useAction, useLoad } from './ui'
 
-const NAV: [string, string, Icon][] = [['today', 'Today', TodayIcon], ['ahead', 'Ahead', AheadIcon], ['ledger', 'Ledger', LedgerIcon], ['invoices', 'Invoices', InvoicesIcon], ['settings', 'Settings', SettingsIcon]]
+const NAV: [string, string, Icon][] = [['today', 'Today', TodayIcon], ['ahead', 'Ahead', AheadIcon], ['ledger', 'Ledger', LedgerIcon], ['shared', 'Shared', SharedIcon], ['invoices', 'Invoices', InvoicesIcon]]
 const Brand = () => <p className="brand"><Cat size={30} weight="fill" aria-hidden="true" />tabbyTally</p>
 
 function useHash() {
   const [hash, setHash] = useState(location.hash)
-  useEffect(() => { const update = () => { setHash(location.hash); scrollTo(0, 0) }; addEventListener('hashchange', update); return () => removeEventListener('hashchange', update) }, [])
+  useEffect(() => { 
+    // Choosing a filter in the ledger changes the address too, and must not lose the place.
+    const update = (e: HashChangeEvent) => { setHash(location.hash); if (![e.oldURL, e.newURL].every((url) => url.includes('#/ledger'))) scrollTo(0, 0) }
+    ; addEventListener('hashchange', update); return () => removeEventListener('hashchange', update) }, [])
   return hash.replace(/^#\//, '')
 }
 
@@ -64,17 +69,19 @@ function App() {
   if (!hello.data) return <main className="door"><Loaded load={hello}>{() => null}</Loaded></main>
   if (!hello.data.me) return <SignIn ways={hello.data.ways} trouble={/^sign-in\/(\w+)$/.exec(route)?.[1]} onDone={refresh} />
   const [first, section] = route.split('/') as [string, string | undefined]
-  const page = NAV.some(([key]) => key === first) ? first : 'today'
+  const page = first === 'settings' || first === 'reminders' || NAV.some(([key]) => key === first) ? first : 'today'
   const reloadLists = () => void lists.reload()
   return <div className="app">
     <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus() }}>Skip to the page</a>
     <header className="top"><Brand />
       <nav aria-label="Pages"><ul>{NAV.map(([key, label, Glyph]) => <li key={key}><a href={'#/' + key} aria-current={page === key ? 'page' : undefined}><Glyph size={22} weight={page === key ? 'fill' : 'regular'} aria-hidden="true" />{label}</a></li>)}</ul></nav>
-      <a className="me" href="#/settings/people" aria-label={`${hello.data.me.name}, sign out or change password`}><Face person={hello.data.me} /><span>{hello.data.me.name}</span></a></header>
+      <div className="mine"><a className="gear" href="#/settings" aria-label="Settings" aria-current={page === 'settings' ? 'page' : undefined}><SettingsIcon size={22} weight={page === 'settings' ? 'fill' : 'regular'} aria-hidden="true" /><span>Settings</span></a>
+        <a className="me" href="#/settings/people" aria-label={`${hello.data.me.name}, sign out or change password`}><Face person={hello.data.me} /><span>{hello.data.me.name}</span></a></div></header>
     <main id="main" tabIndex={-1}><Loaded load={lists}>{(data) => <>
       <datalist id="payees">{data.payees.map((p) => <option key={p} value={p} />)}</datalist>
-      {page === 'today' ? <TodayPage lists={data} reloadLists={reloadLists} /> : page === 'ahead' ? <AheadPage lists={data} /> : page === 'ledger' ? <LedgerPage lists={data} reloadLists={reloadLists} />
-        : page === 'invoices' ? <InvoicesPage lists={data} reloadLists={reloadLists} /> : <SettingsPage section={section} hello={hello.data!} lists={data} reloadLists={reloadLists} reloadHello={refresh} />}
+      {page === 'today' ? <TodayPage lists={data} reloadLists={reloadLists} /> : page === 'ahead' ? <AheadPage lists={data} /> : page === 'ledger' ? <LedgerPage chosen={section} lists={data} reloadLists={reloadLists} />
+        : page === 'shared' ? <SharedPage lists={data} reloadLists={reloadLists} /> : page === 'invoices' ? <InvoicesPage lists={data} reloadLists={reloadLists} />
+        : page === 'reminders' ? <RemindersPage lists={data} reloadLists={reloadLists} /> : <SettingsPage section={section} hello={hello.data!} lists={data} reloadLists={reloadLists} reloadHello={refresh} />}
     </>}</Loaded></main>
   </div>
 }

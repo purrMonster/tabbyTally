@@ -44,7 +44,7 @@ Nobody is built in. People are added on the computer the app runs on, and sign i
 ```
 
 - A **group** is a home, a family, a trip: whatever its people call it. Someone can be in several, or in none. Under Settings, People and groups, anyone can make one, rename it, leave it, or invite others by username. An invitation gives no access until it is accepted.
-- People in a group share its categories and see each other's names. They never see each other's accounts, payments, emails or limits.
+- People in a group share its categories, see each other's names, and can split payments with each other. They never see each other's accounts, emails or limits, and of a payment only what [Shared costs](#shared-costs) says.
 - A category belongs to one group or to one person. Someone who leaves a group keeps their own copy of the categories they used, so no past payment or total changes.
 - Before signing in, the app shows no names. A wrong username and a wrong password get the same answer. After five wrong tries each next one has to wait, up to an hour.
 - Everyone can change their own name and colour in the app, and their password if they have one. A username stays as it is.
@@ -169,7 +169,49 @@ Mailbox passwords in a copy stay sealed. On another computer they are typed in a
 - **Ahead** starts from a balance you type and adds pay, bills, card bills, instalments and everyday spending day by day. The careful line counts bills before money in, uses the higher amount for a bill and the lower for income, and leaves out late income. It warns when an account that pays bills goes under the least you want to keep in it (5,000 rupees until you change it).
 - A payment in the ledger within 10 days and 2% of a planned one marks it as paid. Once an account's bank emails are read, the ledger keeps its balance current.
 - **Limits** are for a week, a month or a year. A monthly limit is shared out over the weeks that are left, so a costly week makes the next ones smaller. Only the person's own payments count.
-- Reminders are shown on the page only.
+- A passed limit is on the Reminders page, and in a message if you want one: see [Bills and reminders](#bills-and-reminders).
+
+## Bills and reminders
+
+- Open a payment to add a **photo or PDF** of the bill (JPEG, PNG, WebP or PDF, up to 10 MB each and 10 for a payment), to write a **note**, or to say **There is no bill**. None of it is required. An order email that the app matched counts as the bill.
+- **Reminders** lists the payments of the last 14 days that have none of these, and the limits that are passed. Today says how many there are.
+- Bills are kept in the database, so they are in every copy. Only their owner can open them. The app looks at the first bytes to tell what a file is and never opens it.
+- Purging a mailbox or deleting an account also deletes the bills added to its payments. The question before it says how many.
+
+### Messages through meowGram
+
+Off until the app has an address for [meowGram](https://github.com/purrMonster/meowGram), and then until each person switches them on under Settings, Reminders.
+
+- A message comes about 10 minutes after a payment is entered, which leaves time for the shop's email to answer it, again after one day and after three. Payments close together are one message. Small payments can wait for one message at 9 pm.
+- A passed limit is told once in its week, month or year.
+- Nothing is written between 11 pm and 8 am, Indian time. Payments from before the switch, and older than three days when they are first seen, are never asked about in a message.
+- meowGram's bots write in the lounge that everybody reads. So a message has the person's name, a count and a link, and never a shop, an amount or a limit's name.
+- If meowGram does not answer, the app tries again for a day with the same key, so nothing is posted twice. Settings shows the last messages and what went wrong.
+
+To connect it, meowGram 2.0.0 or later needs bots switched on, which needs an LLDAP server with `ldaps://`, and an account for this app in its bot group. Then put these in `.env` next to `compose.yaml`, on the server, and run `docker compose up -d`:
+
+```bash
+MEOWGRAM_URL=https://meowgram.example.home.arpa
+MEOWGRAM_USER=
+MEOWGRAM_PASSWORD=
+```
+
+`WEB_URL` is used for the link in the message. **Send a test message** in Settings shows whether it works.
+
+## Search and export
+
+- In the ledger, **Look in all months** searches everything by name, note, amount, account, category and bank reference. The totals count every match; the newest 200 are listed.
+- **Export** downloads the payments between two days as a CSV file. Amounts are rupees with a minus for money out. Removed entries are left out. A text that a spreadsheet could take for a formula gets a `'` in front.
+
+## Shared costs
+
+- Open a payment and choose **Split this payment**. It can be shared with people in your groups and with guests, equally or by exact amounts.
+- A **guest** is any name you type, for someone without an account. Guests belong to the person who typed them and nobody else sees them.
+- The **Shared** page shows what each person owes you or you owe them, and what the balance is made of. "A guest paid for me" adds what a guest paid. Someone with an account splits their own payment instead.
+- **Paying back:** for a bank payment, open it in the Ledger and choose "Someone paid me back" or "I paid someone back". For cash, use "Settle up" on the Shared page. If both people record the same amount within 3 days, the app takes it as the same money.
+- Somebody you split with sees the shop, the date, the total and their share. Not your account, note, category, emails, invoice, or who else is in the split.
+- Only your own part is your spending. The rest is filed under "Between people", which is neither spending nor income. Your share of a payment somebody else made is not in your spending until you pay it back.
+- What is owed stays when a payment's mailbox or account is deleted, or when somebody leaves the group.
 
 ## Numbers for a daily briefing
 
@@ -235,4 +277,4 @@ After adding a template: `docker compose run --rm setup read-again`.
 
 ## Not here yet
 
-Bills and pings, reminders on the phone, shared costs, search and export, statements closing the month, and hosting. A foreign-currency purchase is listed without a rupee amount, and is not in the month's total, until there is one.
+Reading the text in a photo of a bill, answering a message in the chat, a weekly list of missing bills, statements closing the month, and hosting. A foreign-currency purchase is listed without a rupee amount, and is not in the month's total, until there is one.

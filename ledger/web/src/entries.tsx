@@ -1,7 +1,9 @@
 import { useState } from 'react'
-import { call, day, foreign, moment, money, REASONS, signed, time, type Detail, type Email, type Entry, type InvoiceFile, type Lists, type Question, type Suggestion } from './api'
-import { CategoryIcon, FilePdf, Warning } from './icons'
-import { CategorySelect, Choice, Field, Loaded, Problem, Sheet, submit, useAction, useLoad } from './ui'
+import { call, day, foreign, moment, money, REASONS, signed, time, whole, type Detail, type Email, type Entry, type InvoiceFile, type Lists, type Question, type Suggestion } from './api'
+import { Bills } from './bills'
+import { CategoryIcon, FilePdf } from './icons'
+import { SharedPart } from './shared'
+import { Alert, CategorySelect, Choice, Field, Loaded, Problem, Sheet, submit, useAction, useLoad } from './ui'
 
 const KINDS: Record<string, string> = {
   purchase: 'Purchase', money_in: 'Money in', refund: 'Refund', transfer: 'Transfer', card_payment: 'Card bill payment', loan_payment: 'Loan payment',
@@ -10,18 +12,18 @@ const KINDS: Record<string, string> = {
 const amountOf = (e: Entry) => (e.paise === null ? foreign(e.foreign_minor ?? 0, e.foreign_currency ?? 'USD') : signed(e.paise))
 const tone = (e: Entry) => (e.state === 'removed' ? 'amount gone' : e.paise !== null && e.paise > 0 ? 'amount in' : 'amount')
 
-export function EntryList({ entries, onOpen }: { entries: Entry[]; onOpen: (id: string) => void }) {
+export function EntryList({ entries, years, onOpen }: { entries: Entry[]; years?: boolean; onOpen: (id: string) => void }) {
   const days = Object.entries(Object.groupBy(entries, (e) => e.happened_on)) as [string, Entry[]][]
   return <div className="list">{days.map(([date, rows]) => {
-    const out = rows.reduce((sum, e) => sum + (e.state !== 'removed' && e.category_kind === 'spending' ? -(e.paise ?? 0) : 0), 0)
+    const out = rows.reduce((sum, e) => sum + (e.state !== 'removed' && e.category_kind === 'spending' ? e.my_share ?? -(e.paise ?? 0) : 0), 0)
     return <section key={date} className="day">
-      <header><h3>{day(date, true)}</h3>{out > 0 && <span>{money(out)} spent</span>}</header>
+      <header><h3>{day(date, !years)}</h3>{out > 0 && <span>{whole(out)} spent</span>}</header>
       <ul>{rows.map((e) => <li key={e.id}>
         <button type="button" className="row" onClick={() => onOpen(e.id)}>
           <CategoryIcon name={e.category} unsorted={e.to_sort && e.state !== 'removed'} />
-          <span className="who"><b>{e.payee}</b><small>{[e.account, e.happened_at && time(e.happened_at), e.note].filter(Boolean).join(', ')}</small></span>
+          <span className="who"><b>{e.payee}</b><small>{[e.account, e.happened_at && time(e.happened_at), e.my_share !== null && `split, your part ${money(e.my_share)}`, e.note].filter(Boolean).join(', ')}</small></span>
           <span className={tone(e)}>{amountOf(e)}</span>
-          <small className={e.to_sort && e.state !== 'removed' ? 'kind mark' : 'kind'}>{e.state === 'removed' ? 'Removed' : e.paise === null ? 'Rupees come with the statement' : e.category}</small>
+          <small className={e.to_sort && e.state !== 'removed' ? 'kind mark' : 'kind'}>{e.state === 'removed' ? 'Removed' : e.paise === null ? 'Rupees to come' : e.category}</small>
         </button>
       </li>)}</ul>
     </section>
@@ -45,24 +47,27 @@ export const Files = ({ email, files }: { email: string; files?: InvoiceFile[] }
 
 export function ShowEmail({ id, label = 'Show the email' }: { id: string; label?: string }) {
   const [open, setOpen] = useState(false)
-  return <div><button type="button" className="plain" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide the email' : label}</button>{open && <EmailText id={id} />}</div>
+  return <div className="peek"><button type="button" className="plain" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide the email' : label}</button>{open && <EmailText id={id} />}</div>
 }
 
 const ACTIONS: Record<string, string> = { entry_added: 'Added', entry_changed: 'Changed', entry_removed: 'Removed', entry_put_back: 'Put back',
-  entry_matched: 'Matched to an email', entry_paired: 'Matched as a transfer', match_refused: 'Match taken off', invoice_linked: 'Linked to an invoice' }
+  entry_matched: 'Matched to an email', entry_paired: 'Matched as a transfer', match_refused: 'Match taken off', invoice_linked: 'Linked to an invoice',
+  entry_split: 'Split', entry_unsplit: 'Split taken off', entry_pays_back: 'Linked as paying back', not_paid_back: 'No longer paying back',
+  bill_added: 'Bill added', bill_removed: 'Bill removed', no_bill: 'Marked as having no bill' }
 function said(detail: Record<string, unknown>) {
   const change = (name: string) => { const pair = detail[name]; return Array.isArray(pair) && `${name} from “${pair[0] || 'empty'}” to “${pair[1] || 'empty'}”` }
-  return [typeof detail.shop === 'string' && detail.shop, change('category'), typeof detail.payee === 'string' && `name to “${detail.payee}”`, change('note'), detail.remembered === true && 'remembered for next time',
+  return [typeof detail.shop === 'string' && detail.shop, typeof detail.other === 'string' && detail.other, typeof detail.file === 'string' && detail.file, detail.others !== null && typeof detail.others === 'object' && `with ${Object.keys(detail.others).join(', ')}`, change('category'), typeof detail.payee === 'string' && `name to “${detail.payee}”`, change('note'), detail.remembered === true && 'remembered for next time',
     typeof detail.reason === 'string' && detail.reason].filter(Boolean).join(', ')
 }
 
-export function EntrySheet({ id, lists, onClose, onChange }: { id: string; lists: Lists; onClose: () => void; onChange: () => void }) {
+/** With `next`, saving goes on to another entry instead of closing, so a pile can be sorted in one go. `left` counts this one too. */
+export function EntrySheet({ id, lists, next, left, onClose, onChange }: { id: string; lists: Lists; next?: () => void; left?: number; onClose: () => void; onChange: () => void }) {
   const load = useLoad<Detail>('entries/' + id)
-  return <Sheet title="Entry" onClose={onClose}><Loaded load={load}>{(detail) =>
-    <EntryForm key={id} detail={detail} lists={lists} onClose={onClose} onChange={() => { void load.reload(); onChange() }} />}</Loaded></Sheet>
+  return <Sheet title={left ? `${left} left to sort` : 'Entry'} onClose={onClose}><Loaded load={load}>{(detail) =>
+    <EntryForm key={id + detail.entry.category_id} detail={detail} lists={lists} next={next} sorting={!!left} onClose={onClose} onChange={() => { void load.reload(); onChange() }} />}</Loaded></Sheet>
 }
 
-function EntryForm({ detail, lists, onClose, onChange }: { detail: Detail; lists: Lists; onClose: () => void; onChange: () => void }) {
+function EntryForm({ detail, lists, next, sorting, onClose, onChange }: { detail: Detail; lists: Lists; next?: () => void; sorting?: boolean; onClose: () => void; onChange: () => void }) {
   const { entry, lines, proof, move, history } = detail
   const [payee, setPayee] = useState(entry.payee)
   const [category, setCategory] = useState(entry.category_id ?? '')
@@ -76,7 +81,7 @@ function EntryForm({ detail, lists, onClose, onChange }: { detail: Detail; lists
       payee: payee !== entry.payee || (remember && !entry.payee_known) ? payee : null, category_id: category && (category !== entry.category_id || remember) ? category : null, note, remember,
     }, 'PATCH')
     onChange()
-    onClose()
+    ;(next ?? onClose)()
   })
   const undo = (path: string, body: unknown) => run(async () => { await call(`entries/${entry.id}/${path}`, body); onChange(); onClose() })
   return <>
@@ -87,13 +92,15 @@ function EntryForm({ detail, lists, onClose, onChange }: { detail: Detail; lists
       <button disabled={busy} onClick={() => run(async () => { await call(`entries/${entry.id}/put-back`, {}); onChange(); onClose() })}>Put back</button>
     </> : <form onSubmit={submit(save)}>
       <Field label="Name">{(fid) => <input id={fid} list="payees" value={payee} maxLength={120} required onChange={(e) => setPayee(e.target.value)} />}</Field>
-      {entry.category_id && <Field label="Category">{(fid) => <CategorySelect id={fid} value={category} onChange={setCategory} categories={lists.categories} />}</Field>}
+      {entry.category_id && <Field label="Category">{(fid) => <CategorySelect id={fid} autoFocus={sorting} value={category} onChange={setCategory} categories={lists.categories} />}</Field>}
       <Field label="Note">{(fid) => <textarea id={fid} rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
       <label className="check"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
         <span>Use this name and category for this payee from now on</span></label>
       <Problem>{error}</Problem>
-      <button className="main" disabled={busy}>Save changes</button>
+      <div className="actions"><button className="main" disabled={busy}>{next ? 'Save and go to the next' : 'Save changes'}</button>{next && <button type="button" disabled={busy} onClick={next}>Skip</button>}</div>
     </form>}
+    <Bills detail={detail} onChange={onChange} />
+    <SharedPart detail={detail} onChange={onChange} />
     <h3>Where the money moved</h3>
     {lines.length ? <dl className="lines">{lines.map((l, i) => <div key={i}><dt>{l.name}</dt><dd>{signed(l.paise)}</dd></div>)}</dl>
       : <p className="quiet">The bank gave the amount in {entry.foreign_currency}. It counts once the statement gives the rupee amount.</p>}
@@ -172,21 +179,21 @@ export function QuestionCard({ question: q, lists, onDone }: { question: Questio
     })
     onDone()
   })
-  if (q.result === 'suspicious') return <li className="ask bad">
-    <h3><Warning size={20} weight="fill" aria-hidden="true" /> Suspicious email</h3>
+  if (q.result === 'suspicious') return <li className="ask bad alarm">
+    <Alert>Suspicious email</Alert>
     <p>“{q.subject}” names {q.sender}, but your mail provider says it did not come from there. Nothing was entered. Do not open its links.</p>
-    <ShowEmail id={q.email_id} label="Show its text" /><Problem>{error}</Problem>
-    <div className="actions"><button disabled={busy} onClick={dismiss}>Dismiss</button></div>
+    <Problem>{error}</Problem>
+    <div className="actions"><button disabled={busy} onClick={dismiss}>Dismiss</button><ShowEmail id={q.email_id} label="Show its text" /></div>
   </li>
   return <li className="ask">
     <h3>{amount ? `${amount} ${s?.direction === 'credit' ? 'from' : 'to'} ${s?.payee || 'an unknown name'}` : q.subject || 'Email without a subject'}</h3>
     <p>{REASONS[q.reason] ?? 'The app could not read this one'}. {s?.last4 && <>{s.bank ?? 'Number'} ending {s.last4}. </>}<small>{q.sender}{q.arrived && ', ' + moment(q.arrived)}</small></p>
-    <ShowEmail id={q.email_id} />
     <Problem>{error}</Problem>
     <div className="actions">
       {account && s?.payee && s.minor && s.direction && s.day && <button className="main" disabled={busy} onClick={add}>Add to ledger</button>}
       <button onClick={() => setOpen(true)}>{amount ? 'Change details' : 'Fill in details'}</button>
       <button disabled={busy} onClick={dismiss}>Not a payment</button>
+      <ShowEmail id={q.email_id} />
     </div>
     {open && <PaymentSheet question={q} lists={lists} onClose={() => setOpen(false)} onDone={onDone} />}
   </li>

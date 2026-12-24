@@ -234,18 +234,19 @@ def set_floor(account_id: UUID, body: Floor, me=Depends(signed_in), db=Depends(d
 
 # Limits
 
-def limit_rows(db):
-    today = now().date()
+def limit_rows(db, today=None):
+    """The person is named in each query as well, because the worker asks this too and its login may see everybody's payments."""
+    today = today or now().date()
     since = min(today.replace(month=1, day=1), today - timedelta(days=42))
     rows = db.execute("""SELECT l.id,l.name,l.paise,l.every,array_agg(c.category_id ORDER BY c.category_id) AS category_ids FROM ledger.limits l
         JOIN ledger.limit_categories c ON c.limit_id=l.id GROUP BY l.id ORDER BY l.created_at,l.name""").fetchall()
     spent = {}
     for r in db.execute("""SELECT c.limit_id,e.happened_on AS day,sum(p.paise)::bigint AS paise FROM ledger.entries e JOIN ledger.postings p ON p.entry_id=e.id
-        JOIN ledger.limit_categories c ON c.category_id=p.category_id WHERE e.state<>'removed' AND e.happened_on>=%s GROUP BY 1,2""", (since,)).fetchall():
+        JOIN ledger.limit_categories c ON c.category_id=p.category_id WHERE e.person_id=ledger.me() AND e.state<>'removed' AND e.happened_on>=%s GROUP BY 1,2""", (since,)).fetchall():
         spent.setdefault(r['limit_id'], {})[r['day']] = r['paise']
     # Payments nobody has sorted yet are in no limit, so the numbers can be too kind.
     unsorted = db.execute("""SELECT count(DISTINCT e.id) AS n,coalesce(sum(p.paise),0)::bigint AS paise FROM ledger.entries e JOIN ledger.postings p ON p.entry_id=e.id
-        JOIN ledger.categories c ON c.id=p.category_id WHERE c.to_sort AND c.kind='spending' AND e.state<>'removed' AND e.happened_on>=%s""",
+        JOIN ledger.categories c ON c.id=p.category_id WHERE e.person_id=ledger.me() AND c.to_sort AND c.kind='spending' AND e.state<>'removed' AND e.happened_on>=%s""",
                           (today - timedelta(days=today.weekday()),)).fetchone()
     started = db.execute('SELECT EXISTS (SELECT 1 FROM ledger.entries) AS yes').fetchone()['yes']
     return {'limits': [row | ahead.left(row, spent.get(row['id'], {}), today) for row in rows], 'unsorted': unsorted, 'started': started, 'today': today}

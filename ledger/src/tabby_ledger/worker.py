@@ -5,7 +5,7 @@ import sys
 from psycopg.types.json import Jsonb
 from tabby_processing import normalize
 
-from . import books, invoices, matching, reading, senders, shops
+from . import books, invoices, matching, pings, reading, senders, shops
 from .database import record
 
 LOCK = 734302
@@ -146,10 +146,19 @@ def loop(connect, stop, interval=2):
                             matched_at = 0
                             continue
                         # Also once a minute, for what only had to wait and for choices made on the pages.
-                        if time.monotonic() - matched_at >= 60 or not matched_at:
+                        minute = time.monotonic() - matched_at >= 60 or not matched_at
+                        if minute:
                             if found := matching.run(db):
                                 log('payments_matched', **found)
                             matched_at = time.monotonic()
+                        # After matching, so that nobody is asked for a bill that is already here.
+                        try:
+                            if minute:
+                                pings.look(db)
+                            if pings.URL and (sent := pings.send(db)):
+                                log('pings_sent', count=sent)
+                        except Exception as error:
+                            log('pings_failed', error=type(error).__name__)
                         stop.wait(interval)
         except Exception as error:
             log('worker_retry', error=type(error).__name__)

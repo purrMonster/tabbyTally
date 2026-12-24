@@ -116,7 +116,7 @@ class Web(WebCase):
         self.file(mail(*both))
         self.file(mail(*upi(last4='4444')), person=self.ravi)
         self.assertEqual(len(self.month()), 4)
-        self.assertEqual(self.asha_app.get(f'/api/mailboxes/{first}/purge').json(), {'emails': 4, 'payments': 2})
+        self.assertEqual(self.asha_app.get(f'/api/mailboxes/{first}/purge').json(), {'emails': 4, 'payments': 2, 'bills': 0})
         self.assertEqual(self.asha_app.post(f'/api/mailboxes/{first}/purge', json={}).status_code, 200)
         self.assertEqual(self.asha_app.post(f'/api/mailboxes/{first}/purge', json={}).status_code, 404)
         self.assertEqual(self.asha_app.get(f'/api/mailboxes/{first}/purge').status_code, 404)
@@ -140,7 +140,7 @@ class Web(WebCase):
         for call in (self.ravi_app.post(path + '/delete', json={}), self.ravi_app.post(path + '/name', json={'name': 'Mine'})):
             self.assertEqual(call.status_code, 404)
         self.assertEqual(self.ravi_app.get(path + '/delete').json()['payments'], 0)
-        self.assertEqual(self.asha_app.get(path + '/delete').json(), {'payments': 1, 'plans': 0})
+        self.assertEqual(self.asha_app.get(path + '/delete').json(), {'payments': 1, 'bills': 0, 'plans': 0})
         self.assertEqual(self.asha_app.post(path + '/delete', json={}).status_code, 200)
         later, = self.file(mail(*card(last4='8888', at='15:00:00')))
         self.assertEqual((self.month(), self.result(later)['reason']), ([], 'account_deleted'))
