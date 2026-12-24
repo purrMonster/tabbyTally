@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { call, day, dateBlock, moment, money, type Entry, type Invoice, type Invoices, type Lists } from './api'
 import { EntryList, EntrySheet, Files, ShowEmail } from './entries'
-import { CaretLeft, CaretRight, FileText } from './icons'
+import { FileText } from './icons'
 import { current, shift } from './pages'
-import { Choice, Loaded, Problem, Sheet, useAction, useLoad } from './ui'
+import { Choice, Loaded, MonthPicker, Problem, Sheet, useAction, useLoad } from './ui'
 
 type View = 'all' | 'unpaid' | 'missing'
 /** Emails about the same payment, such as an order and its invoice, are one line. */
@@ -80,10 +80,8 @@ export function InvoicesPage({ lists, reloadLists }: { lists: Lists; reloadLists
   const load = useLoad<Invoices>('invoices?month=' + month, 30)
   const name = new Date(month + '-01T00:00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
   const done = () => { void load.reload(); reloadLists() }
-  return <>
-    <div className="head"><h1><span className="sr">Invoices, </span><span aria-live="polite">{name}</span></h1>
-      <div className="actions"><button className="round" aria-label="Previous month" onClick={() => setMonth(shift(month, -1))}><CaretLeft size={18} weight="bold" aria-hidden="true" /></button>
-        <button className="round" aria-label="Next month" disabled={month >= current()} onClick={() => setMonth(shift(month, 1))}><CaretRight size={18} weight="bold" aria-hidden="true" /></button></div></div>
+  return <div className="narrow">
+    <div className="head"><h1>Invoices</h1><MonthPicker name={name} last={month >= current()} onMove={(by) => setMonth(shift(month, by))} /></div>
     <p className="quiet">Orders, receipts and bills from your mailboxes, and the payments they belong to.</p>
     <Loaded load={load}>{(data) => {
       const items = group(data.invoices), unpaid = items.filter((i) => !i.first.entry_id)
@@ -98,5 +96,5 @@ export function InvoicesPage({ lists, reloadLists }: { lists: Lists; reloadLists
       </>
     }}</Loaded>
     {entry && <EntrySheet id={entry} lists={lists} onClose={() => setEntry(undefined)} onChange={done} />}
-  </>
+  </div>
 }

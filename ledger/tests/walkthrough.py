@@ -130,6 +130,7 @@ class Tour:
 
 
 LOOKS = (('dark', dict(viewport=dict(width=1280, height=860), color_scheme='dark')),
+         ('tablet', dict(viewport=dict(width=800, height=1100), has_touch=True)),
          ('phone', dict(viewport=dict(width=390, height=844), has_touch=True)),
          ('small-phone', dict(viewport=dict(width=320, height=640), has_touch=True, color_scheme='dark')))
 
@@ -382,6 +383,17 @@ def main():
             page.get_by_role('button', name='Add to ledger').click()
             expect(page.locator('.row', has_text='Tailor')).to_be_visible()
             tour.look('ledger')
+            page.locator('.sorting').click()
+            expect(page.get_by_role('status')).to_contain_text('10 of')
+            expect(page.locator('.row', has_text='Green Grocer')).to_have_count(0)
+            tour.look('ledger-to-sort')
+            page.get_by_role('link', name='Eating out').click()
+            expect(page.locator('.row', has_text='Corner Cafe')).to_be_visible()
+            expect(page.locator('.row', has_text='Tailor')).to_have_count(0)
+            page.go_back()
+            expect(page.locator('.row', has_text='Tailor')).to_be_visible()
+            page.get_by_role('button', name='Clear filters').click()
+            expect(page.locator('.row', has_text='Green Grocer')).to_be_visible()
             page.get_by_label('Search').fill('driver')
             expect(page.get_by_role('status')).to_contain_text('7 of')
             page.get_by_role('button', name='Clear filters').click()
@@ -434,7 +446,7 @@ def main():
                 expect(second.get_by_text(secret)).to_have_count(0)
             faults += tour.faults
             browser.close()
-        with ProcessPoolExecutor(3, multiprocessing.get_context('spawn')) as pool:
+        with ProcessPoolExecutor(4, multiprocessing.get_context('spawn')) as pool:
             for found in pool.map(visit, LOOKS):
                 faults += found
     except Exception as error:

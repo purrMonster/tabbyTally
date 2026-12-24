@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { call, day, foreign, moment, money, REASONS, signed, time, type Detail, type Email, type Entry, type InvoiceFile, type Lists, type Question, type Suggestion } from './api'
-import { CategoryIcon, FilePdf, Warning } from './icons'
-import { CategorySelect, Choice, Field, Loaded, Problem, Sheet, submit, useAction, useLoad } from './ui'
+import { call, day, foreign, moment, money, REASONS, signed, time, whole, type Detail, type Email, type Entry, type InvoiceFile, type Lists, type Question, type Suggestion } from './api'
+import { CategoryIcon, FilePdf } from './icons'
+import { Alert, CategorySelect, Choice, Field, Loaded, Problem, Sheet, submit, useAction, useLoad } from './ui'
 
 const KINDS: Record<string, string> = {
   purchase: 'Purchase', money_in: 'Money in', refund: 'Refund', transfer: 'Transfer', card_payment: 'Card bill payment', loan_payment: 'Loan payment',
@@ -15,13 +15,13 @@ export function EntryList({ entries, onOpen }: { entries: Entry[]; onOpen: (id: 
   return <div className="list">{days.map(([date, rows]) => {
     const out = rows.reduce((sum, e) => sum + (e.state !== 'removed' && e.category_kind === 'spending' ? -(e.paise ?? 0) : 0), 0)
     return <section key={date} className="day">
-      <header><h3>{day(date, true)}</h3>{out > 0 && <span>{money(out)} spent</span>}</header>
+      <header><h3>{day(date, true)}</h3>{out > 0 && <span>{whole(out)} spent</span>}</header>
       <ul>{rows.map((e) => <li key={e.id}>
         <button type="button" className="row" onClick={() => onOpen(e.id)}>
           <CategoryIcon name={e.category} unsorted={e.to_sort && e.state !== 'removed'} />
           <span className="who"><b>{e.payee}</b><small>{[e.account, e.happened_at && time(e.happened_at), e.note].filter(Boolean).join(', ')}</small></span>
           <span className={tone(e)}>{amountOf(e)}</span>
-          <small className={e.to_sort && e.state !== 'removed' ? 'kind mark' : 'kind'}>{e.state === 'removed' ? 'Removed' : e.paise === null ? 'Rupees come with the statement' : e.category}</small>
+          <small className={e.to_sort && e.state !== 'removed' ? 'kind mark' : 'kind'}>{e.state === 'removed' ? 'Removed' : e.paise === null ? 'Rupees to come' : e.category}</small>
         </button>
       </li>)}</ul>
     </section>
@@ -45,7 +45,7 @@ export const Files = ({ email, files }: { email: string; files?: InvoiceFile[] }
 
 export function ShowEmail({ id, label = 'Show the email' }: { id: string; label?: string }) {
   const [open, setOpen] = useState(false)
-  return <div><button type="button" className="plain" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide the email' : label}</button>{open && <EmailText id={id} />}</div>
+  return <div className="peek"><button type="button" className="plain" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide the email' : label}</button>{open && <EmailText id={id} />}</div>
 }
 
 const ACTIONS: Record<string, string> = { entry_added: 'Added', entry_changed: 'Changed', entry_removed: 'Removed', entry_put_back: 'Put back',
@@ -172,21 +172,21 @@ export function QuestionCard({ question: q, lists, onDone }: { question: Questio
     })
     onDone()
   })
-  if (q.result === 'suspicious') return <li className="ask bad">
-    <h3><Warning size={20} weight="fill" aria-hidden="true" /> Suspicious email</h3>
+  if (q.result === 'suspicious') return <li className="ask bad alarm">
+    <Alert>Suspicious email</Alert>
     <p>“{q.subject}” names {q.sender}, but your mail provider says it did not come from there. Nothing was entered. Do not open its links.</p>
-    <ShowEmail id={q.email_id} label="Show its text" /><Problem>{error}</Problem>
-    <div className="actions"><button disabled={busy} onClick={dismiss}>Dismiss</button></div>
+    <Problem>{error}</Problem>
+    <div className="actions"><button disabled={busy} onClick={dismiss}>Dismiss</button><ShowEmail id={q.email_id} label="Show its text" /></div>
   </li>
   return <li className="ask">
     <h3>{amount ? `${amount} ${s?.direction === 'credit' ? 'from' : 'to'} ${s?.payee || 'an unknown name'}` : q.subject || 'Email without a subject'}</h3>
     <p>{REASONS[q.reason] ?? 'The app could not read this one'}. {s?.last4 && <>{s.bank ?? 'Number'} ending {s.last4}. </>}<small>{q.sender}{q.arrived && ', ' + moment(q.arrived)}</small></p>
-    <ShowEmail id={q.email_id} />
     <Problem>{error}</Problem>
     <div className="actions">
       {account && s?.payee && s.minor && s.direction && s.day && <button className="main" disabled={busy} onClick={add}>Add to ledger</button>}
       <button onClick={() => setOpen(true)}>{amount ? 'Change details' : 'Fill in details'}</button>
       <button disabled={busy} onClick={dismiss}>Not a payment</button>
+      <ShowEmail id={q.email_id} />
     </div>
     {open && <PaymentSheet question={q} lists={lists} onClose={() => setOpen(false)} onDone={onDone} />}
   </li>

@@ -107,16 +107,18 @@ export const foreign = (minor: number, currency: string) => {
   const digits = new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2
   return `${currency} ${(minor / 10 ** digits).toLocaleString('en-IN', { minimumFractionDigits: digits })}`
 }
-export const day = (iso: string, long = false) => new Date(iso + 'T00:00:00').toLocaleDateString('en-IN',
-  long ? { weekday: 'long', day: 'numeric', month: 'long' } : { day: 'numeric', month: 'short', year: 'numeric' })
-export const date = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'long' })
+/** Keeps “24 December” and “6:40 pm” on one line. */
+const glue = (text: string) => text.replace(/(\d) (?=\p{L})/gu, '$1\u00a0')
+export const day = (iso: string, long = false) => glue(new Date(iso + 'T00:00:00').toLocaleDateString('en-IN',
+  long ? { weekday: 'long', day: 'numeric', month: 'long' } : { day: 'numeric', month: 'short', year: 'numeric' }))
+export const date = (iso: string) => glue(new Date(iso + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'long' }))
 /** The day and month, and the weekday, for a narrow date column. */
-export const dateBlock = (iso: string) => { const d = new Date(iso + 'T00:00:00'); return [d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), d.toLocaleDateString('en-IN', { weekday: 'short' })] as const }
+export const dateBlock = (iso: string) => { const d = new Date(iso + 'T00:00:00'); return [glue(d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })), d.toLocaleDateString('en-IN', { weekday: 'short' })] as const }
 export const weekday = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long' })
 export const nextDay = (iso: string, by = 1) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + by); return d.toISOString().slice(0, 10) }
 const clock: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }
-export const time = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', clock)
-export const moment = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', ...clock })
+export const time = (iso: string) => glue(new Date(iso).toLocaleTimeString('en-IN', clock))
+export const moment = (iso: string) => glue(new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', ...clock }))
 
 export const REASONS: Record<string, string> = {
   format_not_known: 'The app does not know this bank’s wording yet', account_not_known: 'No account has this number yet',

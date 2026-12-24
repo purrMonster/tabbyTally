@@ -44,8 +44,8 @@ function AddMailbox({ onDone }: { onDone: () => void }) {
 
 const plural = (n: number, word: string) => `${n.toLocaleString('en-IN')} ${word}${n === 1 ? '' : 's'}`
 
-function Counts({ rows }: { rows: [string, string | number][] }) {
-  return <dl className="counts">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{typeof value === 'number' ? value.toLocaleString('en-IN') : value}</dd></div>)}</dl>
+function Counts({ rows, tiles }: { rows: [string, string | number][]; tiles?: boolean }) {
+  return <dl className={tiles ? 'counts tiles' : 'counts'}>{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{typeof value === 'number' ? value.toLocaleString('en-IN') : value}</dd></div>)}</dl>
 }
 
 function MailboxCard({ box, onDone }: { box: Mailbox; onDone: () => void }) {
@@ -59,7 +59,7 @@ function MailboxCard({ box, onDone }: { box: Mailbox; onDone: () => void }) {
   return <li className="card pad">
     <h3 className="mailbox">{box.username}<SyncBadge sync={state.sync} /></h3><p className={state.sync === 'failed' ? 'problem' : 'quiet'}>{state.text}</p>
     <p><small>{box.host}, reading from {day(box.start_date)}.</small></p>
-    {box.checked !== null && <Counts rows={[['Emails found', box.checked + (box.waiting ?? 0)], ['Checked', box.checked], ['From your senders, kept', box.stored],
+    {box.checked !== null && <Counts tiles rows={[['Emails found', box.checked + (box.waiting ?? 0)], ['Checked', box.checked], ['From your senders, kept', box.stored],
       ['Processed', box.filed], ['Payments', box.payments], ['Waiting for your answer', box.asking]]} />}
     {box.checked !== null && box.checked > 0 && !box.waiting && !box.stored && <p>None of these emails came from a sender on your list. <a href="#/settings/senders">See the senders</a></p>}
     <Problem>{error}</Problem>
@@ -74,7 +74,7 @@ function MailboxCard({ box, onDone }: { box: Mailbox; onDone: () => void }) {
         : <div className="actions"><button onClick={() => setAsking('password')}>{box.login_saved_at ? 'Change password' : 'Connect again'}</button>
           {box.login_saved_at && <><button disabled={busy} onClick={() => act(box.enabled ? 'pause' : 'resume')}>{box.enabled ? 'Pause' : 'Resume'}</button>
             <button onClick={() => setAsking('disconnect')}>Disconnect</button></>}
-          <button className="danger" disabled={busy} onClick={askPurge}>Delete and purge</button></div>}
+          <button className="danger apart" disabled={busy} onClick={askPurge}>Delete and purge</button></div>}
   </li>
 }
 
@@ -183,7 +183,11 @@ function Mailboxes({ data, onDone }: { data: Settings; onDone: () => void }) {
     {adding && <Sheet title="Connect a mailbox" onClose={() => setAdding(false)}><AddMailbox onDone={() => { setAdding(false); onDone() }} /></Sheet>}</>
 }
 
-const SECTIONS: [string, string, Icon][] = [['mailboxes', 'Mailboxes', EnvelopeSimple], ['accounts', 'Accounts and cards', CreditCard], ['limits', 'Limits', Gauge], ['senders', 'Senders', Bank], ['categories', 'Categories', Tag], ['people', 'People and groups', UsersThree], ['assistants', 'Assistants', Robot], ['backups', 'Backups', ClockCounterClockwise]]
+const GROUPS: [string, [string, string, Icon][]][] = [
+  ['Mail', [['mailboxes', 'Mailboxes', EnvelopeSimple], ['senders', 'Senders', Bank]]],
+  ['Money', [['accounts', 'Accounts and cards', CreditCard], ['categories', 'Categories', Tag], ['limits', 'Limits', Gauge]]],
+  ['Access and safety', [['people', 'People and groups', UsersThree], ['assistants', 'Assistants', Robot], ['backups', 'Backups', ClockCounterClockwise]]]]
+const SECTIONS = GROUPS.flatMap(([, sections]) => sections)
 
 /** Wide screens show the list beside the chosen section. A phone shows the list first, then one section at a time. */
 export function SettingsPage({ section, hello, lists, reloadLists, reloadHello }: { section?: string; hello: Hello; lists: Lists; reloadLists: () => void; reloadHello: () => void }) {
@@ -199,7 +203,7 @@ export function SettingsPage({ section, hello, lists, reloadLists, reloadHello }
   return <div className={chosen ? 'settings inside' : 'settings'}>
     <h1>Settings</h1>
     <a className="back" href="#/settings"><CaretLeft size={18} weight="bold" aria-hidden="true" />Settings</a>
-    <nav className="sections" aria-label="Settings sections"><ul>{SECTIONS.map(([key, label, Glyph]) => <li key={key}><a href={'#/settings/' + key} aria-current={show === key ? 'page' : undefined}><Glyph size={20} aria-hidden="true" />{label}<CaretRight size={16} aria-hidden="true" /></a></li>)}</ul></nav>
+    <nav className="sections" aria-label="Settings sections">{GROUPS.map(([title, sections], n) => <div key={title}><p id={'group' + n}>{title}</p><ul aria-labelledby={'group' + n}>{sections.map(([key, label, Glyph]) => <li key={key}><a href={'#/settings/' + key} aria-current={show === key ? 'page' : undefined}><Glyph size={20} aria-hidden="true" />{label}<CaretRight size={16} aria-hidden="true" /></a></li>)}</ul></div>)}</nav>
     <div className="section"><Loaded load={load}>{(data) =>
       show === 'mailboxes' ? <Mailboxes data={data} onDone={done} /> : show === 'accounts' ? <Accounts lists={lists} onDone={done} /> : show === 'senders' ? <Senders data={data} onDone={done} />
         : show === 'limits' ? <LimitSettings lists={lists} /> : show === 'assistants' ? <Assistants /> : show === 'backups' ? <BackupSettings /> : show === 'categories' ? <Categories lists={lists} onDone={done} /> : <PeopleAndGroups hello={hello} onDone={reloadHello} reloadLists={reloadLists} />}</Loaded></div>

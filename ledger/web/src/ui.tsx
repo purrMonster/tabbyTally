@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { call, Failure, type Category } from './api'
-import { Plus, X } from './icons'
+import { CaretLeft, CaretRight, Plus, Warning, X } from './icons'
 
 export function useLoad<T>(path: string | null, every = 0) {
   const [state, setState] = useState<{ path: string | null; data?: T; error?: string }>({ path })
@@ -109,6 +109,17 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
 
 /** An initial in the person's colour. People can share one, so the name is always beside it. */
 export const Face = ({ person }: { person: { name: string; color: string } }) => <span className={'face ' + person.color} aria-hidden="true">{person.name.slice(0, 1)}</span>
+
+/** The title of something wrong. The mark says it too, so colour is never the only sign. */
+export const Alert = ({ children }: { children: ReactNode }) => <h3 className="alert"><Warning size={20} weight="fill" aria-hidden="true" /><span>{children}</span></h3>
+
+/** Moves by a month. The name of the month is read out when it changes. */
+export function MonthPicker({ name, last, onMove }: { name: string; last: boolean; onMove: (by: number) => void }) {
+  return <div className="stepper" role="group" aria-label="Month">
+    <button className="round" aria-label="Previous month" onClick={() => onMove(-1)}><CaretLeft size={18} weight="bold" aria-hidden="true" /></button>
+    <span aria-live="polite">{name}</span>
+    <button className="round" aria-label="Next month" disabled={last} onClick={() => onMove(1)}><CaretRight size={18} weight="bold" aria-hidden="true" /></button></div>
+}
 
 export const submit = (work: () => void) => (event: FormEvent) => { event.preventDefault(); work() }
 
