@@ -2252,3 +2252,44 @@ the container's name, and each key opened only its own door. Traefik was not par
 
 **Where we stopped / next step, by the owner:** merge, and push the tag `v0.1.0`. That publishes the image
 which the stack in `purrbrews-containers` runs.
+
+## 42. Mailboxes to check, follow and purge; accounts that add themselves — 24 December 2026
+
+**In plain words:** the first real mailbox said only "Connecting for the first time" and "0 emails kept".
+The owner asked for a connection check before saving, the totals found and processed, a sync icon
+("syncing, failed, latest"), "delete and purge" for email inboxes, and "auto add new accounts from
+email. give user option to delete."
+
+**What changed**
+
+- `mailcheck.py` signs in, opens the folder read-only and counts. The web app runs it for "Check
+  connection", again when saving, and for a new password. It never repeats the server's own words.
+- Migration 007: the reader writes how many emails it checked and how many wait, in the same transaction
+  as each batch of 50. A mailbox from 0.1.0 is counted once at the next start, without reading anything again.
+- `mailroom.purge` removes the mailbox, login, stored emails, what was decided about them, and payments known
+  only from them. Accounts the app had added, and nothing uses any more, go too.
+- The worker adds the account a template names, if the sender check passed. The question "Which account ends …?" is gone.
+
+**A standing rule from the owner, 24 December 2026:** "all of this fixes should process already existing
+data as well. a update should not break existing system." Every update brings its fixes to existing data and
+is tried on a database the previous release left behind, with data in it (`tests/test_upgrade.py`).
+
+**Decisions, open to change**
+
+- A payment that another connected mailbox also reported survives a purge, and so do payments typed by hand.
+- Deleting an account deletes its payments and planned dates. Its emails stay, so adding the number again,
+  to that or another account, brings the payments back without the person's edits.
+- The history keeps its lines (what was added and changed), because it could not show tampering otherwise.
+  Backups made before a purge still hold what was purged.
+- The web app now talks to mail servers itself, for the check only. It still cannot open a saved password.
+
+**Evidence.** 24 December 2026, run locally: all suites, the browser visit and the image trial pass. A real
+0.1.0 image with made-up data was updated in place while it ran: the person stayed signed in, two payments
+left waiting for an unknown account were entered, the entry that was there stayed, and the history is unbroken.
+
+**How to undo.** 0.1.0 refuses to start after migration 007. Restore the copy made before the update.
+
+**Not checked.** A real mailbox, and why the first one on the owner's node was still connecting.
+
+**Where we stopped / next step, by the owner:** merge, then publish `v0.1.1` and update the digest in
+`purrbrews-containers`.

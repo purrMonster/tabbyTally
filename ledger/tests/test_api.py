@@ -92,10 +92,63 @@ class Web(WebCase):
         for path, body in ((f'entries/{entry}/remove', {'reason': 'x'}), (f'emails/{question}/not-a-payment', {}), (f'emails/{question}/payment', payment),
                            ('entries', payment)):
             self.assertEqual(ravi.post('/api/' + path, json=body).status_code, 400, path)
-        for path, body in ((f'mailboxes/{box}/pause', {}), (f'mailboxes/{box}/disconnect', {}), (f'mailboxes/{box}/password', {'password': 'x'}),
+        for path, body in ((f'mailboxes/{box}/pause', {}), (f'mailboxes/{box}/disconnect', {}), (f'mailboxes/{box}/purge', {}), (f'mailboxes/{box}/password', {'password': 'x'}),
                            (f'accounts/{account}/numbers', {'last4': '8888', 'product': 'card'}), (f'accounts/{account}/closed', {'closed': True})):
             self.assertEqual(ravi.post('/api/' + path, json=body).status_code, 404, path)
+        self.assertEqual(ravi.get(f'/api/mailboxes/{box}/purge').status_code, 404)
         self.assertEqual(self.asha_app.get(f'/api/entries/{entry}').json()['entry']['note'], '')
+
+    def month(self):
+        return self.asha_app.get('/api/entries?month=2026-12').json()['entries']
+
+    def add_second_mailbox(self):
+        body = dict(username='second@example.test', password='x', host='imap.purelymail.com', since='2026-12-01')
+        with mock.patch.object(api.mailcheck, 'look'):
+            return self.asha_app.post('/api/mailboxes', json=body).json()['id']
+
+    def test_purging_a_mailbox_takes_what_only_it_knew(self):
+        first, second = str(self.box[self.asha]), self.add_second_mailbox()
+        both = upi(ref='600000000009')
+        self.file(mail(*upi()), mail(*both), mail(*card(last4='8888')), mail('Rs.899.00 spent', 'Rs.899.00 was debited at BOOK SHOP'))
+        by_hand = self.asha_app.post('/api/entries', json=dict(account_id=str(self.accounts[self.asha, '1111']), direction='debit', amount='10', day='2026-12-04',
+                                                               payee='Tea', category_id=self.category('To sort'))).json()['id']
+        self.box[self.asha] = second
+        self.file(mail(*both))
+        self.file(mail(*upi(last4='4444')), person=self.ravi)
+        self.assertEqual(len(self.month()), 4)
+        self.assertEqual(self.asha_app.get(f'/api/mailboxes/{first}/purge').json(), {'emails': 4, 'payments': 2})
+        self.assertEqual(self.asha_app.post(f'/api/mailboxes/{first}/purge', json={}).status_code, 200)
+        self.assertEqual(self.asha_app.post(f'/api/mailboxes/{first}/purge', json={}).status_code, 404)
+        self.assertEqual(self.asha_app.get(f'/api/mailboxes/{first}/purge').status_code, 404)
+        left = self.month()
+        self.assertEqual(len(left), 2)
+        self.assertIn(by_hand, [e['id'] for e in left])
+        today = self.asha_app.get('/api/today').json()
+        self.assertEqual(([b['id'] for b in today['mailboxes']], today['questions']), ([second], []))
+        self.assertNotIn('8888', self.asha_app.get('/api/lists').text)  # the card only that mailbox had named
+        self.assertEqual((self.count('imap_receiver.emails'), self.count('ledger.email_results'), self.count('mailroom.logins')), (2, 2, 2))
+        self.assertIsNone(self.db.execute('SELECT ledger.audit_break() AS broken').fetchone()['broken'])
+
+    def test_a_deleted_account_stays_deleted_until_its_number_is_added(self):
+        self.file(mail(*card(last4='8888')))
+        found, = (a for a in self.asha_app.get('/api/lists').json()['accounts'] if '8888' in a['numbers'])
+        self.assertEqual((found['name'], found['kind'], found['found']), ('HDFC Bank card 8888', 'card', True))
+        path = f"/api/accounts/{found['id']}"
+        self.assertEqual(self.asha_app.post(path + '/name', json={'name': 'HDFC card'}).status_code, 400)
+        self.assertEqual(self.asha_app.post(path + '/name', json={'name': 'Travel card'}).status_code, 200)
+        self.db.execute('INSERT INTO ledger.balances(person_id,account_id,paise) VALUES (%s,%s,100)', (self.asha, found['id']))
+        for call in (self.ravi_app.post(path + '/delete', json={}), self.ravi_app.post(path + '/name', json={'name': 'Mine'})):
+            self.assertEqual(call.status_code, 404)
+        self.assertEqual(self.ravi_app.get(path + '/delete').json()['payments'], 0)
+        self.assertEqual(self.asha_app.get(path + '/delete').json(), {'payments': 1, 'plans': 0})
+        self.assertEqual(self.asha_app.post(path + '/delete', json={}).status_code, 200)
+        later, = self.file(mail(*card(last4='8888', at='15:00:00')))
+        self.assertEqual((self.month(), self.result(later)['reason']), ([], 'account_deleted'))
+        self.assertNotIn('8888', self.asha_app.get('/api/lists').text)
+        # A replaced card: its number goes to the card that is already there, and both payments come back.
+        self.asha_app.post(f"/api/accounts/{self.accounts[self.asha, '2222']}/numbers", json={'last4': '8888', 'product': 'card'})
+        worker.once(self.role('worker'))
+        self.assertEqual([e['account'] for e in self.month()], ['HDFC card'] * 2)
 
     def test_signing_in_as_one_after_the_other_leaves_nothing_behind(self):
         self.file(mail(*upi()))
@@ -130,13 +183,6 @@ class Web(WebCase):
         self.assertEqual(self.asha_app.post(f'/api/emails/{question}/payment', json=body).status_code, 400)
         self.assertEqual(self.asha_app.get('/api/today').json()['questions'], [])
 
-    def test_adding_the_missing_card_files_what_was_waiting(self):
-        email, = self.file(mail(*card(last4='8888')))
-        self.assertEqual(self.asha_app.get('/api/today').json()['questions'][0]['reason'], 'account_not_known')
-        self.asha_app.post(f"/api/accounts/{self.accounts[self.asha, '2222']}/numbers", json={'last4': '8888', 'product': 'card'})
-        worker.once(self.role('worker'))
-        self.assertEqual(self.result(email)['result'], 'entry')
-
     def test_suspicious_mail_cannot_become_a_payment(self):
         fake, = self.file(mail(*upi(), checks=BAD))
         body = dict(account_id=str(self.accounts[self.asha, '1111']), direction='debit', amount='450', day='2026-12-05', payee='x',
@@ -164,6 +210,10 @@ class Web(WebCase):
     def test_mail_password_is_sealed_and_never_returned(self):
         secret = 'made-up mailbox password'
         body = dict(username='second@example.test', password=secret, host='imap.gmail.com', since='2026-12-01')
+        # The check itself runs against a real mail server in test_mailroom.
+        check = mock.patch.object(api.mailcheck, 'look')
+        check.start()
+        self.addCleanup(check.stop)
         box = self.asha_app.post('/api/mailboxes', json=body)
         self.assertEqual(box.status_code, 200)
         self.assertEqual(self.asha_app.post('/api/mailboxes', json=body).status_code, 400)

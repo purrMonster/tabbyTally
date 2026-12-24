@@ -48,8 +48,14 @@ def file_email(db, email):
     if found.result == 'entry':
         event = found.event
         account, guessed = books.find_account(db, person, event['bank'], event['product'], event['last4'])
+        if not account and event['last4']:
+            account = books.account_from_email(db, person, event['bank'], event['product'], event['last4'])
+            guessed = account and 'account: added because of this email'
         inferred = found.inferred + ([guessed] if guessed else [])
-        if not account:
+        if not account and db.execute('SELECT 1 FROM ledger.deleted_numbers WHERE person_id=%s AND bank=%s AND product=%s AND last4=%s',
+                                      (person, event['bank'], event['product'], event['last4'])).fetchone():
+            found = reading.Reading('set_aside', 'account_deleted')
+        elif not account:
             found = reading.Reading('needs_look', 'account_not_known', suggestion=reading.as_suggestion(event))
         elif entry := books.same_event(db, account, event, email['id']):
             books.add_evidence(db, person, entry, email['id'], account, event, found.reason, inferred)
@@ -89,6 +95,15 @@ def read_again(db):
     return len(rows)
 
 
+def catch_up(db):
+    """Emails an older version left as a question because their account was not known. Now they add it.
+    Done here and not in a migration, because the old worker may still be running while the database is upgraded."""
+    rows = db.execute("""DELETE FROM ledger.email_results WHERE decided_by='rules' AND result='needs_look'
+        AND reason='account_not_known' AND suggestion->>'last4' ~ '^[0-9]{4}$' RETURNING email_id""").fetchall()
+    if rows:
+        log('older_emails_read_again', count=len(rows))
+
+
 def loop(connect, stop, interval=2):
     import time
     while not stop.is_set():
@@ -98,6 +113,7 @@ def loop(connect, stop, interval=2):
                     log('another_worker_is_running')
                     stop.wait(30)
                     continue
+                catch_up(db)
                 while not stop.is_set():
                     counts = once(db)
                     if counts:

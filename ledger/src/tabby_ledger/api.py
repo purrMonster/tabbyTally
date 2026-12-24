@@ -14,7 +14,7 @@ import psycopg
 from pydantic import BaseModel, Field
 from tabby_processing import normalize
 
-from . import ahead_api, assistants, auth, books, briefing, groups_api, oidc, people, reading, senders
+from . import ahead_api, assistants, auth, books, briefing, groups_api, mailcheck, oidc, people, reading, senders
 from .access import COOKIE, as_person, database, signed_in
 from .database import record
 from .insights import categories
@@ -458,6 +458,10 @@ class Number(BaseModel):
     product: str = Field(pattern='^(account|card|loan)$')
 
 
+class Name(BaseModel):
+    name: str = Field(min_length=1, max_length=80, pattern=r'\S')
+
+
 class Closed(BaseModel):
     closed: bool
 
@@ -478,7 +482,7 @@ def seal(password):
 def lists(me=Depends(signed_in), db=Depends(database)):
     with as_person(db, me):
         return {'categories': categories(db),
-                'accounts': db.execute("""SELECT a.id,a.name,a.bank,a.kind,a.closed,coalesce(array_agg(n.last4 ORDER BY n.last4)
+                'accounts': db.execute("""SELECT a.id,a.name,a.bank,a.kind,a.closed,a.added_by='email' AS found,coalesce(array_agg(n.last4 ORDER BY n.last4)
                     FILTER (WHERE n.last4 IS NOT NULL),'{}') AS numbers FROM ledger.accounts a
                     LEFT JOIN ledger.account_numbers n ON n.account_id=a.id GROUP BY a.id ORDER BY a.closed,a.kind,a.name""").fetchall(),
                 'payees': [r['name'] for r in db.execute('SELECT name FROM ledger.payees ORDER BY name').fetchall()]}
@@ -491,10 +495,17 @@ def settings(me=Depends(signed_in), db=Depends(database)):
                 'senders': db.execute('SELECT pattern,name,allowed FROM mailroom.senders ORDER BY allowed DESC,name,pattern').fetchall()}
 
 
-@app.post('/api/mailboxes')
-def add_mailbox(body: Mailbox, me=Depends(signed_in), db=Depends(database)):
+@app.post('/api/mailboxes/check')
+def check_mailbox(body: Mailbox, me=Depends(signed_in)):
     if body.since > datetime.now(reading.LOCAL).date():
         raise books.Refused('The start date is in the future.')
+    return mailcheck.look(body.host.lower(), body.port, body.username.strip(), body.password, body.folder, body.since)
+
+
+@app.post('/api/mailboxes')
+def add_mailbox(body: Mailbox, me=Depends(signed_in), db=Depends(database)):
+    # Checked again here, so that nothing is ever saved that does not work.
+    check_mailbox(body, me)
     with as_person(db, me):
         try:
             box = db.execute('SELECT mailroom.add_mailbox(%s,%s,%s,%s,%s,%s) AS id',
@@ -515,6 +526,10 @@ def one_mailbox(db, me, call, action, box, *values):
 
 @app.post('/api/mailboxes/{box}/password')
 def replace_login(box: UUID, body: NewPassword, me=Depends(signed_in), db=Depends(database)):
+    with as_person(db, me):
+        row = db.execute('SELECT host,port,username,folder,start_date FROM mailroom.my_mailboxes WHERE id=%s', (box,)).fetchone()
+    if row:
+        mailcheck.look(row['host'], row['port'], row['username'], body.password, row['folder'], row['start_date'])
     return one_mailbox(db, me, 'replace_login(%s,%s)', 'mailbox_password_replaced', box, seal(body.password))
 
 
@@ -531,6 +546,22 @@ def resume(box: UUID, me=Depends(signed_in), db=Depends(database)):
 @app.post('/api/mailboxes/{box}/disconnect')
 def disconnect(box: UUID, me=Depends(signed_in), db=Depends(database)):
     return one_mailbox(db, me, 'disconnect(%s)', 'mailbox_disconnected', box)
+
+
+@app.get('/api/mailboxes/{box}/purge')
+def purge_size(box: UUID, me=Depends(signed_in), db=Depends(database)):
+    """What a purge would take, for the question before it."""
+    with as_person(db, me):
+        size = db.execute('SELECT * FROM mailroom.purge_size(%s)', (box,)).fetchone()
+    if not size:
+        raise HTTPException(404, 'That is not one of your mailboxes.')
+    return size
+
+
+@app.post('/api/mailboxes/{box}/purge')
+def purge(box: UUID, me=Depends(signed_in), db=Depends(database)):
+    """The mailbox, its password, its stored emails and the payments known only from them. The real mailbox is not touched."""
+    return one_mailbox(db, me, 'purge(%s)', 'mailbox_purged', box)
 
 
 @app.post('/api/senders')
@@ -560,6 +591,7 @@ def add_account(body: Account, me=Depends(signed_in), db=Depends(database)):
 
 
 def add_number(db, me, account_id, bank, product, last4):
+    db.execute('DELETE FROM ledger.deleted_numbers WHERE bank=%s AND product=%s AND last4=%s', (bank, product, last4))
     db.execute('INSERT INTO ledger.account_numbers(person_id,account_id,bank,product,last4) VALUES (%s,%s,%s,%s,%s)',
                (me['id'], account_id, bank, product, last4))
     db.execute('SELECT ledger.read_again()')
@@ -585,6 +617,37 @@ def close_account(account_id: UUID, body: Closed, me=Depends(signed_in), db=Depe
         if not db.execute('UPDATE ledger.accounts SET closed=%s WHERE id=%s RETURNING id', (body.closed, account_id)).fetchone():
             raise HTTPException(404, 'That is not one of your accounts.')
         record(db, me['id'], me['name'], 'account_closed' if body.closed else 'account_reopened', account_id)
+    return {'ok': True}
+
+
+@app.post('/api/accounts/{account_id}/name')
+def rename_account(account_id: UUID, body: Name, me=Depends(signed_in), db=Depends(database)):
+    with as_person(db, me):
+        try:
+            # Whoever names an account wants to keep it, so a purge leaves it alone from now on.
+            row = db.execute("UPDATE ledger.accounts SET name=%s,added_by='person' WHERE id=%s RETURNING id", (body.name.strip(), account_id)).fetchone()
+        except psycopg.errors.UniqueViolation:
+            raise books.Refused('You already have an account with that name.') from None
+        if not row:
+            raise HTTPException(404, 'That is not one of your accounts.')
+        record(db, me['id'], me['name'], 'account_renamed', account_id, name=body.name.strip())
+    return {'ok': True}
+
+
+@app.get('/api/accounts/{account_id}/delete')
+def delete_size(account_id: UUID, me=Depends(signed_in), db=Depends(database)):
+    with as_person(db, me):
+        return db.execute("""SELECT (SELECT count(*) FROM ledger.entries e WHERE e.foreign_account_id=%(a)s OR EXISTS
+                (SELECT 1 FROM ledger.postings p WHERE p.entry_id=e.id AND p.account_id=%(a)s)) AS payments,
+            (SELECT count(*) FROM ledger.plans WHERE removed_at IS NULL AND %(a)s IN (account_id,to_account_id)) AS plans""", {'a': account_id}).fetchone()
+
+
+@app.post('/api/accounts/{account_id}/delete')
+def delete_account(account_id: UUID, me=Depends(signed_in), db=Depends(database)):
+    with as_person(db, me):
+        if not db.execute('SELECT ledger.delete_account(%s) AS ok', (account_id,)).fetchone()['ok']:
+            raise HTTPException(404, 'That is not one of your accounts.')
+        record(db, me['id'], me['name'], 'account_deleted', account_id)
     return {'ok': True}
 
 

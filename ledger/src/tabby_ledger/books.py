@@ -37,6 +37,23 @@ def find_account(db, person_id, bank, product, last4):
     return (rows[0]['id'], f'account: the only open {bank} one') if len(rows) == 1 else (None, None)
 
 
+def account_from_email(db, person_id, bank, product, last4):
+    """Adds the account a bank alert names. None if the person deleted it before, or the number is not four digits."""
+    if not re.fullmatch('[0-9]{4}', last4 or '') or db.execute(
+            'SELECT 1 FROM ledger.deleted_numbers WHERE person_id=%s AND bank=%s AND product=%s AND last4=%s',
+            (person_id, bank, product, last4)).fetchone():
+        return None
+    for name in (f'{bank} {product} {last4}', f'{bank} {product} {last4}, from email'):
+        row = db.execute("""INSERT INTO ledger.accounts(person_id,name,bank,kind,added_by) VALUES (%s,%s,%s,%s,'email')
+            ON CONFLICT (person_id,name) DO NOTHING RETURNING id""", (person_id, name, bank, 'bank' if product == 'account' else product)).fetchone()
+        if row:
+            db.execute('INSERT INTO ledger.account_numbers(person_id,account_id,bank,product,last4) VALUES (%s,%s,%s,%s,%s)',
+                       (person_id, row['id'], bank, product, last4))
+            record(db, person_id, 'rules', 'account_added', row['id'], name=name)
+            return row['id']
+    return None
+
+
 def find_payee(db, person_id, text):
     keys = reading.payee_keys(text)
     for key in keys:

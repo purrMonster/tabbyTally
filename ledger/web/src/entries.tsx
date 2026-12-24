@@ -145,11 +145,9 @@ export function PaymentSheet({ question, lists, onClose, onDone }: { question?: 
 
 export function QuestionCard({ question: q, lists, onDone }: { question: Question; lists: Lists; onDone: () => void }) {
   const [open, setOpen] = useState(false)
-  const [link, setLink] = useState('')
   const { busy, error, run } = useAction()
   const s = q.suggestion
   const account = accountFor(s, lists)
-  const unknownNumber = q.reason === 'account_not_known' && s?.last4
   const dismiss = () => run(async () => { await call(`emails/${q.email_id}/not-a-payment`, {}); onDone() })
   const amount = s?.minor && s.currency ? (s.currency === 'INR' ? money(s.minor) : foreign(s.minor, s.currency)) : null
   const add = () => run(async () => {
@@ -169,11 +167,6 @@ export function QuestionCard({ question: q, lists, onDone }: { question: Questio
     <h3>{amount ? `${amount} ${s?.direction === 'credit' ? 'from' : 'to'} ${s?.payee || 'an unknown name'}` : q.subject || 'Email without a subject'}</h3>
     <p>{REASONS[q.reason] ?? 'The app could not read this one'}. {s?.last4 && <>{s.bank ?? 'Number'} ending {s.last4}. </>}<small>{q.sender}{q.arrived && ', ' + moment(q.arrived)}</small></p>
     <ShowEmail id={q.email_id} />
-    {unknownNumber && <form className="inline" onSubmit={submit(() => run(async () => { await call(`accounts/${link}/numbers`, { last4: s!.last4, product: s!.product ?? 'account' }); onDone() }))}>
-      <Field label={`Which account ends ${s!.last4}?`} hint="Past and future emails about it are then entered on their own.">{(id, hint) => <select id={id} aria-describedby={hint} required value={link} onChange={(e) => setLink(e.target.value)}>
-        <option value="">Choose</option>{lists.accounts.filter((a) => a.bank === s!.bank).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>}</Field>
-      <button disabled={busy || !link}>Link it</button>
-    </form>}
     <Problem>{error}</Problem>
     <div className="actions">
       {account && s?.payee && s.minor && s.direction && s.day && <button className="main" disabled={busy} onClick={add}>Add to ledger</button>}

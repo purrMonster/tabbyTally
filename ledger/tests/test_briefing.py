@@ -52,7 +52,7 @@ class Briefing(WebCase):
     def test_the_numbers_are_the_ones_on_the_pages(self):
         self.file(mail(*upi('450.00', day='05-12-26', ref='600000000001')), mail(*upi('100.00', day='21-12-26', ref='600000000002'), when=NOW - timedelta(days=2)),
                   mail(*card('1,234.50', day='22 Dec, 2026'), when=NOW - timedelta(days=1)), mail(*upi('70.00', day='23-12-26', ref='600000000003'), when=NOW - timedelta(hours=1)),
-                  mail(*upi('99.00', ref='600000000005', last4='4444')), mail(*upi('5.00', ref='600000000004'), checks=BAD))
+                  mail(*upi('99.00', ref='600000000005'), checks=None), mail(*upi('5.00', ref='600000000004'), checks=BAD))
         # Any category will do for the limit: what matters is that the briefing and the page agree.
         food = self.ask('POST', 'categories', dict(name='Briefing food'))['id']
         for row in self.ask('GET', 'entries?month=2026-12')['entries'][:2]:

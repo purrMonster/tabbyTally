@@ -1,5 +1,6 @@
+import type { Sync } from './api'
 import {
-  AirplaneTilt, ArrowsLeftRight, Bank, Basket, BowlFood, Briefcase, Broom, Bus, Binoculars, CalendarBlank, Car, ChartLineUp, Coffee, Coins, CreditCard, FilmSlate, ForkKnife,
+  AirplaneTilt, ArrowsClockwise, CheckCircle, PauseCircle, WarningCircle, ArrowsLeftRight, Bank, Basket, BowlFood, Briefcase, Broom, Bus, Binoculars, CalendarBlank, Car, ChartLineUp, Coffee, Coins, CreditCard, FilmSlate, ForkKnife,
   Gear, Gift, Hammer, HandCoins, Heartbeat, House, Lightning, Moped, PawPrint, Percent, Question, Receipt, Repeat, Scissors, ShieldCheck, ShoppingBag, Stamp, Tag, UsersThree, Wallet,
   type Icon,
 } from '@phosphor-icons/react'
@@ -17,6 +18,12 @@ const GUESSES: [RegExp, Icon][] = [
 export function CategoryIcon({ name, unsorted }: { name: string | null; unsorted?: boolean }) {
   const Found = unsorted || !name ? Question : GUESSES.find(([words]) => words.test(name))?.[1] ?? Tag
   return <span className={unsorted ? 'badge open' : 'badge'} aria-hidden="true"><Found size={20} /></span>
+}
+
+const SYNCS: Record<Sync, [string, Icon]> = { syncing: ['Syncing', ArrowsClockwise], failed: ['Failed', WarningCircle], latest: ['Latest', CheckCircle], off: ['Not syncing', PauseCircle] }
+export function SyncBadge({ sync }: { sync: Sync }) {
+  const [word, Shape] = SYNCS[sync]
+  return <span className={'sync ' + sync}><Shape size={18} weight="bold" aria-hidden="true" />{word}</span>
 }
 
 export { CalendarBlank as TodayIcon, Binoculars as AheadIcon, Receipt as LedgerIcon, Gear as SettingsIcon }

@@ -201,5 +201,7 @@ def capture_once(db, target, *, open_mailbox, response_number, error,
             boundary = selected[-1] if len(uids) > limit else end
             db.execute("""UPDATE imap_receiver.mailboxes SET last_uid=%s,
                 last_scan_at=now(), last_error_code=NULL WHERE id=%s""", (boundary, target['id']))
+            if rules is not None:
+                rules.progress(len(selected), len(uids) - len(selected))
             result['more_pending'] = len(uids) > limit
     return result
