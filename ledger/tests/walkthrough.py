@@ -198,6 +198,7 @@ def visit(look):
             expect(page.locator('.row')).to_have_count(1)
             tour.look('ledger-all-months')
             page.locator('.row').click()
+            expect(page.locator('dialog')).to_be_visible()
             page.locator('.photo img').scroll_into_view_if_needed()
             tour.look('entry-with-a-bill')
             page.keyboard.press('Escape')
@@ -208,6 +209,7 @@ def visit(look):
             expect(page.get_by_role('heading', name='Accounts and cards')).to_be_visible()
             tour.look('settings-accounts')
         except Exception as error:
+            page.screenshot(path=PICTURES / f'{name}-stopped.png')
             return [f'{name} stopped: {error}'] + (tour.faults if tour else [])
         return [f'{name}: {fault}' for fault in tour.faults]
 
