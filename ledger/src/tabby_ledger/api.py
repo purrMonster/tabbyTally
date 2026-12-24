@@ -14,7 +14,7 @@ import psycopg
 from pydantic import BaseModel, Field
 from tabby_processing import normalize
 
-from . import ahead_api, assistants, auth, books, briefing, groups_api, invoices_api, mailcheck, matching, oidc, people, reading, senders
+from . import ahead_api, assistants, auth, books, briefing, groups_api, invoices_api, mailcheck, matching, oidc, people, reading, senders, shared_api
 from .access import COOKIE, as_person, database, signed_in
 from .database import record
 from .insights import categories
@@ -217,13 +217,15 @@ def change_me(body: Me, me=Depends(signed_in), db=Depends(database)):
 
 ENTRY = """SELECT e.id,e.happened_on,e.happened_at,e.kind,e.state,coalesce(p.name,nullif(e.payee_text,''),'Unknown') AS payee,
   e.payee_text,p.id IS NOT NULL AS payee_known,e.note,e.reference,e.foreign_minor,e.foreign_currency,e.source,e.removed_reason,
-  x.paise,x.account,c.name AS category,c.id AS category_id,c.kind AS category_kind,coalesce(c.to_sort,false) AS to_sort
+  x.paise,x.account,c.name AS category,c.id AS category_id,c.kind AS category_kind,coalesce(c.to_sort,false) AS to_sort,
+  (SELECT coalesce(sum(h.paise) FILTER (WHERE h.person_id=e.person_id),0)::bigint FROM ledger.splits s JOIN ledger.split_shares h ON h.split_id=s.id WHERE s.entry_id=e.id
+   HAVING count(*)>0) AS my_share
  FROM ledger.entries e LEFT JOIN ledger.payees p ON p.id=e.payee_id
  LEFT JOIN LATERAL (SELECT q.paise,a.name AS account FROM ledger.postings q JOIN ledger.accounts a ON a.id=q.account_id
    WHERE q.entry_id=e.id ORDER BY q.paise LIMIT 1) y ON true
  LEFT JOIN LATERAL (SELECT y.paise,coalesce(y.account,(SELECT name FROM ledger.accounts WHERE id=e.foreign_account_id)) AS account) x ON true
  LEFT JOIN LATERAL (SELECT g.id,g.name,g.kind,g.to_sort FROM ledger.postings q JOIN ledger.categories g ON g.id=q.category_id
-   WHERE q.entry_id=e.id LIMIT 1) c ON true"""
+   WHERE q.entry_id=e.id ORDER BY g.kind='move' LIMIT 1) c ON true"""
 
 
 def month_range(month):
@@ -304,7 +306,7 @@ def entry(entry_id: UUID, me=Depends(signed_in), db=Depends(database)):
             raise HTTPException(404, 'That entry is not in your ledger.')
         lines = db.execute("""SELECT coalesce(a.name,c.name) AS name,a.id IS NOT NULL AS is_account,p.paise FROM ledger.postings p
             LEFT JOIN ledger.accounts a ON a.id=p.account_id LEFT JOIN ledger.categories c ON c.id=p.category_id
-            WHERE p.entry_id=%s ORDER BY is_account DESC,p.paise""", (entry_id,)).fetchall()
+            WHERE p.entry_id=%s ORDER BY is_account DESC,c.kind='move',p.paise""", (entry_id,)).fetchall()
         proof = db.execute("""SELECT v.email_id,v.rule,v.facts->'inferred' AS inferred,e.subject,e.from_addresses->0->>'address' AS sender,
             coalesce(e.message_date,e.internal_date) AS arrived FROM ledger.evidence v JOIN ledger.my_emails e ON e.id=v.email_id
             WHERE v.entry_id=%s ORDER BY arrived""", (entry_id,)).fetchall()
@@ -313,7 +315,7 @@ def entry(entry_id: UUID, me=Depends(signed_in), db=Depends(database)):
         move = db.execute(ENTRY + ' WHERE e.id=(SELECT CASE WHEN out_id=%s THEN in_id ELSE out_id END FROM ledger.own_moves WHERE %s IN (out_id,in_id) AND NOT refused)',
                           (entry_id, entry_id)).fetchone()
         history = db.execute('SELECT at,actor,action,detail FROM ledger.audit WHERE target=%s ORDER BY id', (str(entry_id),)).fetchall()
-        return {'entry': row, 'lines': lines, 'proof': proof, 'move': move, 'history': history}
+        return {'entry': row, 'lines': lines, 'proof': proof, 'move': move, 'history': history} | shared_api.about(db, entry_id)
 
 
 @app.post('/api/entries/{entry_id}/not-this-email')
@@ -694,6 +696,7 @@ app.include_router(ahead_api.routes)
 app.include_router(briefing.routes)
 app.include_router(groups_api.routes)
 app.include_router(invoices_api.routes)
+app.include_router(shared_api.routes)
 app.include_router(assistants.keys)
 app.include_router(assistants.v1)
 app.router.add_route('/mcp', assistants.mcp_door, include_in_schema=False)

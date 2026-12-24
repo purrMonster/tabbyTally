@@ -51,6 +51,8 @@ class Upgrade(DatabaseCase):
         self.assertEqual(added, [{'name': 'HDFC Bank card 8888'}])
         self.assertEqual(self.db.execute('SELECT note FROM ledger.entries WHERE id=%s', (entry,)).fetchone()['note'], 'mine')
         self.assertIsNone(self.db.execute('SELECT ledger.audit_break() AS broken').fetchone()['broken'])
+        # A payment from before can be split, and nothing is shared until somebody does it.
+        self.assertEqual((self.count('ledger.splits'), self.count('ledger.guests'), self.count('ledger.settlements')), (0, 0, 0))
         # Running the set-up again, as every start does, changes nothing.
         self.assertEqual(database.migrate(self.db), 0)
         # A mailbox from before can be purged like any other.

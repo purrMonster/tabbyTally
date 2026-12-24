@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { accountNames, dueWords, ItemRow, shortfall, useItemSheets } from './ahead'
-import { boxState, call, date, day, moment, money, REASONS, whole, type Ahead, type Backups, type Entry, type Limits, type Lists, type Mailbox, type Question, type Today, type Totals, type Unlisted } from './api'
+import { boxState, call, date, day, moment, money, REASONS, whole, type Ahead, type Backups, type Balances, type Entry, type Limits, type Lists, type Mailbox, type Question, type Today, type Totals, type Unlisted } from './api'
 import { EntryList, EntrySheet, PaymentSheet, QuestionCard, ShowEmail } from './entries'
 import { Cat, Plus, SyncBadge } from './icons'
 import { LimitCards } from './limits'
 import { MonthPanel, WhereItWent } from './month'
 import { InvitationCard } from './people'
+import { standing } from './shared'
 import { Alert, Field, Loaded, MonthPicker, Problem, Sheet, useAction, useLoad } from './ui'
 
 export function UnlistedSenders({ senders, onDone }: { senders: Unlisted[]; onDone: () => void }) {
@@ -37,12 +38,14 @@ export function TodayPage({ lists, reloadLists }: { lists: Lists; reloadLists: (
   const ahead = useLoad<Ahead>('ahead?days=30', 60)
   const limits = useLoad<Limits>('limits', 60)
   const backups = useLoad<Backups>('backups', 600)
+  const shared = useLoad<Balances>('shared', 60)
+  const open = (shared.data?.people ?? []).filter((p) => p.paise !== 0)
   const names = accountNames(lists)
   const { openItem, sheets } = useItemSheets(ahead.data, names, () => void ahead.reload())
   const [entry, setEntry] = useState<string>()
   const [aside, setAside] = useState(false)
   const [all, setAll] = useState(false)
-  const done = () => { void load.reload(); void ahead.reload(); void limits.reload(); reloadLists() }
+  const done = () => { void load.reload(); void ahead.reload(); void limits.reload(); void shared.reload(); reloadLists() }
   return <Loaded load={load}>{(t) => {
     const month = new Date(t.date + 'T00:00:00').toLocaleDateString('en-IN', { month: 'long' })
     const broken = t.mailboxes.filter((b) => boxState(b).sync === 'failed')
@@ -77,6 +80,7 @@ export function TodayPage({ lists, reloadLists }: { lists: Lists; reloadLists: (
         {limits.data && limits.data.limits.length > 0 && limits.data.started && <LimitCards data={limits.data} />}
         {ahead.data && <section><div className="head"><h2>Coming up</h2><a href="#/ahead">See ahead</a></div>{next.length ? <ul className="plainlist">{next.map((i) => <li key={i.plan_id + i.due_on}><span><b>{i.name}</b><small>{dueWords(i, t.date).replace(/^on /, '').replace(/^t/, 'T')}</small></span>{i.paise !== null && <span className={i.kind === 'in' ? 'amount in' : 'amount'}>{i.kind === 'in' && '+'}{whole(i.paise)}</span>}</li>)}</ul>
           : <p className="quiet">{ahead.data.plans.length ? 'Nothing else in the next 30 days.' : 'Add your pay, bills and card dates to see tight days before they come.'}</p>}</section>}
+        {open.length > 0 && <section><div className="head"><h2>Shared costs</h2><a href="#/shared">See all</a></div><ul className="plainlist">{open.slice(0, 5).map((p) => <li key={p.id}><span><b>{p.name}</b><small>{standing(p.paise)}</small></span><span className={p.paise > 0 ? 'amount in' : 'amount'}>{money(p.paise)}</span></li>)}</ul></section>}
         {t.month.categories.length > 0 && <WhereItWent categories={t.month.categories} />}
         {!t.mailboxes.length && <section><h2>Ready and waiting</h2><p className="quiet">Accounts and cards: {lists.accounts.length}. Payee names: {lists.payees.length}. Categories: {lists.categories.filter((c) => !c.to_sort).length}.</p>
           <p><a href="#/settings/accounts">See your accounts</a></p></section>}

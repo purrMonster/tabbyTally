@@ -26,5 +26,5 @@ export function SyncBadge({ sync, text }: { sync: Sync; text?: string }) {
   return <span className={'sync ' + sync}><Shape size={18} weight="bold" aria-hidden="true" />{text ?? word}</span>
 }
 
-export { CalendarBlank as TodayIcon, Binoculars as AheadIcon, Receipt as LedgerIcon, Files as InvoicesIcon, Gear as SettingsIcon }
-export { Bank, CaretLeft, CaretRight, Cat, CreditCard, ClockCounterClockwise, EnvelopeSimple, FilePdf, FileText, Gauge, MagnifyingGlass, Plus, Robot, Tag, UsersThree, Warning, X } from '@phosphor-icons/react'
+export { CalendarBlank as TodayIcon, Binoculars as AheadIcon, Receipt as LedgerIcon, Files as InvoicesIcon, HandCoins as SharedIcon, Gear as SettingsIcon }
+export { Bank, CaretLeft, CaretRight, Cat, CreditCard, ClockCounterClockwise, EnvelopeSimple, FilePdf, FileText, Gauge, MagnifyingGlass, Money, Plus, Robot, Tag, UsersThree, Warning, X } from '@phosphor-icons/react'

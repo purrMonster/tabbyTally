@@ -22,6 +22,24 @@ The pages are laid out again. The colours, the cat and what the app does stay th
 
 There is no migration, so the version before this one still starts on the same database.
 
+## [0.4.0] - unreleased
+
+- **A payment can be split** with people in your groups and with guests, equally or by exact amounts. Open the payment and
+  choose "Split this payment". It can be changed or taken off later.
+- **Guests:** type any name for someone without an account. Only you see your guests.
+- **A Shared page** shows who owes whom, what each balance is made of, and lets you settle up. What a guest paid for you can be
+  added there.
+- **Paying back** is recorded by hand for cash, or by choosing the bank payment in the ledger. When both people record the
+  same transfer, it counts once.
+- **Only your own part of a split payment counts as spending,** in the month, the limits, the briefing and for assistants. The
+  bank's amount in the ledger stays as it is. Money that pays you back is not income.
+- Someone you split with sees the shop, the date, the total and their share. Your account, note, category, emails, invoice and the
+  others in the split stay private.
+
+Your share of a payment that somebody else made is on the Shared page. It enters your own spending when you pay it back.
+Updating changes no payment that is already there; each can be split afterwards. The update runs migration 010, after which earlier
+versions no longer start on the same database, so make a copy first.
+
 ## [0.3.0] - unreleased
 
 - **PDF invoices are read.** When an order email or a bill has its amount only in an attached PDF, the PDF gives it, and the

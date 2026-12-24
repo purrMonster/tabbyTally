@@ -2366,6 +2366,42 @@ and shops whose layout differs may show "No total found".
 
 **How to undo.** Earlier versions refuse to start after migration 009. Restore the copy made before the update.
 
+## 45. Shared costs and guests — 24 December 2026
+
+**In plain words:** the owner asked for shared costs after the invoices, and for a "guest feature to add custom names for split". A
+payment can now be split, and the app keeps track of who owes whom.
+
+**What changed**
+
+- Migration 010: `ledger.guests`, `ledger.splits`, `ledger.split_shares` and `ledger.settlements`. The view `ledger.between` is the
+  only way to learn of something another person recorded. `shared_api.py` and `shared.tsx` are the page.
+- A split replaces the category line of the entry by two: the payer's own part in its category, and the rest in "Between people". All
+  totals, limits, the briefing and the assistants' answers follow from that without changes of their own.
+- Matching with order emails still names and sorts a payment that is already split.
+
+**Decisions, open to change**
+
+- The other person sees the shop, date, total and their share. This was chosen so that work could go on; the owner has been told
+  and has not confirmed it. The guest feature is read as "any name, without an account", which is not confirmed either.
+- Only the payer's part is their spending. The other person's share enters their own spending when they pay it back, because nothing
+  is ever written into somebody else's ledger.
+- People can be split with only while they share a group. An open balance can still be settled after one of them has left.
+- A split needs no agreement from the other person. They see who made it, and only its maker can change it.
+- The same amount between the same two people within 3 days is taken as one payment recorded twice. By hand the app asks first.
+- What is owed stays when the payment is purged with its mailbox. Reading the mailbox again brings the payment back without its split.
+- Assistants are not told who owes whom, because that names other people.
+
+**Evidence.** 24 December 2026, run locally: all suites, the browser visit and the image trial pass, with 13 new tests for shared
+costs. A 0.3.0 installation with a made-up payment was updated in place: every entry, line and history row stayed identical, the person
+stayed signed in, the old payment could be split, and 0.3.0 then refused to start on the newer database, as intended.
+
+**Not checked.** Real data, and two real people using it at the same time.
+
+**Where we stopped / next step, by the owner:** merge `claude/invoices`, then `claude/shared-costs`. 0.4.0 contains 0.2.0 and 0.3.0, so
+only its tag is needed. The redesign (`claude/ui-rework`) comes after it.
+
+**How to undo.** Earlier versions refuse to start after migration 010. Restore the copy made before the update.
+
 ## 46. The pages laid out again — 24 December 2026
 
 **In plain words:** the owner asked for the look of the app to be reworked with three skills: ui-ux-pro-max, ui-typography and
