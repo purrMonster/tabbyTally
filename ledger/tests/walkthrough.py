@@ -196,6 +196,8 @@ def visit(look):
             page.get_by_label('Look in all months').check()
             page.get_by_label('Search', exact=True).fill('green')
             expect(page.locator('.row')).to_have_count(1)
+            # A full-page picture with the cursor still in a field moves the page under the next tap.
+            page.get_by_label('Search', exact=True).blur()
             tour.look('ledger-all-months')
             page.locator('.row').click()
             expect(page.locator('dialog')).to_be_visible()

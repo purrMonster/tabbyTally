@@ -4,6 +4,19 @@ Releases of tabbyTally. Each one is an image, `ghcr.io/purrmonster/tabbytally:<v
 `.github/workflows/release.yml` from a `v<version>` tag, with a Compose file that starts it. The reasons behind every
 change are in the [runbook](docs/processing/RUNBOOK.md).
 
+## [0.6.0] - unreleased
+
+- **Bills by hand:** add photos or PDFs to any payment, write a note, or say there is no bill. All of it is optional.
+- **A Reminders page** lists the payments of the last 14 days without a bill or a note, and the limits that are passed. Today says how many.
+- **Messages through meowGram,** for a payment without a bill and for a passed limit. They need a bot account on your meowGram server, and each
+  person switches them on. Everybody in the lounge reads them, so they have a name and a count, never a shop or an amount.
+- **Search in all months** in the ledger, by name, note, amount, account, category or reference.
+- **Export** the payments between two days as a CSV file.
+- Deleting an account or purging a mailbox says how many of your bills go with it.
+
+Updating changes no payment. Those from the last 14 days without a bill or note are listed on the Reminders page, and no message is sent about
+payments from before you switch messages on. The update runs migration 011, after which earlier versions do not start on the same database.
+
 ## [0.5.0] - unreleased
 
 The pages are laid out again. The colours, the cat and what the app does stay the same.

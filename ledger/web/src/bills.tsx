@@ -27,7 +27,7 @@ export function Bills({ detail, onChange }: { detail: Detail; onChange: () => vo
   const [removing, setRemoving] = useState<string>()
   const { busy, error, run } = useAction()
   const add = (files: File[]) => files.length > 0 && run(async () => { try { for (const file of files) await send(entry.id, file) } finally { onChange() } })
-  return <section aria-label="Bill"><h3>Bill</h3>
+  return <section aria-label="Bill" className="bill"><h3>Bill</h3>
     {detail.wants_bill && <p className="quiet">No bill or note yet. Add either one, or say that there is none.</p>}
     {bills.length > 0 && <ul className="files">{bills.map((b) => <li key={b.id}>
       {b.kind === 'application/pdf' ? <a className="button" href={`/api/bills/${b.id}`} download={b.name}><FilePdf size={20} aria-hidden="true" /><span>{b.name}</span></a>
@@ -68,7 +68,7 @@ function PingForm({ data, onDone }: { data: Reminders; onDone: () => void }) {
   return <form className="card pad" onSubmit={submit(() => run(async () => { await call('pings', { bills: form.bills, limits: form.limits, evening_below: form.evening.trim() || null }, 'PUT'); setSaved(true); onDone() }))}>
     <label className="check"><input type="checkbox" checked={form.bills} onChange={(e) => set({ bills: e.target.checked })} /><span>When a payment has no bill or note. Again after one day and after three.</span></label>
     <label className="check"><input type="checkbox" checked={form.limits} onChange={(e) => set({ limits: e.target.checked })} /><span>When a spending limit is passed</span></label>
-    <Field label="Small payments wait for the evening below, in rupees" hint="Leave it empty to hear about every payment at once. Smaller ones come together at 9 pm.">{(id, hint) =>
+    <Field label="Hold payments under this many rupees for the evening" hint="Leave it empty to hear about every payment at once. Smaller ones come together at 9 pm.">{(id, hint) =>
       <input id={id} aria-describedby={hint} inputMode="decimal" pattern="[0-9][0-9,]*(\.[0-9]{1,2})?" title="Digits, with up to two after the point" value={form.evening} onChange={(e) => set({ evening: e.target.value })} />}</Field>
     <Problem>{error}</Problem>
     <div className="actions"><button className="main" disabled={busy}>Save</button><button type="button" disabled={busy} onClick={() => run(async () => { await call('pings/test', {}); onDone() })}>Send a test message</button></div>

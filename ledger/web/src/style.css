@@ -270,7 +270,7 @@ dialog::backdrop { background: rgb(24 20 16 / .5) }
 /* The way out stays in reach however long the sheet is. */
 .sheet > header { position: sticky; top: 0; z-index: 3; display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0 -32px 8px; padding: 16px 32px 12px; background: var(--bg) }
 .sheet > header h2 { margin: 0; min-width: 0; overflow-wrap: anywhere }
-.sheet > h3 { margin: 28px 0 6px; padding-top: 24px; border-top: 1px solid var(--line) }
+.sheet > h3, .bill > h3 { margin: 28px 0 6px; padding-top: 24px; border-top: 1px solid var(--line) }
 .total { font: 460 2.5rem/1.2 var(--serif); letter-spacing: -.015em; margin: 0 0 4px }
 .total .amount { font-weight: inherit; font-variant-numeric: lining-nums }
 .lines { margin: 0 }
