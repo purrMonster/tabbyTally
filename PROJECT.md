@@ -1,10 +1,10 @@
 ---
 project: tabbyTally
 status: active
-status_reason: "Rebuilt on 2026-12-23 as a ledger app with its own web pages; runs on the owner's Mac, waiting for a first real mailbox."
+status_reason: "0.6.0 released on 2026-12-24; grinder ran 0.1.0 on 2026-12-24; the fleet pins 0.1.1, and fleet PR 147 moves it to 0.6.0."
 resume_trigger: n/a
-last_activity: 2026-12-23
-last_reviewed: 2026-12-23
+last_activity: 2026-12-24
+last_reviewed: 2026-12-25
 repo: https://github.com/purrMonster/tabbyTally
 related: ["[[purrbrews-containers]]", "[[meowGram]]", "[[luwak]]"]
 tags: [project]
@@ -21,15 +21,15 @@ Python 3.14, FastAPI and PostgreSQL 17, with React pages, in Docker. The app is 
 |---|---|---|
 | Code | Ledger app complete for its first two steps: mail reading, ledger, balance ahead, limits, people and groups, nightly copies, and briefing numbers for luwak behind their own key. Sign-in by password, by Authelia, or either. | [Runbook 36 to 41](docs/processing/RUNBOOK.md) |
 | Assistants | A read-only MCP server and HTTP API, opened by keys each person makes. They come with 0.1.0. | [Runbook 41](docs/processing/RUNBOOK.md) |
-| Release | 0.1.0 is not published yet: one image for amd64 and arm64, a Compose file, and workflows that test and publish it. It is published when the owner pushes the tag `v0.1.0`. | [CHANGELOG](CHANGELOG.md), `.github/workflows/release.yml` |
-| Deployment | Not on any node. Runs on the owner's Mac only, with an empty database. The older standalone receiver was last confirmed running by the owner on 2026-10-23; not checked since. | [Runbook 37](docs/processing/RUNBOOK.md), [runbook 34][confirm] |
+| Release | v0.6.0 (2026-12-24), after v0.1.0, v0.1.1 and v0.3.0. Images are private on GHCR | [CHANGELOG](CHANGELOG.md) |
+| Deployment | 0.1.0 on grinder since 2026-12-24, still reading its first mailbox then (luwak project's check). The fleet pins 0.1.1; fleet PR 147 pins 0.6.0, whose database change is one-way | [fleet PR 147](https://github.com/purrMonster/purrbrews-containers/pull/147) |
 | Tests / CI | 279 tests pass, and full browser visits on made-up mail and through a real Authelia 4.39.28 show no faults (2026-12-24, run locally). The same checks run on GitHub for every pull request, and passed there for 0.1.0. | `ledger/test.sh`, with `older`, `pictures` and `image` |
 
 ## Open points
 1. No real mailbox has been read. Then compare December's alerts with the statements ([guide](ledger/README.md)).
 2. Templates cover HDFC, ICICI card and part of Axis. Everything else becomes a question.
-3. Before a node can run it: the published 0.1.0 image made public once, a stack in `purrbrews-containers`, and a client in Authelia ([example](ledger/README.md#signing-in)).
-4. Later steps, none approved yet: bills and reminders through meowGram, statements, search and export.
+3. Done: the image is published and the stack is in purrbrews-containers. An Authelia client stays optional ([example](ledger/README.md#signing-in)).
+4. Bills, reminders, search and export shipped in 0.6.0. Pings through meowGram wait on LDAPS and bots in the fleet; statements are still a later step.
 5. The Actual Budget path in `processing/` is kept but unused by the app. Decide whether it stays.
 
 ## Branches
@@ -61,6 +61,7 @@ Python 3.14, FastAPI and PostgreSQL 17, with React pages, in Docker. The app is 
 - None that block the current step.
 
 ## Card history
+- 2026-12-25 · release, deployment and open points brought up to date by Claude
 - 2026-10-23 · created by Codex; checked refreshed remote refs and local implementation history, without changing implementation or deployment.
 - 2026-10-23 · updated by Codex after owner answers and Phase 2 publication; replaced local-only citations with remote decision links.
 - 2026-12-23 · rewritten by Claude for the ledger app; the earlier card is in the git history.
