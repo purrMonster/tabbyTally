@@ -76,3 +76,7 @@ A license has not yet been selected. A `LICENSE` file will be added before invit
 ---
 
 *Every transaction accounted for. Every nap uninterrupted.*
+
+## How this was built
+
+I wrote the plan and the rules in [AGENTS.md](AGENTS.md); Claude Code and other agents wrote most of the code, and every change went through a pull request that I merged.
