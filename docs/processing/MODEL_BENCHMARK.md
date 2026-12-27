@@ -101,7 +101,7 @@ With the approved local model configuration in the environment:
 
 ```powershell
 $env:PYTHONPATH='processing/src'
-python processing/tests/benchmark_model.py 'C:/Users/jyotirmoyc/Desktop/Projects/testData/New folder' --output processing/exports/model-benchmark-v3.jsonl
+python processing/tests/benchmark_model.py 'C:/path/to/testData' --output processing/exports/model-benchmark-v3.jsonl
 python processing/tests/score_benchmark.py processing/exports/benchmark-expectations.json processing/exports/model-benchmark-v3.jsonl --inventory processing/exports/corpus.json --output processing/exports/benchmark-score.json
 python -m unittest discover -s processing/tests -p test_benchmark.py -v
 ```

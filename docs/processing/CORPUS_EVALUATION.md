@@ -65,7 +65,7 @@ From the project root, with processing dependencies installed:
 
 ```powershell
 $env:PYTHONPATH='processing/src'
-python processing/tests/evaluate_corpus.py 'C:/Users/jyotirmoyc/Desktop/Projects/testData/New folder'
+python processing/tests/evaluate_corpus.py 'C:/path/to/testData'
 docker compose -f processing/compose.test.yaml up --build --abort-on-container-exit --exit-code-from tests --attach tests
 docker compose -f processing/compose.test.yaml down
 ```

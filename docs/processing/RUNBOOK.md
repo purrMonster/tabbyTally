@@ -184,7 +184,7 @@ contacted. Existing local source changes remained uncommitted; no publication wa
 ## 4. Artifact and data dictionary
 
 All paths below are relative to the repository root. The workspace used in this session
-was `C:\Users\jyotirmoyc\Desktop\Projects\tabbyTally`; older receiver history contains a
+was `C:\path\to\tabbyTally`; older receiver history contains a
 different workspace path and should not be copied as the current location.
 
 | File | Responsibility |
@@ -464,7 +464,7 @@ Open PowerShell with Docker Desktop's Linux engine running. No production `.env`
 endpoint or mailbox secret is required. Initial builds may download public images/packages.
 
 ```powershell
-Set-Location 'C:\Users\jyotirmoyc\Desktop\Projects\tabbyTally'
+Set-Location 'C:\path\to\tabbyTally'
 
 docker compose -f processing/compose.test.yaml up --build --abort-on-container-exit --exit-code-from tests --attach tests
 if ($LASTEXITCODE -ne 0) { throw 'Processing suite failed; inspect output before continuing.' }
