@@ -109,7 +109,7 @@ implemented. Do not claim the budgeting pipeline is operational.
 
 ## Workspace and artifact map
 
-Current workspace for Phase 2.1: `C:\Users\jyotirmoyc\Desktop\Projects\tabbyTally`.
+Current workspace for Phase 2.1: `C:\path\to\tabbyTally`.
 Earlier receiver work recorded `C:\Projects\tabbyTally`; that is historical context.
 
 | Path | Purpose / status |
