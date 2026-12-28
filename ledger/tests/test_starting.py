@@ -50,6 +50,15 @@ class Starting(WebCase):
         self.assertIn('Travel', found['unused'])
         self.assertEqual((self.names(), self.count('ledger.audit'), self.shown()), before)
 
+    def test_a_note_says_what_a_name_does_not(self):
+        self.spend('A FRIEND', 'A FRIEND', 'SOMEONE')
+        entry = next(e for e in self.asha_app.get('/api/entries?month=2026-12').json()['entries'] if e['payee'] == 'A FRIEND')
+        self.asha_app.patch('/api/entries/' + entry['id'], json={'note': 'rent'})
+        found = self.see()
+        self.assertEqual(self.groups(found), {'Rent and home': ['A FRIEND']})
+        self.assertEqual([(p['name'], p['n']) for g in found['groups'] for p in g['payees']], [('A FRIEND', 2)])
+        self.assertEqual([p['name'] for p in found['unplaced']], ['SOMEONE'])
+
     def test_applying_sorts_remembers_and_clears_away(self):
         self.spend('CORNER BAKERY', 'CITY PETROL', 'CITY PETROL', 'A FRIEND', 'SOME TRADERS')
         self.asha_app.post('/api/categories', json={'name': 'Mine and empty', 'kind': 'spending'})

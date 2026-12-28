@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from unittest import mock
 
 from tabby_ledger import books, database, matching, people, shops, worker
+from tabby_ledger.words import noted
 from .support import IST, card, mail, upi
 from .test_api import WebCase
 
@@ -253,6 +254,62 @@ class Starting(WebCase):
         self.run_later()
         self.asha_app.patch('/api/entries/' + self.first(), json={'category_id': self.category('To sort')})
         self.assertEqual((self.run_later(), [c for _, c in self.shown()]), ({}, ['To sort']))
+
+    def write(self, note, paise=-45000, **more):
+        """What the entry sheet sends: the note, with everything else as it was."""
+        entry = next(e for e in self.asha_app.get('/api/entries?month=2026-12').json()['entries'] if e['paise'] == paise)
+        sent = self.asha_app.patch('/api/entries/' + entry['id'], json=dict(payee=entry['payee'], category_id=entry['category_id'], note=note, remember=True) | more)
+        self.assertEqual(sent.status_code, 200, sent.text)
+        return entry['id']
+
+    def test_a_note_sorts_the_payment_and_the_payee_from_then_on(self):
+        self.file(mail(*upi(payee='ravi.k@okbank (RAVI K)')), mail(*upi('90.00', 'ravi.k@okbank (RAVI K)', ref='600000000002')))
+        entry = self.write('Milk for December')
+        self.assertEqual((self.run_later(0), self.shown()), ({'names': 2}, [('RAVI K', 'Groceries')] * 2))
+        last = self.asha_app.get('/api/entries/' + entry).json()['history'][-1]
+        self.assertEqual((last['action'], last['detail']['by_note'], last['detail']['remembered']), ('entry_sorted', True, True))
+        self.file(mail(*upi('70.00', 'ravi.k@okbank (RAVI K)', ref='600000000003')))
+        self.assertEqual(self.shown(), [('RAVI K', 'Groceries')] * 3)  # at once, without another note
+
+    def test_a_note_from_an_older_version_counts_too(self):
+        self.file(mail(*upi(payee='ravi.k@okbank (RAVI K)')), mail(*upi('90.00', 'ravi.k@okaxis (RAVI K)', ref='600000000002')))
+        self.write('dinner', category_id=None, payee=None, remember=False)
+        self.assertEqual(self.run_later(0), {'names': 1})
+        # Somebody else with the same name is not that payee.
+        self.assertEqual(self.shown(), [('RAVI K', 'Eating out'), ('RAVI K', 'To sort')])
+
+    def test_a_note_may_name_a_category_and_its_own_words_come_first(self):
+        self.asha_app.post('/api/categories', json={'name': 'Football', 'kind': 'spending'})
+        self.file(mail(*upi(payee='ravi.k@okbank (RAVI K)')), mail(*upi('90.00', 'ravi.k@okbank (RAVI K)', day='04-12-26', ref='600000000002')))
+        self.write('football, and lunch after')
+        self.write('petrol for the trip, health check', -9000)
+        self.run_later(0)
+        self.assertEqual(self.shown(), [('RAVI K', 'Football'), ('RAVI K', 'Health')])
+        # With several notes at once the newest payment teaches, and what is learned stays: one odd payment does not change where the payee goes.
+        self.file(mail(*upi('70.00', 'ravi.k@okbank (RAVI K)', ref='600000000003')))
+        self.assertEqual(sorted(c for _, c in self.shown()), ['Football', 'Football', 'Health'])
+
+    def test_a_note_that_does_not_say_leaves_it_to_the_person(self):
+        self.file(mail(*upi()), mail(*upi('90.00', 'b@okbank (B SHOP)', ref='600000000002')), mail(*upi('70.00', 'c@okbank (C SHOP)', ref='600000000003')))
+        self.write('as agreed')
+        self.write('lunch and medicine', -9000)
+        self.write('diesel', -7000)  # there is no category for fuel yet
+        self.assertEqual(self.run_later(0), {})
+        self.assertEqual({c for _, c in self.shown()}, {'To sort'})
+        self.asha_app.post('/api/categories', json={'name': 'Fuel', 'kind': 'spending'})
+        self.assertEqual(self.run_later(0), {'names': 1})
+
+    def test_a_note_does_not_undo_what_a_person_chose(self):
+        self.file(mail(*upi()))
+        entry = self.write('lunch', category_id=self.category('Health'))
+        self.assertEqual((self.run_later(0), self.shown()), ({}, [('SHOP ONE', 'Health')]))
+        self.asha_app.patch('/api/entries/' + entry, json={'category_id': self.category('To sort')})
+        self.assertEqual((self.run_later(0), self.shown()), ({}, [('SHOP ONE', 'To sort')]))
+
+    def test_what_notes_say(self):
+        for note, place in {'milk': 'groceries', 'Lunch with team': 'eating', 'maid, December': 'home', 'phone bill': 'bills', 'haircut': 'care', 'cab + metro': 'rides',
+                            'milkshake': None, 'milk and medicine': None, 'loan to a friend': None, '': None}.items():
+            self.assertEqual(noted(note), place, note)
 
     def test_only_a_name_that_is_surely_the_shop_counts(self):
         for said, shop in {'SWIGGY': 'Swiggy', 'Swiggy Instamart': 'Swiggy Instamart', 'BUNDL TECHNOLOGIES': 'Swiggy', 'UBER INDIA SYSTEMS': 'Uber', 'zeptonow': 'Zepto',

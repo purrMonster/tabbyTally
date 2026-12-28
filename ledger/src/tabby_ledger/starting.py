@@ -8,42 +8,15 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from . import books, matching, people, reading, shops
+from .words import PLACES, WORDS, noted
 from .access import as_person, database, signed_in
 from .database import record
 
 routes = APIRouter(prefix='/api/starting')
 # Fewer than this, and there is no pattern to see yet. The page itself always opens.
 ENOUGH = 5
-# key: the name of a new category, and what one the person already has would be called (as Postgres reads it).
-PLACES = {
-    'eating': ('Eating out', shops.KINDS['eating']), 'groceries': ('Groceries', shops.KINDS['groceries']), 'rides': ('Getting around', shops.KINDS['rides']),
-    'shopping': ('Shopping', shops.KINDS['shopping']), 'medicine': ('Health', shops.KINDS['medicine']), 'pets': ('Pets', shops.KINDS['pets']),
-    'fun': ('Entertainment', shops.KINDS['fun']), 'travel': ('Travel', shops.KINDS['travel']), 'loans': ('Loans and EMIs', r'\m(loans?|emis?)\M'),
-    'bills': ('Bills', r'\mbills?\M|utilit'), 'fees': ('Bank fees', r'\mfees?\M|bank charges'), 'fuel': ('Fuel', r'fuel|petrol'),
-    'subscriptions': ('Subscriptions', r'subscription'), 'insurance': ('Insurance', r'insurance'), 'home': ('Rent and home', r'\mrent\M|\mhome\M|\mhouse'),
-    'care': ('Personal care', r'personal care|salon|grooming'), 'learning': ('Education', r'education|school|learning'),
-}
-# Whole words that say what a place sells. The first that fits counts, so a pet clinic is not a clinic for people.
-# Left out because they say too little: STORES, TRADERS, ENTERPRISES, and HOTEL, which may be a room or a meal.
-WORDS = tuple((key, re.compile(rf'\b(?:{words})\b')) for key, words in (
-    ('pets', r'PETS?|VET|VETERINARY|AQUARIUM'),
-    ('insurance', r'INSURANCE|ASSURANCE|LIC'),
-    ('medicine', r'PHARMACY|PHARMA|MEDICALS?|MEDICOS?|CHEMISTS?|HOSPITALS?|CLINIC|DIAGNOSTICS?|DENTAL|PATHOLOGY'),
-    ('fuel', r'PETROL|PETROLEUM|FUELS?|FILLING STATION|SERVICE STATION|HPCL|BPCL|IOCL|INDIAN ?OIL'),
-    ('subscriptions', r'NETFLIX|SPOTIFY|HOTSTAR|JIOHOTSTAR|YOUTUBE|GOOGLE PLAY|ICLOUD|APPLE COM|SUBSCRIPTION'),
-    ('bills', r'AIRTEL|JIO|VODAFONE|BSNL|BROADBAND|FIBERNET|RECHARGE|ELECTRICITY|BESCOM|MSEDCL|TANGEDCO|POWER|WATER BOARD|GAS'),
-    ('eating', r'RESTAURANTS?|RESTRO|CAFE|COFFEE|BAKERY|BAKERS|PIZZA|PIZZERIA|BIRYANI|DHABA|TIFFINS?|SWEETS|KITCHEN|EATERY|CANTEEN|CHAI|JUICE|ICE ?CREAMS?|FOOD COURT'),
-    ('groceries', r'SUPER ?MARKET|SUPER ?MART|HYPER ?MARKET|GROCER(?:Y|IES|S)?|KIRANA|PROVISIONS?|VEGETABLES?|FRUITS?|DAIRY|MILK|DMART'),
-    ('rides', r'CABS?|TAXI|METRO RAIL|PARKING|FASTAG|TOLL|AUTO DRIVER'),
-    ('travel', r'AIRLINES?|AIRWAYS|INDIGO|REDBUS|RAILWAYS?|TRAVELS'),
-    ('fun', r'CINEMAS?|PVR|INOX|THEATRES?|GAMING'),
-    ('care', r'SALON|SPA|BARBER|PARLOU?R|HAIR'),
-    ('learning', r'SCHOOL|COLLEGE|UNIVERSITY|ACADEMY|TUITIONS?|COACHING'),
-    ('home', r'RENT|HOUSING SOCIETY|APARTMENTS?|RESIDENTS WELFARE'),
-    ('shopping', r'FASHIONS?|GARMENTS|TEXTILES|FOOTWEAR|ELECTRONICS|FURNITURE|DECATHLON'),
-))
 # Spending that waits, with everything that says what it was. A purchase in another currency has no rupees yet and is left out.
-WAITING = """SELECT e.id,e.kind,e.payee_id,e.payee_text,p.name AS payee,p.category_id AS chosen,sum(l.paise)::bigint AS paise,
+WAITING = """SELECT e.id,e.kind,e.note,e.payee_id,e.payee_text,p.name AS payee,p.category_id AS chosen,sum(l.paise)::bigint AS paise,
   (SELECT v.facts->>'payee' FROM ledger.evidence v WHERE v.entry_id=e.id ORDER BY v.facts->>'payee' DESC LIMIT 1) AS said,
   (SELECT min(r.kind) FROM ledger.receipts r WHERE r.entry_id=e.id) AS shop_kind
  FROM ledger.entries e JOIN ledger.postings l ON l.entry_id=e.id JOIN ledger.categories c ON c.id=l.category_id LEFT JOIN ledger.payees p ON p.id=e.payee_id
@@ -77,10 +50,11 @@ def waiting(db, person_id):
         if not name:
             nameless += 1
             continue
-        payee = found.setdefault(name.casefold(), dict(key=name.casefold(), name=name, payments=[], places=[], chosen=None, paise=0))
+        payee = found.setdefault(name.casefold(), dict(key=name.casefold(), name=name, payments=[], places=[], notes=[], chosen=None, paise=0))
         payee['payments'].append(r)
         payee['paise'] += r['paise']
         payee['places'].append(place(r, text))
+        payee['notes'].append(noted(r['note']))
         payee['chosen'] = payee['chosen'] or r['chosen']
     return found, nameless
 
@@ -112,7 +86,8 @@ def propose(db, person_id):
     groups, rest = {}, []
     for payee in sorted(payees.values(), key=lambda p: (-len(p['payments']), -p['paise'], p['name'])):
         shown = dict(key=payee['key'], name=payee['name'], n=len(payee['payments']), paise=payee['paise'])
-        kinds = set(payee['places'])
+        # What the person wrote about one payment says it for the others to that payee too.
+        kinds = {n for n in payee['notes'] if n} or set(payee['places'])
         # Two payments to one name that look like different things are for the person to tell apart.
         key = kinds.pop() if len(kinds) == 1 else None
         owned = None

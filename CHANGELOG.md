@@ -4,6 +4,17 @@ Releases of tabbyTally. Each one is an image, `ghcr.io/purrmonster/tabbytally:<v
 `.github/workflows/release.yml` from a `v<version>` tag, with a Compose file that starts it. The reasons behind every
 change are in the [runbook](docs/processing/RUNBOOK.md).
 
+## [0.8.0] - unreleased
+
+- **A note sorts a payment.** Write what it was for, such as "milk", or the name of one of your categories. The app sorts the payment within a
+  minute, and remembers the category for that payee, so later payments go there at once and earlier ones still to sort follow.
+- Notes you wrote before count too, for payments still to sort. The proposal of categories uses them as well.
+- **meowGram does not ask again about a payee you have explained once,** if that was enough to sort the payment. The Reminders page still lists it.
+- Fixes "from now on" when it was saved without a category: To sort was remembered as if it had been chosen.
+
+A note that names two things, or something you have no category for, changes nothing. What you chose or put back yourself stays. It uses no
+AI model, and there is no migration, so 0.7.0 can still start on the same database.
+
 ## [0.7.0] - unreleased
 
 - **Categories from your own payments.** Once, the app proposes categories that fit what is still to sort, with the payees and totals of each.

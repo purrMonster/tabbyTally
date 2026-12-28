@@ -26,9 +26,12 @@ WANTS = """(e.state<>'removed' AND e.note='' AND e.kind IN ('purchase','transfer
   OR e.kind='purchase' AND NOT EXISTS (SELECT 1 FROM ledger.postings q WHERE q.entry_id=e.id))
  AND NOT EXISTS (SELECT 1 FROM ledger.bills b WHERE b.entry_id=e.id) AND NOT EXISTS (SELECT 1 FROM ledger.receipts r WHERE r.entry_id=e.id)
  AND NOT EXISTS (SELECT 1 FROM ledger.asks k WHERE k.entry_id=e.id AND k.no_bill))"""
+# Nobody is asked again about a payee they have explained once, if that was enough to sort the payment. The page still lists it.
+KNOWN = """(EXISTS (SELECT 1 FROM ledger.entries w WHERE w.person_id=e.person_id AND w.payee_id=e.payee_id AND w.id<>e.id AND w.note<>'' AND w.state<>'removed')
+ AND NOT EXISTS (SELECT 1 FROM ledger.postings q JOIN ledger.categories g ON g.id=q.category_id WHERE q.entry_id=e.id AND g.to_sort))"""
 # At once, then after one day and after three.
 DUE = f"""SELECT e.id,coalesce(a.asked,0) AS asked FROM ledger.entries e LEFT JOIN ledger.asks a ON a.entry_id=e.id
- WHERE e.person_id=%(person)s AND {WANTS} AND e.created_at>=%(since)s AND e.created_at<=%(found_by)s AND e.happened_on>=%(today)s::date-14
+ WHERE e.person_id=%(person)s AND {WANTS} AND NOT {KNOWN} AND e.created_at>=%(since)s AND e.created_at<=%(found_by)s AND e.happened_on>=%(today)s::date-14
  AND CASE coalesce(a.asked,0) WHEN 0 THEN e.happened_on>=%(today)s::date-3 AND (%(evening)s OR
    coalesce((SELECT max(abs(q.paise)) FROM ledger.postings q WHERE q.entry_id=e.id AND q.account_id IS NOT NULL)>=%(below)s,true))
   WHEN 1 THEN a.last_asked<=%(now)s-interval '1 day' WHEN 2 THEN a.last_asked<=%(now)s-interval '2 days' ELSE false END"""

@@ -51,12 +51,12 @@ export function ShowEmail({ id, label = 'Show the email' }: { id: string; label?
 }
 
 const ACTIONS: Record<string, string> = { entry_added: 'Added', entry_changed: 'Changed', entry_removed: 'Removed', entry_put_back: 'Put back',
-  entry_matched: 'Matched to an email', entry_paired: 'Matched as a transfer', entry_sorted: 'Sorted by its name', match_refused: 'Match taken off', invoice_linked: 'Linked to an invoice',
+  entry_matched: 'Matched to an email', entry_paired: 'Matched as a transfer', entry_sorted: 'Sorted', match_refused: 'Match taken off', invoice_linked: 'Linked to an invoice',
   entry_split: 'Split', entry_unsplit: 'Split taken off', entry_pays_back: 'Linked as paying back', not_paid_back: 'No longer paying back',
   bill_added: 'Bill added', bill_removed: 'Bill removed', no_bill: 'Marked as having no bill' }
 function said(detail: Record<string, unknown>) {
   const change = (name: string) => { const pair = detail[name]; return Array.isArray(pair) && `${name} from “${pair[0] || 'empty'}” to “${pair[1] || 'empty'}”` }
-  return [typeof detail.shop === 'string' && detail.shop, typeof detail.other === 'string' && detail.other, typeof detail.file === 'string' && detail.file, detail.others !== null && typeof detail.others === 'object' && `with ${Object.keys(detail.others).join(', ')}`, change('category'), typeof detail.payee === 'string' && `name to “${detail.payee}”`, change('note'), detail.remembered === true && 'remembered for next time',
+  return [detail.by_note === true && 'from your note', typeof detail.shop === 'string' && detail.shop, typeof detail.other === 'string' && detail.other, typeof detail.file === 'string' && detail.file, detail.others !== null && typeof detail.others === 'object' && `with ${Object.keys(detail.others).join(', ')}`, change('category'), typeof detail.payee === 'string' && `name to “${detail.payee}”`, change('note'), detail.remembered === true && 'remembered for next time',
     typeof detail.reason === 'string' && detail.reason].filter(Boolean).join(', ')
 }
 
@@ -93,7 +93,8 @@ function EntryForm({ detail, lists, next, sorting, onClose, onChange }: { detail
     </> : <form onSubmit={submit(save)}>
       <Field label="Name">{(fid) => <input id={fid} list="payees" value={payee} maxLength={120} required onChange={(e) => setPayee(e.target.value)} />}</Field>
       {entry.category_id && <Field label="Category">{(fid) => <CategorySelect id={fid} autoFocus={sorting} value={category} onChange={setCategory} categories={lists.categories} />}</Field>}
-      <Field label="Note">{(fid) => <textarea id={fid} rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
+      <Field label="Note" hint={entry.to_sort && (entry.paise ?? 0) < 0 ? 'Say what it was for, such as “milk”, or write the name of a category. The app then sorts it within a minute, with later payments to this payee.' : undefined}>{(fid, hint) =>
+        <textarea id={fid} aria-describedby={hint} rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
       <label className="check"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
         <span>Use this name and category for this payee from now on, and for earlier payments still to sort</span></label>
       <Problem>{error}</Problem>

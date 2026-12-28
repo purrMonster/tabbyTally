@@ -73,6 +73,9 @@ def provision(db, worker_password_file, web_password_file):
         db.execute(f'GRANT UPDATE(payee_id,updated_at) ON ledger.entries TO {WORKER}')
         db.execute(f'GRANT DELETE ON ledger.postings TO {WORKER}')
         db.execute(f'GRANT INSERT ON ledger.payees TO {WORKER}')
+        # A note by the person also says where later payments to that payee go.
+        db.execute(f'GRANT UPDATE(category_id) ON ledger.payees TO {WORKER}')
+        db.execute(f'GRANT INSERT ON ledger.payee_keys TO {WORKER}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE ON ledger.receipts,ledger.own_moves TO {WORKER}')
         db.execute(f'GRANT EXECUTE ON FUNCTION ledger.mail_coming(uuid) TO {WORKER}')
         db.execute(f'GRANT SELECT(email_id,content_type,filename) ON imap_receiver.attachments TO {WORKER}')

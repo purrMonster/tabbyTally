@@ -2553,3 +2553,33 @@ and history stayed identical, also after going back to 0.6.1.
 **Where we stopped / next step, by the owner:** merge 0.6.1 first, then this, and publish `v0.7.0`.
 
 **How to undo.** Start 0.6.1 again on the same database. New categories and what was sorted stay; removed ones have to be added by hand.
+
+## 50. A note says where a payee goes — 28 December 2026
+
+**In plain words:** many payments go to people over UPI, whose names say nothing. The owner asked that a comment written once for a payee also
+sorts later payments, and that the app asks for an invoice or a note over meowGram.
+
+**What changed**
+
+- `matching.py` reads the note of a payment still to sort. One of the person's categories named in it wins; otherwise a telling word (`words.py`) must
+  fit exactly one category. The payment is sorted, and the payee remembers the category, by UPI address if there is one.
+- The proposal page uses notes in the same way. The messages to meowGram from 0.6.0 leave out a payee who was explained once and is sorted.
+- "To sort" is no longer remembered as the category of a payee when only a note was saved.
+- The worker's login may set the category of a payee and add ways to recognise one. No migration.
+
+**Decisions, open to change**
+
+- The first category learned for a payee stays. A different note on another payment still waiting sorts only that payment.
+- The app makes no new category from a note. "Rent" waits until there is a category that fits.
+- Two people with the same name and different UPI addresses are not mixed up by a note.
+- Messages keep to a name, a count and a link, since they go to the lounge that everybody reads.
+
+**Evidence.** 28 December 2026, run locally: the app suite (234 tests, 8 of them new), the older suites (136), the browser visit and the image trial pass.
+An installation of 0.7.0 with made-up payments was updated in place: a payment with an old note "milk" and the other one to that payee went to Groceries, a third
+payee stayed, and the history is unbroken. 0.7.0 then started again on the same data, unchanged.
+
+**Not checked.** Real notes and payments, and a message to a real meowGram: the fleet has bot sign-in switched off, and its LLDAP has no `ldaps://`.
+
+**Where we stopped / next step, by the owner:** merge 0.6.1 and 0.7.0 first, then this. Messages need the two changes in the fleet above.
+
+**How to undo.** Start 0.7.0 again on the same database. What was sorted and remembered stays.

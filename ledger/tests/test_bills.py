@@ -130,6 +130,20 @@ class Bills(WebCase):
             self.assertEqual(len(lounge.said), sent, days)
         self.assertEqual(list(lounge.said.values())[1:], ['Asha: 1 payment still needs a bill or a note. https://tally.example.test/#/reminders'] * 2)
 
+    def test_a_payee_explained_once_is_not_asked_about_again(self):
+        lounge = self.connect()
+        self.asha_app.post('/api/categories', json={'name': 'Milk', 'kind': 'spending'})
+        first, second = self.paid(payee='Milkman', note='every week'), self.paid(payee='Milkman')
+        for entry in (first, second):
+            self.asha_app.patch('/api/entries/' + entry, json={'payee': 'Milkman', 'category_id': self.category('Milk')})
+        self.minute(self.noon)
+        self.assertEqual(lounge.said, {})
+        self.assertEqual(self.missing(), ['Milkman'])  # a bill can still be added
+        # Still to sort means that the first note was not enough.
+        self.asha_app.patch('/api/entries/' + second, json={'category_id': self.category('To sort')})
+        self.minute(self.noon + timedelta(minutes=1))
+        self.assertEqual(len(lounge.said), 1)
+
     def test_quiet_at_night_and_time_to_find_the_order(self):
         lounge = self.connect()
         entry = self.paid()
