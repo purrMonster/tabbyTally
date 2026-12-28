@@ -2491,9 +2491,43 @@ to 768 MB.
 
 **How to undo.** Earlier versions refuse to start after migration 011. Restore the copy made before the update.
 
-## 48. Messages to a meowGram group — 28 December 2026
+## 48. Why everything stayed in To sort — 28 December 2026
 
-**What.** Version 0.6.1. `MEOWGRAM_CHANNEL`, when it holds a group's id, sends the messages about missing bills and passed limits to that
+**In plain words:** the owner reported that no bill is sorted and all spending is in the one category To sort.
+
+**Cause, reproduced on the 0.6.0 code with made-up mail.** Nobody is given categories. The app has four built-in ones, and the only one for
+spending is To sort. `matching.py` sorts a payment into one of the person's own categories, so without any it named the payment "Swiggy" and
+left it. The tests missed it because each made an "Eating out" category first. Two gaps made it worse: a payment without an order email was
+never sorted by its name, and a remembered payee only counted for later payments.
+
+**What changed**
+
+- `people.py`: starting categories for everybody new, and at each set-up for everybody who has no spending category, alone or in a group.
+- `matching.py`, `sort_named`: after the emails, by the remembered payee, or by a well-known shop in the bank's words (`shops.py`, `SAID`).
+- The worker may read who changed what in the history (four columns), to leave alone what a person put back in To sort.
+
+**Decisions, open to change**
+
+- The names of the starting categories. The app cannot rename or remove a category yet.
+- Somebody with even one spending category of their own gets none added.
+- A shop named by the bank waits 3 hours for its order email. Swiggy without an email counts as eating out, though it may be Instamart.
+- District is not sorted by name, because the word does not say whether it was a meal or a ticket.
+- No migration, so that going back to 0.6.0 needs no restored copy.
+
+**Evidence.** 28 December 2026, run locally: the app suite (216 tests, 7 of them new), the older suites (136), the browser visit and the image
+trial pass. The published 0.6.0 image with two made-up payments in To sort was updated in place: SWIGGY went to Eating out, A NEIGHBOUR stayed,
+and the history is unbroken. 0.6.0 then started again on the same database. Four older tests about emails now leave the sorting by name out.
+
+**Not checked.** The owner's own data and which version grinder runs. A payment to a person or a small shop still waits for a choice, once
+for each payee.
+
+**Where we stopped / next step, by the owner:** merge, publish `v0.6.1`, then update the pin in `purrbrews-containers`.
+
+**How to undo.** Start 0.6.0 again on the same database. The categories and what was sorted stay.
+
+## 49. Messages to a meowGram group — 28 December 2026
+
+**What.** Version 0.6.2. `MEOWGRAM_CHANNEL`, when it holds a group's id, sends the messages about missing bills and passed limits to that
 group instead of the lounge (`channel_id` in the send). Empty keeps the lounge. Part of meowGram issue
 [#76](https://github.com/purrMonster/meowGram/issues/76), the bot API for pourOver and this app.
 
@@ -2505,11 +2539,11 @@ adding the bot fixes it. The stand-in for meowGram now takes `channel_id` and re
 
 **Evidence.** 28 December 2026, run locally against PostgreSQL 16 (the test image uses 17): `tests.test_bills` (16 tests, 2 of them new),
 `tests.test_upgrade`, `tests.test_people`, `tests.test_worker` and `tests.test_api`: 52 tests, all passed, and the same 52 passed on `main`
-before the change. `ledger/tests/version.sh 0.6.1` passes. Not run here: the full `test.sh`, because this machine has no Docker.
+before the change. `ledger/tests/version.sh 0.6.2` passes. Not run here: the full `test.sh`, because this machine has no Docker.
 
 **Not checked.** A real meowGram group. The fleet's meowGram still has bots off; the fleet pull request for LDAPS and bots comes separately.
 
-**Where we stopped / next step, by the owner:** review and merge, run `test.sh`, then tag `v0.6.1`. In the fleet, set `MEOWGRAM_CHANNEL`
+**Where we stopped / next step, by the owner:** review and merge, run `test.sh`, then tag `v0.6.2`. In the fleet, set `MEOWGRAM_CHANNEL`
 once the bot is in the group.
 
-**How to undo.** Leave `MEOWGRAM_CHANNEL` empty, or go back to 0.6.0: no migration came with this.
+**How to undo.** Leave `MEOWGRAM_CHANNEL` empty, or go back to 0.6.1: no migration came with this.

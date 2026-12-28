@@ -144,6 +144,24 @@ def names(shop, payee):
     return len(first) >= 3 and (first in said or len(said) >= 6 and said in first or (first == 'SWIGGY' and 'BUNDL' in said))
 
 
+# How banks write these shops. Stricter than `names`, because here there is no email that agrees: COLABA is not Ola.
+# District is left out: its name is an ordinary word, and does not say whether it was a meal or a ticket.
+SAID = (('Swiggy Instamart', r'\bSWIGGY ?INSTAMART|\bINSTAMART'), ('Swiggy', r'\bSWIGGY(?! ?INSTAMART)|\bBUNDL\b'), ('Zomato', r'\bZOMATO'), ('Blinkit', r'\bBLINKIT|\bGROFERS'),
+        ('Zepto', r'\bZEPTO'), ('BigBasket', r'\bBIG ?BASKET'), ('Uber', r'\bUBER(?: ?INDIA)?\b'), ('Ola', r'\bOLA ?CABS\b|^OLA$'), ('Rapido', r'\bRAPIDO\b'),
+        ('Amazon', r'\bAMAZON'), ('Flipkart', r'\bFLIPKART'), ('Myntra', r'\bMYNTRA'), ('Nykaa', r'\bNYKAA'), ('AJIO', r'\bAJIO\b'), ('IKEA', r'\bIKEA\b'), ('Croma', r'\bCROMA\b'),
+        ('Tata 1mg', r'\b(?:TATA ?)?1MG\b'), ('Apollo', r'\bAPOLLO ?(?:PHARMAC|247)'), ('PharmEasy', r'\bPHARMEASY'), ('Supertails', r'\bSUPERTAILS'),
+        ('BookMyShow', r'\bBOOK ?MY ?SHOW'), ('MakeMyTrip', r'\bMAKE ?MY ?TRIP'), ('Cleartrip', r'\bCLEARTRIP'), ('IRCTC', r'\bIRCTC'), ('Booking.com', r'\bBOOKING ?COM\b'),
+        ('Airbnb', r'\bAIRBNB'))
+
+
+def said_by_bank(payee):
+    """(shop, kind) if the bank's wording names one shop and no other."""
+    # What follows the @ of a UPI address is the payment app, not who was paid.
+    said = re.sub(r'[^A-Z0-9]+', ' ', re.sub(r'@\S+', ' ', payee or '').upper()).strip()
+    found = [shop for shop, words in SAID if re.search(words, said)]
+    return (found[0], next(kind for name, kind, *_ in SHOPS if name == found[0])) if len(found) == 1 else None
+
+
 def other_shop(shop, payee):
     """The bank names a different shop, so this email cannot be about that payment."""
     return not names(shop, payee) and any(names(name, payee) for name, *_ in SHOPS)

@@ -4,10 +4,24 @@ Releases of tabbyTally. Each one is an image, `ghcr.io/purrmonster/tabbytally:<v
 `.github/workflows/release.yml` from a `v<version>` tag, with a Compose file that starts it. The reasons behind every
 change are in the [runbook](docs/processing/RUNBOOK.md).
 
-## [0.6.1] - unreleased
+## [0.6.2] - unreleased
 
 - **Messages through meowGram can go to a group** instead of the lounge: set `MEOWGRAM_CHANNEL` to the group's id (meowGram 3.0.0 or
   later) and add the bot to that group. They still name no shop or amount, because a group's members can change. Empty keeps the lounge.
+
+## [0.6.1] - unreleased
+
+Fixes payments that all stayed in To sort.
+
+- **Everybody starts with categories:** eating out, groceries, getting around, shopping, health, pets, entertainment, travel, bills, and
+  loans. Before, somebody who was added had none, so even a payment matched to its order email had nowhere to go.
+- **A well-known shop that the bank names is sorted without an email,** 3 hours after the payment, so that its order email is used first
+  if there is one. Only clear names count: "COLABA STORES" is not Ola.
+- **"Use this name and category for this payee from now on" also sorts that payee's earlier payments** that are still to sort.
+
+Updating gives categories to everybody who has none for spending, alone or through a group, and goes over the payments still to sort.
+Somebody who has a category keeps their list as it is. What a person chose, or put back in To sort, stays. There is no migration, so
+0.6.0 can still start on the same database.
 
 ## [0.6.0] - unreleased
 
