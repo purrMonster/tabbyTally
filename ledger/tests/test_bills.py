@@ -196,6 +196,24 @@ class Bills(WebCase):
         self.minute(self.noon + timedelta(minutes=5))
         self.assertEqual((len(lounge.said), self.db.execute('SELECT state FROM ledger.pings').fetchone()['state']), (1, 'sent'))
 
+    def test_to_a_group_once_the_bot_is_in_it(self):
+        lounge = self.connect()
+        self.paid()
+        with mock.patch.object(pings, 'CHANNEL', 'house-group'):
+            self.minute(self.noon)  # the bot isn't in the group yet: meowGram refuses, and the app says so
+            row = self.db.execute('SELECT * FROM ledger.pings').fetchone()
+            self.assertEqual((row['state'], row['problem'], lounge.said), ('waiting', 'refused', {}))
+            lounge.groups.add('house-group')  # a person adds the bot to the group
+            self.minute(self.noon + timedelta(hours=1))
+        self.assertEqual(lounge.rooms, {f"tabbytally-{row['id']}": 'house-group'})
+        self.assertEqual(list(lounge.said.values()), ['Asha: 1 payment needs a bill or a note. https://tally.example.test/#/reminders'])
+
+    def test_without_a_group_it_is_the_lounge(self):
+        lounge = self.connect()
+        self.paid()
+        self.minute(self.noon)
+        self.assertEqual(list(lounge.rooms.values()), [None])
+
     def test_what_goes_wrong_is_said(self):
         lounge = self.connect()
         self.assertEqual(self.asha_app.post('/api/pings/test', json={}).status_code, 200)
