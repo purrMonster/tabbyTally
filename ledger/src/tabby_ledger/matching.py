@@ -1,4 +1,5 @@
 """Explains payments by amount and time: with a shop's email, or as a move between a person's own accounts.
+What is left is sorted by its name, if the person has chosen a category for it or the bank names a well-known shop.
 
 A wrong match is worse than a missing one, so both sides must fit each other and nothing else."""
 from datetime import timedelta
@@ -37,10 +38,10 @@ PAYMENTS = """SELECT e.id,e.kind,e.happened_on,e.payee_id,e.payee_text,e.referen
 def fitting_category(db, person_id, payee, kind):
     """What the person chose for this shop before, or their only category that fits the kind of shop."""
     if payee and payee['category_id']:
-        return db.execute('SELECT id,name FROM ledger.categories WHERE id=%s AND NOT to_sort', (payee['category_id'],)).fetchone()
+        return db.execute('SELECT id,name,kind FROM ledger.categories WHERE id=%s AND NOT to_sort', (payee['category_id'],)).fetchone()
     if kind not in shops.KINDS:
         return None
-    rows = db.execute("""SELECT id,name FROM ledger.categories WHERE kind='spending' AND NOT to_sort AND name ~* %s
+    rows = db.execute("""SELECT id,name,kind FROM ledger.categories WHERE kind='spending' AND NOT to_sort AND name ~* %s
         AND (person_id=%s OR group_id IN (SELECT group_id FROM ledger.group_members WHERE person_id=%s AND joined_at IS NOT NULL)) LIMIT 2""",
                       (shops.KINDS[kind], person_id, person_id)).fetchall()
     return rows[0] if len(rows) == 1 else None
@@ -131,6 +132,42 @@ def sort_later(db, person_id, payments):
     return count
 
 
+def sort_named(db, person_id, payments, now):
+    """What no email explained, but whose name is enough."""
+    waiting = {str(p['id']): p for p in payments if p['to_sort']}
+    # Something a person put back in To sort stays there.
+    for row in db.execute("""SELECT DISTINCT target FROM ledger.audit WHERE person_id=%s AND target=ANY(%s)
+            AND (action='match_refused' OR action='entry_changed' AND jsonb_exists(detail,'category'))""", (person_id, list(waiting))).fetchall():
+        del waiting[row['target']]
+    # The bank's full wording has the UPI address too, which is the surest way to know a payee again.
+    said = {r['entry_id']: r['payee'] for r in db.execute("""SELECT DISTINCT ON (entry_id) entry_id,facts->>'payee' AS payee FROM ledger.evidence
+        WHERE person_id=%s AND entry_id=ANY(%s) ORDER BY entry_id,facts->>'payee' DESC""", (person_id, [p['id'] for p in waiting.values()])).fetchall()}
+    count = 0
+    for p in waiting.values():
+        text = said.get(p['id']) or p['payee_text']
+        payee = db.execute('SELECT id,category_id FROM ledger.payees WHERE id=%s', (p['payee_id'],)).fetchone() if p['payee_id'] else books.find_payee(db, person_id, text)
+        payee_id, shop = payee and payee['id'], None
+        category = books.other_side(db, person_id, p['kind'], 'credit' if p['paise'] > 0 else 'debit', payee)
+        if category['to_sort']:
+            # Its own email knows better, such as groceries from Swiggy, so that gets its time first.
+            settled = now - p['at'] >= SETTLED if p['at'] else p['happened_on'] < reading.local(now).date()
+            shop = shops.said_by_bank(text) if settled and not p['explained'] and p['kind'] in ('purchase', 'transfer', 'refund') else None
+            if not shop:
+                continue
+            named = db.execute('SELECT id,category_id FROM ledger.payees WHERE person_id=%s AND name=%s', (person_id, shop[0])).fetchone()
+            if not (category := fitting_category(db, person_id, named, shop[1])):
+                continue
+            payee_id = payee_id or (named or db.execute('INSERT INTO ledger.payees(person_id,name) VALUES (%s,%s) RETURNING id', (person_id, shop[0])).fetchone())['id']
+        if p['shared'] and category['kind'] != 'spending':
+            continue
+        if payee_id != p['payee_id']:
+            db.execute('UPDATE ledger.entries SET payee_id=%s WHERE id=%s', (payee_id, p['id']))
+        move_to(db, person_id, p['id'], category['id'])
+        record(db, person_id, 'rules', 'entry_sorted', p['id'], category=[p['category'], category['name']], **(dict(shop=shop[0]) if shop else {}))
+        count += 1
+    return count
+
+
 def match_moves(db, person_id, payments):
     refused = {(r['out_id'], r['in_id']) for r in db.execute('SELECT out_id,in_id FROM ledger.own_moves WHERE person_id=%s AND refused', (person_id,)).fetchall()}
     # Only what nobody has explained: unsorted, or already known as a move with its other side missing.
@@ -157,9 +194,9 @@ def match_moves(db, person_id, payments):
     return count
 
 
-def run(db):
+def run(db, now=None):
     """Matches what is waiting, for everybody whose mail has all been read."""
-    counts = dict(receipts=0, moves=0)
+    counts = dict(receipts=0, moves=0, names=0)
     for person in db.execute('SELECT id FROM ledger.people').fetchall():
         with db.transaction():
             if db.execute('SELECT ledger.mail_coming(%s) AS more', (person['id'],)).fetchone()['more']:
@@ -168,13 +205,14 @@ def run(db):
             db.execute('SELECT pg_advisory_xact_lock(734301)')
             first = db.execute("""SELECT least((SELECT min(arrived) FROM ledger.receipts WHERE person_id=%s AND (entry_id IS NULL OR NOT sorted) AND NOT refused AND NOT hidden),
                 (SELECT min(e.happened_on)::timestamptz FROM ledger.entries e JOIN ledger.postings p ON p.entry_id=e.id JOIN ledger.categories c ON c.id=p.category_id
-                 WHERE e.person_id=%s AND c.to_sort)) AS day,now() AS now""", (person['id'], person['id'])).fetchone()
+                 WHERE e.person_id=%s AND c.to_sort)) AS day,coalesce(%s,now()) AS now""", (person['id'], person['id'], now)).fetchone()
             if not first['day']:
                 continue
             since = first['day'].date() - timedelta(days=5)
             read = lambda: db.execute(PAYMENTS, (person['id'], since)).fetchall()
             counts['moves'] += match_moves(db, person['id'], read())
             counts['receipts'] += match_receipts(db, person['id'], read(), first['now']) + sort_later(db, person['id'], read())
+            counts['names'] += sort_named(db, person['id'], read(), first['now'])
     return {name: n for name, n in counts.items() if n}
 
 

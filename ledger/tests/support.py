@@ -89,7 +89,7 @@ class DatabaseCase(unittest.TestCase):
         self.db.execute('TRUNCATE ' + tables + ' CASCADE')
         for row in ours:
             self.db.execute('INSERT INTO ledger.categories(id,name,kind,to_sort) VALUES (%(id)s,%(name)s,%(kind)s,%(to_sort)s)', row)
-        self.asha, self.ravi = (people.add(self.db, name) for name in ('asha', 'ravi'))
+        self.asha, self.ravi = (people.add(self.db, name, start=False) for name in ('asha', 'ravi'))
         self.box = {}
         for person, address in ((self.asha, 'asha@example.test'), (self.ravi, 'ravi@example.test')):
             with database.acting_as(self.db, person):

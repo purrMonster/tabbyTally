@@ -51,7 +51,7 @@ export function ShowEmail({ id, label = 'Show the email' }: { id: string; label?
 }
 
 const ACTIONS: Record<string, string> = { entry_added: 'Added', entry_changed: 'Changed', entry_removed: 'Removed', entry_put_back: 'Put back',
-  entry_matched: 'Matched to an email', entry_paired: 'Matched as a transfer', match_refused: 'Match taken off', invoice_linked: 'Linked to an invoice',
+  entry_matched: 'Matched to an email', entry_paired: 'Matched as a transfer', entry_sorted: 'Sorted by its name', match_refused: 'Match taken off', invoice_linked: 'Linked to an invoice',
   entry_split: 'Split', entry_unsplit: 'Split taken off', entry_pays_back: 'Linked as paying back', not_paid_back: 'No longer paying back',
   bill_added: 'Bill added', bill_removed: 'Bill removed', no_bill: 'Marked as having no bill' }
 function said(detail: Record<string, unknown>) {
@@ -95,7 +95,7 @@ function EntryForm({ detail, lists, next, sorting, onClose, onChange }: { detail
       {entry.category_id && <Field label="Category">{(fid) => <CategorySelect id={fid} autoFocus={sorting} value={category} onChange={setCategory} categories={lists.categories} />}</Field>}
       <Field label="Note">{(fid) => <textarea id={fid} rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
       <label className="check"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-        <span>Use this name and category for this payee from now on</span></label>
+        <span>Use this name and category for this payee from now on, and for earlier payments still to sort</span></label>
       <Problem>{error}</Problem>
       <div className="actions"><button className="main" disabled={busy}>{next ? 'Save and go to the next' : 'Save changes'}</button>{next && <button type="button" disabled={busy} onClick={next}>Skip</button>}</div>
     </form>}

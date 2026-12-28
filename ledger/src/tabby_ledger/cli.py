@@ -39,6 +39,7 @@ def set_up(db):
     print(json.dumps(dict(event='ready', migrations_applied=database.migrate(db))))
     admin.provision(db, KEYS / 'worker/database', KEYS / 'web/database')
     people.add_new_senders(db)
+    people.start_categories(db)
 
 
 def first_link(db):

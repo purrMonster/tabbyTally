@@ -2490,3 +2490,37 @@ for the worker, the three `MEOWGRAM_*` settings, and more memory for the worker:
 to 768 MB.
 
 **How to undo.** Earlier versions refuse to start after migration 011. Restore the copy made before the update.
+
+## 48. Why everything stayed in To sort — 28 December 2026
+
+**In plain words:** the owner reported that no bill is sorted and all spending is in the one category To sort.
+
+**Cause, reproduced on the 0.6.0 code with made-up mail.** Nobody is given categories. The app has four built-in ones, and the only one for
+spending is To sort. `matching.py` sorts a payment into one of the person's own categories, so without any it named the payment "Swiggy" and
+left it. The tests missed it because each made an "Eating out" category first. Two gaps made it worse: a payment without an order email was
+never sorted by its name, and a remembered payee only counted for later payments.
+
+**What changed**
+
+- `people.py`: starting categories for everybody new, and at each set-up for everybody who has no spending category, alone or in a group.
+- `matching.py`, `sort_named`: after the emails, by the remembered payee, or by a well-known shop in the bank's words (`shops.py`, `SAID`).
+- The worker may read who changed what in the history (four columns), to leave alone what a person put back in To sort.
+
+**Decisions, open to change**
+
+- The names of the starting categories. The app cannot rename or remove a category yet.
+- Somebody with even one spending category of their own gets none added.
+- A shop named by the bank waits 3 hours for its order email. Swiggy without an email counts as eating out, though it may be Instamart.
+- District is not sorted by name, because the word does not say whether it was a meal or a ticket.
+- No migration, so that going back to 0.6.0 needs no restored copy.
+
+**Evidence.** 28 December 2026, run locally: the app suite (216 tests, 7 of them new), the older suites (136), the browser visit and the image
+trial pass. The published 0.6.0 image with two made-up payments in To sort was updated in place: SWIGGY went to Eating out, A NEIGHBOUR stayed,
+and the history is unbroken. 0.6.0 then started again on the same database. Four older tests about emails now leave the sorting by name out.
+
+**Not checked.** The owner's own data and which version grinder runs. A payment to a person or a small shop still waits for a choice, once
+for each payee.
+
+**Where we stopped / next step, by the owner:** merge, publish `v0.6.1`, then update the pin in `purrbrews-containers`.
+
+**How to undo.** Start 0.6.0 again on the same database. The categories and what was sorted stay.

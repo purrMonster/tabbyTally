@@ -62,6 +62,7 @@ def load(db, data):
                     add('payee_keys', 'INSERT INTO ledger.payee_keys(person_id,key,payee_id) VALUES (%s,%s,%s) ON CONFLICT DO NOTHING RETURNING key',
                         (who, key, payee_id))
             coming(db, add, who, person, categories)
+        people.start_categories(db)
         record(db, None, 'setup', 'private_import', 'lists', **counts)
     return counts
 
@@ -73,7 +74,7 @@ def the_person(db, item):
         return row['id'], False
     user = people.username(item.get('username') or people.from_name(item['name']))
     row = db.execute('UPDATE ledger.people SET ref=%s WHERE username=%s RETURNING id', (item['name'], user)).fetchone()
-    return (row['id'], False) if row else (people.add(db, user, item['name'], item.get('color'), ref=item['name']), True)
+    return (row['id'], False) if row else (people.add(db, user, item['name'], item.get('color'), ref=item['name'], start=False), True)
 
 
 def coming(db, add, who, person, categories):
