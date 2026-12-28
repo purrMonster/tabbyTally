@@ -4,9 +4,11 @@ What is left is sorted by its name, if the person has chosen a category for it o
 A wrong match is worse than a missing one, so both sides must fit each other and nothing else."""
 from datetime import timedelta
 import re
+from uuid import UUID
 
 from . import books, reading, shops
 from .database import record
+from .words import PLACES, noted
 
 # The bank names the shop: the email may come somewhat before, or days after when it is about a delivery.
 NAMED = timedelta(hours=-3), timedelta(days=3)
@@ -19,7 +21,7 @@ SETTLED = timedelta(hours=3)
 MOVE = timedelta(minutes=10)
 
 # The time of a payment is the bank's own, or that of the first alert when it came the same day.
-PAYMENTS = """SELECT e.id,e.kind,e.happened_on,e.payee_id,e.payee_text,e.reference,p.name AS payee,a.id AS account_id,a.kind AS account_kind,l.paise,
+PAYMENTS = """SELECT e.id,e.kind,e.note,e.happened_on,e.payee_id,e.payee_text,e.reference,p.name AS payee,a.id AS account_id,a.kind AS account_kind,l.paise,
   c.id AS category_id,c.name AS category,c.kind AS category_kind,c.to_sort,coalesce(e.happened_at,(SELECT min(coalesce(m.message_date,m.internal_date))
    FROM ledger.evidence v JOIN imap_receiver.emails m ON m.id=v.email_id WHERE v.entry_id=e.id
    AND (coalesce(m.message_date,m.internal_date) AT TIME ZONE 'Asia/Kolkata')::date=e.happened_on)) AS at,
@@ -37,8 +39,8 @@ PAYMENTS = """SELECT e.id,e.kind,e.happened_on,e.payee_id,e.payee_text,e.referen
 
 def fitting_category(db, person_id, payee, kind):
     """What the person chose for this shop before, or their only category that fits the kind of shop."""
-    if payee and payee['category_id']:
-        return db.execute('SELECT id,name,kind FROM ledger.categories WHERE id=%s AND NOT to_sort', (payee['category_id'],)).fetchone()
+    if payee and payee['category_id'] and (chosen := db.execute('SELECT id,name,kind FROM ledger.categories WHERE id=%s AND NOT to_sort', (payee['category_id'],)).fetchone()):
+        return chosen
     if kind not in shops.KINDS:
         return None
     rows = db.execute("""SELECT id,name,kind FROM ledger.categories WHERE kind='spending' AND NOT to_sort AND name ~* %s
@@ -132,17 +134,61 @@ def sort_later(db, person_id, payments):
     return count
 
 
+def put_back(db, person_id, entry_ids):
+    """Those a person put back in To sort. They stay there."""
+    return {UUID(r['target']) for r in db.execute("""SELECT DISTINCT target FROM ledger.audit WHERE person_id=%s AND target=ANY(%s)
+        AND (action='match_refused' OR action='entry_changed' AND jsonb_exists(detail,'category'))""", (person_id, [str(i) for i in entry_ids])).fetchall()}
+
+
+def by_note(db, person_id, note):
+    """The person's own category that a note names, or the only one that fits what it says."""
+    mine = db.execute("""SELECT id,name,kind,name ~* %s AS fits FROM ledger.categories WHERE kind='spending' AND NOT to_sort
+        AND (person_id=%s OR group_id IN (SELECT group_id FROM ledger.group_members WHERE person_id=%s AND joined_at IS NOT NULL))""",
+                      (PLACES[place][1] if (place := noted(note)) else '$^x', person_id, person_id)).fetchall()
+    named = [c for c in mine if re.search(rf"(?<!\w){re.escape(c['name'])}(?!\w)", note, re.I)]
+    found = named or [c for c in mine if c['fits']]
+    return found[0] if len(found) == 1 else None
+
+
+def learn(db, person_id, payment, text, category_id):
+    """From a note about one payment: later payments to this payee go to the same category. A choice made before stays."""
+    keys = reading.payee_keys(text)
+    payee = db.execute('SELECT id,category_id FROM ledger.payees WHERE id=%s', (payment['payee_id'],)).fetchone() if payment['payee_id'] else books.find_payee(db, person_id, text)
+    if not payee:
+        name = reading.payee_name(text)[:120]
+        if not name or not keys:
+            return None
+        payee = (db.execute('SELECT id,category_id FROM ledger.payees WHERE person_id=%s AND name=%s', (person_id, name)).fetchone()
+                 or db.execute('INSERT INTO ledger.payees(person_id,name) VALUES (%s,%s) RETURNING id,category_id', (person_id, name)).fetchone())
+    if not payee['category_id'] or db.execute('SELECT to_sort FROM ledger.categories WHERE id=%s', (payee['category_id'],)).fetchone()['to_sort']:
+        db.execute('UPDATE ledger.payees SET category_id=%s WHERE id=%s', (category_id, payee['id']))
+    elif payee['category_id'] != category_id:
+        return None
+    # Only the surest way to know the payee again: the UPI address if there is one, since two people may share a name.
+    for key in keys[:1]:
+        db.execute('INSERT INTO ledger.payee_keys(person_id,key,payee_id) VALUES (%s,%s,%s) ON CONFLICT DO NOTHING', (person_id, key, payee['id']))
+    return payee['id']
+
+
 def sort_named(db, person_id, payments, now):
-    """What no email explained, but whose name is enough."""
-    waiting = {str(p['id']): p for p in payments if p['to_sort']}
-    # Something a person put back in To sort stays there.
-    for row in db.execute("""SELECT DISTINCT target FROM ledger.audit WHERE person_id=%s AND target=ANY(%s)
-            AND (action='match_refused' OR action='entry_changed' AND jsonb_exists(detail,'category'))""", (person_id, list(waiting))).fetchall():
-        del waiting[row['target']]
+    """What no email explained, but whose note or name is enough."""
+    waiting = {p['id']: p for p in payments if p['to_sort']}
+    for entry_id in put_back(db, person_id, list(waiting)):
+        del waiting[entry_id]
     # The bank's full wording has the UPI address too, which is the surest way to know a payee again.
     said = {r['entry_id']: r['payee'] for r in db.execute("""SELECT DISTINCT ON (entry_id) entry_id,facts->>'payee' AS payee FROM ledger.evidence
-        WHERE person_id=%s AND entry_id=ANY(%s) ORDER BY entry_id,facts->>'payee' DESC""", (person_id, [p['id'] for p in waiting.values()])).fetchall()}
+        WHERE person_id=%s AND entry_id=ANY(%s) ORDER BY entry_id,facts->>'payee' DESC""", (person_id, list(waiting))).fetchall()}
     count = 0
+    # Notes first, from the newest payment, so that what they teach also sorts the other payments to that payee.
+    for p in sorted((p for p in waiting.values() if p['note'] and p['paise'] < 0 and p['kind'] in ('purchase', 'transfer')), key=lambda p: p['happened_on'], reverse=True):
+        if category := by_note(db, person_id, p['note']):
+            payee_id = learn(db, person_id, p, said.get(p['id']) or p['payee_text'], category['id'])
+            if payee_id and payee_id != p['payee_id']:
+                db.execute('UPDATE ledger.entries SET payee_id=%s WHERE id=%s', (payee_id, p['id']))
+            move_to(db, person_id, p['id'], category['id'])
+            record(db, person_id, 'rules', 'entry_sorted', p['id'], category=[p['category'], category['name']], by_note=True, remembered=bool(payee_id))
+            del waiting[p['id']]
+            count += 1
     for p in waiting.values():
         text = said.get(p['id']) or p['payee_text']
         payee = db.execute('SELECT id,category_id FROM ledger.payees WHERE id=%s', (p['payee_id'],)).fetchone() if p['payee_id'] else books.find_payee(db, person_id, text)

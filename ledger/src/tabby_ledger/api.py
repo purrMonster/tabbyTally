@@ -14,7 +14,7 @@ import psycopg
 from pydantic import BaseModel, Field
 from tabby_processing import normalize
 
-from . import ahead_api, assistants, auth, bills_api, books, briefing, groups_api, invoices_api, mailcheck, matching, oidc, people, reading, search_api, senders, shared_api
+from . import ahead_api, assistants, auth, bills_api, books, briefing, groups_api, invoices_api, mailcheck, matching, oidc, people, reading, search_api, senders, shared_api, starting
 from .access import COOKIE, as_person, database, signed_in
 from .database import record
 from .insights import categories
@@ -268,7 +268,7 @@ def today(me=Depends(signed_in), db=Depends(database)):
                             (now.date() - timedelta(days=6),)).fetchall()
         return {'date': now.date(), 'month': totals(db, first, after), 'recent': recent, 'mailboxes': mailboxes(db),
                 'questions': questions(db), 'unlisted': unlisted(db), 'invitations': groups_api.invitations(db),
-                'bills_wanted': bills_api.wanted(db),
+                'bills_wanted': bills_api.wanted(db), 'set_up': starting.offered(db, me['id']),
                 'set_aside': db.execute("""SELECT reason,count(*) AS count FROM ledger.email_results
                     WHERE result IN ('set_aside','heads_up') AND processed_at>now()-interval '7 days'
                     GROUP BY reason ORDER BY count(*) DESC""").fetchall(),
@@ -697,6 +697,7 @@ def add_category(body: Category, me=Depends(signed_in), db=Depends(database)):
 
 app.include_router(ahead_api.routes)
 app.include_router(briefing.routes)
+app.include_router(starting.routes)
 app.include_router(groups_api.routes)
 app.include_router(invoices_api.routes)
 app.include_router(bills_api.routes)

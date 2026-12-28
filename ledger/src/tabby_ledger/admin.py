@@ -73,6 +73,9 @@ def provision(db, worker_password_file, web_password_file):
         db.execute(f'GRANT UPDATE(payee_id,updated_at) ON ledger.entries TO {WORKER}')
         db.execute(f'GRANT DELETE ON ledger.postings TO {WORKER}')
         db.execute(f'GRANT INSERT ON ledger.payees TO {WORKER}')
+        # A note by the person also says where later payments to that payee go.
+        db.execute(f'GRANT UPDATE(category_id) ON ledger.payees TO {WORKER}')
+        db.execute(f'GRANT INSERT ON ledger.payee_keys TO {WORKER}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE ON ledger.receipts,ledger.own_moves TO {WORKER}')
         db.execute(f'GRANT EXECUTE ON FUNCTION ledger.mail_coming(uuid) TO {WORKER}')
         db.execute(f'GRANT SELECT(email_id,content_type,filename) ON imap_receiver.attachments TO {WORKER}')
@@ -93,7 +96,10 @@ def provision(db, worker_password_file, web_password_file):
         # Web app: the signed-in person's rows. No access to stored mail except through the view.
         db.execute(f'GRANT SELECT ON ledger.people,ledger.categories,ledger.my_emails,mailroom.my_mailboxes TO {WEB}')
         db.execute(f'GRANT UPDATE(password_hash,name,color,oidc_issuer,oidc_subject,oidc_open) ON ledger.people TO {WEB}')
-        db.execute(f'GRANT INSERT ON ledger.categories TO {WEB}')
+        # Only their own, and only one that nothing uses: every other table that names a category refuses.
+        db.execute(f'GRANT INSERT,DELETE ON ledger.categories TO {WEB}')
+        db.execute('DROP POLICY IF EXISTS unused ON ledger.categories')
+        db.execute(f'CREATE POLICY unused ON ledger.categories FOR DELETE TO {WEB} USING (person_id=ledger.me())')
         # The rules on these two tables decide which rows: see migration 003.
         db.execute(f'GRANT SELECT,UPDATE(name) ON ledger.groups TO {WEB}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE(joined_at),DELETE ON ledger.group_members TO {WEB}')
