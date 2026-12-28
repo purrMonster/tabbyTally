@@ -185,7 +185,7 @@ Off until the app has an address for [meowGram](https://github.com/purrMonster/m
 - A message comes about 10 minutes after a payment is entered, which leaves time for the shop's email to answer it, again after one day and after three. Payments close together are one message. Small payments can wait for one message at 9 pm.
 - A passed limit is told once in its week, month or year.
 - Nothing is written between 11 pm and 8 am, Indian time. Payments from before the switch, and older than three days when they are first seen, are never asked about in a message.
-- meowGram's bots write in the lounge that everybody reads. So a message has the person's name, a count and a link, and never a shop, an amount or a limit's name.
+- Messages go to the lounge that everybody reads, or to a group if `MEOWGRAM_CHANNEL` names one (meowGram 3.0.0 or later, after a person has added the bot to that group). A group's members can change, so either way a message has the person's name, a count and a link, and never a shop, an amount or a limit's name.
 - If meowGram does not answer, the app tries again for a day with the same key, so nothing is posted twice. Settings shows the last messages and what went wrong.
 
 To connect it, meowGram 2.0.0 or later needs bots switched on, which needs an LLDAP server with `ldaps://`, and an account for this app in its bot group. Then put these in `.env` next to `compose.yaml`, on the server, and run `docker compose up -d`:
@@ -194,7 +194,11 @@ To connect it, meowGram 2.0.0 or later needs bots switched on, which needs an LL
 MEOWGRAM_URL=https://meowgram.example.home.arpa
 MEOWGRAM_USER=
 MEOWGRAM_PASSWORD=
+# Optional, meowGram 3.0.0 or later: a group's id. Empty is the lounge.
+MEOWGRAM_CHANNEL=
 ```
+
+For a group: let the app send one test message to the lounge first (that makes its bot account known to meowGram), add the bot to the group in meowGram, then set `MEOWGRAM_CHANNEL` to the group's id. Until the bot is in the group, meowGram refuses the messages and Settings shows them as refused.
 
 `WEB_URL` is used for the link in the message. **Send a test message** in Settings shows whether it works.
 

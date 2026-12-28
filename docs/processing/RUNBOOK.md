@@ -2490,3 +2490,26 @@ for the worker, the three `MEOWGRAM_*` settings, and more memory for the worker:
 to 768 MB.
 
 **How to undo.** Earlier versions refuse to start after migration 011. Restore the copy made before the update.
+
+## 48. Messages to a meowGram group — 28 December 2026
+
+**What.** Version 0.6.1. `MEOWGRAM_CHANNEL`, when it holds a group's id, sends the messages about missing bills and passed limits to that
+group instead of the lounge (`channel_id` in the send). Empty keeps the lounge. Part of meowGram issue
+[#76](https://github.com/purrMonster/meowGram/issues/76), the bot API for pourOver and this app.
+
+**Why.** meowGram 3.0.0 lets a bot post in a group once a person has added it there, so the messages no longer have to go where everybody reads
+them. The text stays as it was, with no shop, amount or limit's name, because a group's members can change.
+
+**Decisions.** A group the bot isn't in answers 403, which is shown as `refused` and tried again, as for a wrong password, since a person
+adding the bot fixes it. The stand-in for meowGram now takes `channel_id` and refuses groups the bot isn't in.
+
+**Evidence.** 28 December 2026, run locally against PostgreSQL 16 (the test image uses 17): `tests.test_bills` (16 tests, 2 of them new),
+`tests.test_upgrade`, `tests.test_people`, `tests.test_worker` and `tests.test_api`: 52 tests, all passed, and the same 52 passed on `main`
+before the change. `ledger/tests/version.sh 0.6.1` passes. Not run here: the full `test.sh`, because this machine has no Docker.
+
+**Not checked.** A real meowGram group. The fleet's meowGram still has bots off; the fleet pull request for LDAPS and bots comes separately.
+
+**Where we stopped / next step, by the owner:** review and merge, run `test.sh`, then tag `v0.6.1`. In the fleet, set `MEOWGRAM_CHANNEL`
+once the bot is in the group.
+
+**How to undo.** Leave `MEOWGRAM_CHANNEL` empty, or go back to 0.6.0: no migration came with this.

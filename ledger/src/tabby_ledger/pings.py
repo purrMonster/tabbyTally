@@ -1,6 +1,8 @@
 """Short messages to meowGram: a payment has no bill, or a limit is passed.
 
-Its bots can only write in the room that everybody reads. So a message says who and how many, never a shop, an amount or a limit's name."""
+They go to the group named by MEOWGRAM_CHANNEL (meowGram 3.0.0 or newer, once a person has added the bot to it), or else to
+the lounge that everybody reads. A group's members can change, so either way a message says who and how many, never a shop,
+an amount or a limit's name."""
 import base64
 from datetime import datetime, timedelta
 import http.client
@@ -14,6 +16,7 @@ from .database import acting_as
 
 URL = os.environ.get('MEOWGRAM_URL', '').strip().rstrip('/')
 USER, PASSWORD = os.environ.get('MEOWGRAM_USER', '').strip(), os.environ.get('MEOWGRAM_PASSWORD', '').strip()
+CHANNEL = os.environ.get('MEOWGRAM_CHANNEL', '').strip()  # a group's id; empty is the lounge
 SITE = os.environ.get('WEB_URL', 'http://localhost:8790').rstrip('/')
 # The order email often comes a few minutes after the bank's, so a new payment gets this long to find its bill.
 SEARCH = timedelta(minutes=10)
@@ -72,7 +75,8 @@ def post(ping):
     if not USER or not PASSWORD or ':' in USER or not (URL.startswith('https://') or local):
         return 'not_set_up', 3600
     key = base64.b64encode(f'{USER}:{PASSWORD}'.encode()).decode()
-    request = urllib.request.Request(URL + '/api/messages', json.dumps({'text_content': ping['text']}).encode(), {
+    body = {'text_content': ping['text']} | ({'channel_id': CHANNEL} if CHANNEL else {})
+    request = urllib.request.Request(URL + '/api/messages', json.dumps(body).encode(), {
         'Content-Type': 'application/json', 'Authorization': 'Basic ' + key, 'Idempotency-Key': f"tabbytally-{ping['id']}"})
     later = min(30 * 2 ** ping['tries'], 1800)
     try:
@@ -84,7 +88,7 @@ def post(ping):
                 asked = error.headers.get('Retry-After', '')
                 return 'busy', min(max(int(asked), 1), 3600) if asked.isascii() and asked.isdigit() else later
             if error.code in (401, 403):
-                return 'refused', later
+                return 'refused', later  # 403 with a group: the bot isn't in it (yet), which a person can fix
             return ('no_answer', later) if error.code >= 500 else ('not_accepted', None)
     except (OSError, http.client.HTTPException, ValueError):
         return 'no_answer', later

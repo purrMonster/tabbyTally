@@ -4,6 +4,11 @@ Releases of tabbyTally. Each one is an image, `ghcr.io/purrmonster/tabbytally:<v
 `.github/workflows/release.yml` from a `v<version>` tag, with a Compose file that starts it. The reasons behind every
 change are in the [runbook](docs/processing/RUNBOOK.md).
 
+## [0.6.1] - unreleased
+
+- **Messages through meowGram can go to a group** instead of the lounge: set `MEOWGRAM_CHANNEL` to the group's id (meowGram 3.0.0 or
+  later) and add the bot to that group. They still name no shop or amount, because a group's members can change. Empty keeps the lounge.
+
 ## [0.6.0] - unreleased
 
 - **Bills by hand:** add photos or PDFs to any payment, write a note, or say there is no bill. All of it is optional.
