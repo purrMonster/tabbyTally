@@ -8,7 +8,9 @@ change are in the [runbook](docs/processing/RUNBOOK.md).
 
 - **Messages through meowGram come in a private chat** between you and the bot, which meowGram opens by itself. It is for everyone who signs in
   here through the same provider as in meowGram, such as Authelia, and has opened meowGram once. Nothing has to be set up for each person.
-- A private message never goes to a shared room instead. If meowGram cannot open the chat, Settings says so and the app tries again for a day.
+- A private message never goes to a shared room instead. If meowGram has no chat for you, Settings says so, and the next
+  message is tried again.
+- This needs meowGram 3.2.0. An older one refuses these messages, and Settings says that too.
 - Others' messages still go to the group in `MEOWGRAM_CHANNEL`, or to the lounge.
 
 There is no migration, so 0.8.x can still start on the same database.

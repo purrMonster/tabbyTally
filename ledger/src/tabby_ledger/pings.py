@@ -73,6 +73,14 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None  # the password goes to the address that was set, and nowhere else
 
 
+def said(error):
+    """The word meowGram gives with a refusal. Without one, or with something else, the number has to do."""
+    try:
+        return str(json.loads(error.read(10_000))['error'])
+    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError):
+        return ''
+
+
 def room(ping):
     if ping['subject']:
         return {'recipient': ping['subject']}
@@ -97,8 +105,9 @@ def post(ping):
             if error.code in (429, 503):
                 asked = error.headers.get('Retry-After', '')
                 return 'busy', min(max(int(asked), 1), 3600) if asked.isascii() and asked.isdigit() else later
-            if ping['subject'] and error.code in (400, 403, 404):
-                return 'no_chat', later  # they have not opened meowGram yet, or it is too old to open a chat
+            # Both are final for this message. The next one is tried again, so whoever opens meowGram later gets that.
+            if ping['subject'] and (why := {(403, 'recipient_unavailable'): 'no_chat', (400, 'invalid_body'): 'too_old'}.get((error.code, said(error)))):
+                return why, None
             if error.code in (401, 403):
                 return 'refused', later  # 403 with a group: the bot isn't in it (yet), which a person can fix
             return ('no_answer', later) if error.code >= 500 else ('not_accepted', None)
@@ -114,7 +123,7 @@ def send(db, now=None):
         state = 'sent' if not problem else 'failed' if wait is None or now - ping['created_at'] > GIVE_UP else 'waiting'
         db.execute('UPDATE ledger.pings SET state=%s,problem=%s,tries=tries+1,next_try=%s,sent_at=%s WHERE id=%s',
                    (state, problem, now + timedelta(seconds=wait or 0), None if problem else now, ping['id']))
-        if problem and wait is not None and problem != 'no_chat':
+        if problem and wait is not None:
             break  # the others would meet the same
         sent += not problem
     return sent

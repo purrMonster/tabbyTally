@@ -58,7 +58,7 @@ export function RemindersPage({ lists, reloadLists }: { lists: Lists; reloadList
 
 const PROBLEMS: Record<string, string> = {
   not_set_up: 'the address or the bot’s login is missing or not usable', refused: 'meowGram refused the bot’s login', busy: 'meowGram asked to wait', no_answer: 'meowGram did not answer', not_accepted: 'meowGram did not accept the message',
-  no_chat: 'meowGram could not open a chat with you. Open meowGram once with the same sign-in',
+  no_chat: 'meowGram has no chat with you. Open meowGram, and if you left the chat with the bot, start one with it. The next message will come', too_old: 'this meowGram cannot open private chats yet. It needs version 3.2.0',
 }
 const state = (p: Ping) => p.state === 'sent' ? `Sent ${moment(p.sent_at!)}` : p.state === 'failed' ? `Not sent: ${PROBLEMS[p.problem!] ?? 'it did not work'}` : p.problem ? `Trying again: ${PROBLEMS[p.problem] ?? 'it did not work yet'}` : 'On its way'
 

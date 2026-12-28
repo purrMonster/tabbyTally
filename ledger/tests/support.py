@@ -179,6 +179,7 @@ class Lounge:
         import threading
         lounge = self
         self.said, self.answers, self.rooms = {}, [], {}
+        self.word = ''  # another word to refuse with
         self.met = set()  # the people who have opened meowGram
         self.groups = set()  # the groups the bot is in; a send to another is 403, as meowGram does
 
@@ -186,7 +187,7 @@ class Lounge:
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
                 key, login = self.headers['Idempotency-Key'], b64decode(self.headers['Authorization'].removeprefix('Basic ')).decode()
-                code, extra = lounge.answers.pop(0) if lounge.answers else (201, {})
+                word, (code, extra) = 'forbidden', lounge.answers.pop(0) if lounge.answers else (201, {})
                 if self.path != '/api/messages' or not {'text_content'} <= set(body) <= {'text_content', 'channel_id', 'recipient'} or {'channel_id', 'recipient'} <= set(body) or not 1 <= len(key) <= 255:
                     code = 400
                 elif login != 'bot:made-up-bot-word':
@@ -194,7 +195,7 @@ class Lounge:
                 elif body.get('channel_id') is not None and body['channel_id'] not in lounge.groups:
                     code = 403
                 elif 'recipient' in body and body['recipient'] not in lounge.met:
-                    code = 403
+                    code, word = 403, 'recipient_unavailable'
                 elif code == 201 and lounge.said.setdefault(key, body['text_content']) != body['text_content']:
                     code = 409
                 if code == 201:
@@ -202,8 +203,10 @@ class Lounge:
                 self.send_response(code)
                 for name, value in extra.items():
                     self.send_header(name, value)
-                self.send_header('Content-Length', '0')
+                answer = json.dumps({'error': lounge.word or word}).encode()
+                self.send_header('Content-Length', str(len(answer)))
                 self.end_headers()
+                self.wfile.write(answer)
 
             def log_message(self, *_):
                 pass
