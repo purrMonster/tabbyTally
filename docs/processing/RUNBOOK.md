@@ -2525,9 +2525,68 @@ for each payee.
 
 **How to undo.** Start 0.6.0 again on the same database. The categories and what was sorted stay.
 
-## 49. Messages to a meowGram group — 28 December 2026
+## 49. Categories worked out from a person's payments — 28 December 2026
 
-**What.** Version 0.6.2. `MEOWGRAM_CHANNEL`, when it holds a group's id, sends the messages about missing bills and passed limits to that
+**In plain words:** after 48, the owner asked for "the initial categories being created automatically as a one-off", depending on their first
+patterns. The coordinator chose the review page and no AI model; the owner has not confirmed those two.
+
+**What changed**
+
+- `starting.py` groups what is in To sort by payee, and places a payee by the bank's kind, a known shop, or a telling word such as PHARMACY. The
+  page `#/starting` shows the proposal, and only Apply writes.
+- Applying uses the same step as sorting by hand, so every payment has it in its history and each payee is remembered.
+- The web app may delete a category, only the person's own and only one that no payment, payee or limit uses.
+
+**Decisions, open to change**
+
+- Words that say too little (stores, traders, hotel) place nothing. A payee that fits two categories is left to the person.
+- Two people with exactly the same name are one payee, as everywhere in the app.
+- After unused starting categories are removed, a new kind of shop waits in To sort. The page says so.
+- A model could suggest a place for the rest later. It would run on the owner's own machines and be off by default.
+
+**Evidence.** 28 December 2026, run locally: the app suite (226 tests, 10 of them new), the older suites (136), the image trial, and the browser visit on
+a desktop, a tablet and phones, which applies a proposal twice. An installation of 0.6.1 with made-up payments was updated in place: categories, payments
+and history stayed identical, also after going back to 0.6.1.
+
+**Not checked.** Real payments: how many of them the words place is not known.
+
+**Where we stopped / next step, by the owner:** merge 0.6.1 first, then this, and publish `v0.7.0`.
+
+**How to undo.** Start 0.6.1 again on the same database. New categories and what was sorted stay; removed ones have to be added by hand.
+
+## 50. A note says where a payee goes — 28 December 2026
+
+**In plain words:** many payments go to people over UPI, whose names say nothing. The owner asked that a comment written once for a payee also
+sorts later payments, and that the app asks for an invoice or a note over meowGram.
+
+**What changed**
+
+- `matching.py` reads the note of a payment still to sort. One of the person's categories named in it wins; otherwise a telling word (`words.py`) must
+  fit exactly one category. The payment is sorted, and the payee remembers the category, by UPI address if there is one.
+- The proposal page uses notes in the same way. The messages to meowGram from 0.6.0 leave out a payee who was explained once and is sorted.
+- "To sort" is no longer remembered as the category of a payee when only a note was saved.
+- The worker's login may set the category of a payee and add ways to recognise one. No migration.
+
+**Decisions, open to change**
+
+- The first category learned for a payee stays. A different note on another payment still waiting sorts only that payment.
+- The app makes no new category from a note. "Rent" waits until there is a category that fits.
+- Two people with the same name and different UPI addresses are not mixed up by a note.
+- Messages keep to a name, a count and a link, since they go to the lounge that everybody reads.
+
+**Evidence.** 28 December 2026, run locally: the app suite (234 tests, 8 of them new), the older suites (136), the browser visit and the image trial pass.
+An installation of 0.7.0 with made-up payments was updated in place: a payment with an old note "milk" and the other one to that payee went to Groceries, a third
+payee stayed, and the history is unbroken. 0.7.0 then started again on the same data, unchanged.
+
+**Not checked.** Real notes and payments, and a message to a real meowGram: the fleet has bot sign-in switched off, and its LLDAP has no `ldaps://`.
+
+**Where we stopped / next step, by the owner:** merge 0.6.1 and 0.7.0 first, then this. Messages need the two changes in the fleet above.
+
+**How to undo.** Start 0.7.0 again on the same database. What was sorted and remembered stays.
+
+## 51. Messages to a meowGram group — 28 December 2026
+
+**What.** Version 0.8.1. `MEOWGRAM_CHANNEL`, when it holds a group's id, sends the messages about missing bills and passed limits to that
 group instead of the lounge (`channel_id` in the send). Empty keeps the lounge. Part of meowGram issue
 [#76](https://github.com/purrMonster/meowGram/issues/76), the bot API for pourOver and this app.
 
@@ -2539,11 +2598,11 @@ adding the bot fixes it. The stand-in for meowGram now takes `channel_id` and re
 
 **Evidence.** 28 December 2026, run locally against PostgreSQL 16 (the test image uses 17): `tests.test_bills` (16 tests, 2 of them new),
 `tests.test_upgrade`, `tests.test_people`, `tests.test_worker` and `tests.test_api`: 52 tests, all passed, and the same 52 passed on `main`
-before the change. `ledger/tests/version.sh 0.6.2` passes. Not run here: the full `test.sh`, because this machine has no Docker.
+before the change. `ledger/tests/version.sh 0.8.1` passes. Not run here: the full `test.sh`, because this machine has no Docker.
 
 **Not checked.** A real meowGram group. The fleet's meowGram still has bots off; the fleet pull request for LDAPS and bots comes separately.
 
-**Where we stopped / next step, by the owner:** review and merge, run `test.sh`, then tag `v0.6.2`. In the fleet, set `MEOWGRAM_CHANNEL`
+**Where we stopped / next step, by the owner:** review and merge, run `test.sh`, then tag `v0.8.1`. In the fleet, set `MEOWGRAM_CHANNEL`
 once the bot is in the group.
 
-**How to undo.** Leave `MEOWGRAM_CHANNEL` empty, or go back to 0.6.1: no migration came with this.
+**How to undo.** Leave `MEOWGRAM_CHANNEL` empty, or go back to 0.8.0: no migration came with this.

@@ -158,7 +158,7 @@ def change(db, person_id, actor, entry_id, *, payee=None, category_id=None, note
             changes['payee'] = name
             entry['payee_id'] = row['id']
     if category_id is not None:
-        chosen = db.execute('SELECT id,name,kind FROM ledger.categories WHERE id=%s', (category_id,)).fetchone()
+        chosen = db.execute('SELECT id,name,kind,to_sort FROM ledger.categories WHERE id=%s', (category_id,)).fetchone()
         if not chosen:
             raise Refused('That category does not exist.')
         if len(before) > 1:
@@ -185,7 +185,8 @@ def change(db, person_id, actor, entry_id, *, payee=None, category_id=None, note
         for key in dict.fromkeys(keys or reading.payee_keys(entry['payee_text'])):
             db.execute("""INSERT INTO ledger.payee_keys(person_id,key,payee_id) VALUES (%s,%s,%s)
                 ON CONFLICT (person_id,key) DO UPDATE SET payee_id=excluded.payee_id""", (person_id, key, entry['payee_id']))
-        if category_id is not None:
+        # "To sort" is not a choice, and would hide what a note or a shop's name says.
+        if category_id is not None and not chosen['to_sort']:
             db.execute('UPDATE ledger.payees SET category_id=%s WHERE id=%s', (category_id, entry['payee_id']))
         changes['remembered'] = True
     if changes:

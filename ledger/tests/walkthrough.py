@@ -210,6 +210,11 @@ def visit(look):
             page.get_by_role('link', name='Accounts and cards').click()
             expect(page.get_by_role('heading', name='Accounts and cards')).to_be_visible()
             tour.look('settings-accounts')
+            page.goto(SITE + '/#/starting')
+            expect(page.locator('.groups li').first).to_be_visible()
+            tour.look('categories-proposed')
+            page.locator('.groups summary').first.click()
+            tour.look('categories-proposed-payees')
             for part, shown in (('senders', '.senders'), ('categories', '.chips'), ('limits', '.links'), ('reminders', '.pad'), ('people', '.myself')):
                 page.goto(SITE + '/#/settings/' + part)
                 expect(page.locator(shown).first).to_be_visible()
@@ -218,6 +223,61 @@ def visit(look):
             page.screenshot(path=PICTURES / f'{name}-stopped.png')
             return [f'{name} stopped: {error}'] + (tour.faults if tour else [])
         return [f'{name}: {fault}' for fault in tour.faults]
+
+
+def set_up():
+    """Applies the proposal, after everybody else has looked at it."""
+    with sync_playwright() as play:
+        browser = play.chromium.launch(executable_path='/usr/bin/chromium', args=['--no-sandbox'])
+        page = browser.new_context(viewport=dict(width=1280, height=860), locale='en-IN', timezone_id='Asia/Kolkata').new_page()
+        page.set_default_timeout(15000)
+        tour = Tour(page, 'set-up')
+        try:
+            page.goto(SITE)
+            page.get_by_label('Username').fill('asha')
+            page.get_by_label('Password').fill(PASSWORD)
+            page.get_by_role('button', name='Sign in').click()
+            page.get_by_role('link', name='See the proposal').click()
+            page.get_by_label('Name of the category').first.fill('The cat')
+            page.get_by_label('Category for DRIVER 2').select_option(label='Transport')
+            page.get_by_role('button', name='Add a category').click()
+            expect(page.get_by_label('Name of the category').last).to_be_focused()
+            page.keyboard.type('Rides to work')
+            page.get_by_label('Category for DRIVER 3').select_option(label='Rides to work')
+            tour.look('changed')
+            page.get_by_role('button', name='Apply and sort 3 payments').click()
+            expect(page.get_by_text('3 payments sorted. 2 new categories')).to_be_visible()
+            tour.look('done')
+            page.get_by_role('link', name='Open the ledger').click()
+            for payee, category in (('PET CLINIC', 'The cat'), ('DRIVER 2', 'Transport'), ('DRIVER 3', 'Rides to work'), ('DRIVER 4', 'To sort')):
+                expect(page.locator('.row', has_text=payee)).to_contain_text(category)
+            page.goto(SITE + '/#/today')
+            expect(page.locator('.row').first).to_be_visible()
+            expect(page.get_by_role('link', name='See the proposal')).to_have_count(0)
+            # Somebody on a phone who still has the categories everybody starts with.
+            subprocess.run(['tabby-ledger', 'people', 'add', 'meera'], input=PASSWORD + '\n', text=True, check=True, capture_output=True)
+            subprocess.run(['psql', '-v', 'ON_ERROR_STOP=1', '-c', """WITH a AS (INSERT INTO ledger.accounts(person_id,name,bank,kind) SELECT id,'Bank','HDFC Bank','bank' FROM ledger.people WHERE username='meera' RETURNING id,person_id),
+                e AS (INSERT INTO ledger.entries(person_id,happened_on,kind,payee_text,note,source) SELECT person_id,current_date,'purchase',t,'','email' FROM a,
+                 unnest(ARRAY['CORNER BAKERY','CITY PETROL','CITY PETROL','SHREE KIRANA','A FRIEND']) t RETURNING id,person_id)
+                INSERT INTO ledger.postings(entry_id,person_id,account_id,category_id,paise) SELECT e.id,e.person_id,a.id,NULL,-5000 FROM e,a
+                 UNION ALL SELECT e.id,e.person_id,NULL,(SELECT id FROM ledger.categories WHERE name='To sort'),5000 FROM e"""], check=True, capture_output=True)
+            page = browser.new_context(viewport=dict(width=390, height=844), locale='en-IN', timezone_id='Asia/Kolkata', has_touch=True).new_page()
+            page.set_default_timeout(15000)
+            phone = Tour(page, 'set-up-phone')
+            page.goto(SITE)
+            page.get_by_label('Username').fill('meera')
+            page.get_by_label('Password').fill(PASSWORD)
+            page.get_by_role('button', name='Sign in').click()
+            page.get_by_role('link', name='See the proposal').click()
+            expect(page.get_by_text('Remove the starting categories you have not used')).to_be_visible()
+            phone.look('with-starting-categories')
+            page.get_by_role('button', name='Apply and sort 4 payments').click()
+            expect(page.get_by_text('1 new category, 8 unused removed')).to_be_visible()
+            tour.faults += phone.faults
+        except Exception as error:
+            page.screenshot(path=PICTURES / 'set-up-stopped.png')
+            return tour.faults + [f'set-up stopped: {error}']
+        return tour.faults
 
 
 def main():
@@ -610,11 +670,18 @@ def main():
             table = Path(saved.value.path()).read_text('utf-8-sig')
             assert table.startswith('Date,Name,Rupees') and 'Green Grocer,-640.00' in table, table[:300]
             page.keyboard.press('Escape')
+            page.goto(SITE + '/#/today')
+            page.get_by_role('link', name='See the proposal').click()
+            expect(page.locator('.groups li').first).to_be_visible()
+            tour.look('categories-proposed')
+            page.locator('.groups summary').first.click()
+            tour.look('categories-proposed-payees')
             faults += tour.faults + seen.faults
             browser.close()
         with ProcessPoolExecutor(4, multiprocessing.get_context('spawn')) as pool:
             for found in pool.map(visit, LOOKS):
                 faults += found
+            faults += pool.submit(set_up).result()
     except Exception as error:
         faults.append(f'stopped: {error}')
         try:

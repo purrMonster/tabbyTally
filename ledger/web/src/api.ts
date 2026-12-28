@@ -29,7 +29,7 @@ export type MailCheck = { host: string; folder: string; since: string; total: nu
 export type Unlisted = { address: string; display_name: string; messages: number; last_seen: string }
 export type Today = {
   date: string; month: Totals; recent: Entry[]; mailboxes: Mailbox[]; questions: Question[]; unlisted: Unlisted[]; invitations: Invitation[]
-  set_aside: { reason: string; count: number }[]; chain_ok: boolean; bills_wanted: number
+  set_aside: { reason: string; count: number }[]; chain_ok: boolean; bills_wanted: number; set_up: number
 }
 export type Category = { id: string; name: string; kind: 'spending' | 'income' | 'move'; to_sort: boolean; group_id: string | null; group_name: string | null; mine: boolean }
 export type Account = { id: string; name: string; bank: string; kind: string; closed: boolean; found: boolean; numbers: string[] }
