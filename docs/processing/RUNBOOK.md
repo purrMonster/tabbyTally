@@ -2524,3 +2524,32 @@ for each payee.
 **Where we stopped / next step, by the owner:** merge, publish `v0.6.1`, then update the pin in `purrbrews-containers`.
 
 **How to undo.** Start 0.6.0 again on the same database. The categories and what was sorted stay.
+
+## 49. Categories worked out from a person's payments — 28 December 2026
+
+**In plain words:** after 48, the owner asked for "the initial categories being created automatically as a one-off", depending on their first
+patterns. The coordinator chose the review page and no AI model; the owner has not confirmed those two.
+
+**What changed**
+
+- `starting.py` groups what is in To sort by payee, and places a payee by the bank's kind, a known shop, or a telling word such as PHARMACY. The
+  page `#/starting` shows the proposal, and only Apply writes.
+- Applying uses the same step as sorting by hand, so every payment has it in its history and each payee is remembered.
+- The web app may delete a category, only the person's own and only one that no payment, payee or limit uses.
+
+**Decisions, open to change**
+
+- Words that say too little (stores, traders, hotel) place nothing. A payee that fits two categories is left to the person.
+- Two people with exactly the same name are one payee, as everywhere in the app.
+- After unused starting categories are removed, a new kind of shop waits in To sort. The page says so.
+- A model could suggest a place for the rest later. It would run on the owner's own machines and be off by default.
+
+**Evidence.** 28 December 2026, run locally: the app suite (226 tests, 10 of them new), the older suites (136), the image trial, and the browser visit on
+a desktop, a tablet and phones, which applies a proposal twice. An installation of 0.6.1 with made-up payments was updated in place: categories, payments
+and history stayed identical, also after going back to 0.6.1.
+
+**Not checked.** Real payments: how many of them the words place is not known.
+
+**Where we stopped / next step, by the owner:** merge 0.6.1 first, then this, and publish `v0.7.0`.
+
+**How to undo.** Start 0.6.1 again on the same database. New categories and what was sorted stay; removed ones have to be added by hand.

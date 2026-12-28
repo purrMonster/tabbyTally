@@ -4,6 +4,17 @@ Releases of tabbyTally. Each one is an image, `ghcr.io/purrmonster/tabbytally:<v
 `.github/workflows/release.yml` from a `v<version>` tag, with a Compose file that starts it. The reasons behind every
 change are in the [runbook](docs/processing/RUNBOOK.md).
 
+## [0.7.0] - unreleased
+
+- **Categories from your own payments.** Once, the app proposes categories that fit what is still to sort, with the payees and totals of each.
+  Rename them, untick them, add one, or move a payee. Nothing changes until you apply it. It then sorts those payments and remembers the payees.
+- Payees whose name says nothing, such as a person, are listed for you to place or to leave in To sort.
+- Starting categories from 0.6.1 that nothing uses can be removed at the same time. The choice is on the page.
+- It is offered on Today from 5 payments to sort, until you apply it or say no. Settings, Categories opens it again.
+
+It works from the names the bank gives and uses no AI model. What you chose or put back yourself stays. Updating changes nothing by
+itself, and there is no migration, so 0.6.1 can still start on the same database.
+
 ## [0.6.1] - unreleased
 
 Fixes payments that all stayed in To sort.

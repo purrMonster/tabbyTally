@@ -4,6 +4,7 @@ What is left is sorted by its name, if the person has chosen a category for it o
 A wrong match is worse than a missing one, so both sides must fit each other and nothing else."""
 from datetime import timedelta
 import re
+from uuid import UUID
 
 from . import books, reading, shops
 from .database import record
@@ -132,16 +133,20 @@ def sort_later(db, person_id, payments):
     return count
 
 
+def put_back(db, person_id, entry_ids):
+    """Those a person put back in To sort. They stay there."""
+    return {UUID(r['target']) for r in db.execute("""SELECT DISTINCT target FROM ledger.audit WHERE person_id=%s AND target=ANY(%s)
+        AND (action='match_refused' OR action='entry_changed' AND jsonb_exists(detail,'category'))""", (person_id, [str(i) for i in entry_ids])).fetchall()}
+
+
 def sort_named(db, person_id, payments, now):
     """What no email explained, but whose name is enough."""
-    waiting = {str(p['id']): p for p in payments if p['to_sort']}
-    # Something a person put back in To sort stays there.
-    for row in db.execute("""SELECT DISTINCT target FROM ledger.audit WHERE person_id=%s AND target=ANY(%s)
-            AND (action='match_refused' OR action='entry_changed' AND jsonb_exists(detail,'category'))""", (person_id, list(waiting))).fetchall():
-        del waiting[row['target']]
+    waiting = {p['id']: p for p in payments if p['to_sort']}
+    for entry_id in put_back(db, person_id, list(waiting)):
+        del waiting[entry_id]
     # The bank's full wording has the UPI address too, which is the surest way to know a payee again.
     said = {r['entry_id']: r['payee'] for r in db.execute("""SELECT DISTINCT ON (entry_id) entry_id,facts->>'payee' AS payee FROM ledger.evidence
-        WHERE person_id=%s AND entry_id=ANY(%s) ORDER BY entry_id,facts->>'payee' DESC""", (person_id, [p['id'] for p in waiting.values()])).fetchall()}
+        WHERE person_id=%s AND entry_id=ANY(%s) ORDER BY entry_id,facts->>'payee' DESC""", (person_id, list(waiting))).fetchall()}
     count = 0
     for p in waiting.values():
         text = said.get(p['id']) or p['payee_text']
