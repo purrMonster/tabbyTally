@@ -4,6 +4,15 @@ Releases of tabbyTally. Each one is an image, `ghcr.io/purrmonster/tabbytally:<v
 `.github/workflows/release.yml` from a `v<version>` tag, with a Compose file that starts it. The reasons behind every
 change are in the [runbook](docs/processing/RUNBOOK.md).
 
+## [0.9.0] - unreleased
+
+- **Messages through meowGram come in a private chat** between you and the bot, which meowGram opens by itself. It is for everyone who signs in
+  here through the same provider as in meowGram, such as Authelia, and has opened meowGram once. Nothing has to be set up for each person.
+- A private message never goes to a shared room instead. If meowGram cannot open the chat, Settings says so and the app tries again for a day.
+- Others' messages still go to the group in `MEOWGRAM_CHANNEL`, or to the lounge.
+
+There is no migration, so 0.8.x can still start on the same database.
+
 ## [0.8.1] - unreleased
 
 - **Messages through meowGram can go to a group** instead of the lounge: set `MEOWGRAM_CHANNEL` to the group's id (meowGram 3.0.0 or

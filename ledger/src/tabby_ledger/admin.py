@@ -64,7 +64,8 @@ def provision(db, worker_password_file, web_password_file):
         db.execute(f'GRANT SELECT(id,account_id) ON imap_receiver.mailboxes TO {WORKER}')
         db.execute(f'GRANT SELECT(id,imap_host) ON imap_receiver.accounts TO {WORKER}')
         db.execute(f'GRANT SELECT ON mailroom.mailboxes,mailroom.senders TO {WORKER}')
-        db.execute(f'GRANT SELECT(id,name) ON ledger.people TO {WORKER}')
+        # The provider's id for a person says which private chat is theirs.
+        db.execute(f'GRANT SELECT(id,name,oidc_subject) ON ledger.people TO {WORKER}')
         db.execute(f'GRANT SELECT ON ledger.accounts,ledger.account_numbers,ledger.categories,ledger.group_members,ledger.payees,ledger.payee_keys TO {WORKER}')
         db.execute(f'GRANT SELECT ON ledger.deleted_numbers TO {WORKER}')
         db.execute(f'GRANT INSERT ON ledger.accounts,ledger.account_numbers TO {WORKER}')

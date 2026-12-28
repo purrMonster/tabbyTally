@@ -214,6 +214,36 @@ class Bills(WebCase):
         self.minute(self.noon)
         self.assertEqual(list(lounge.rooms.values()), [None])
 
+    def signs_in(self, person, subject):
+        self.db.execute("UPDATE ledger.people SET oidc_issuer='https://auth.example.test',oidc_subject=%s WHERE id=%s", (subject, person))
+
+    def test_each_person_has_a_private_chat(self):
+        lounge = self.connect()
+        self.signs_in(self.asha, 'asha-id')
+        lounge.met.add('asha-id')
+        self.assertTrue(self.asha_app.get('/api/reminders').json()['private'])
+        self.assertFalse(self.ravi_app.get('/api/reminders').json()['private'])
+        for app in (self.asha_app, self.ravi_app):
+            self.assertEqual(app.post('/api/pings/test', json={}).status_code, 200)
+        with mock.patch.object(pings, 'CHANNEL', 'house-group'):
+            lounge.groups.add('house-group')
+            pings.send(self.service, datetime.now(IST) + timedelta(minutes=1))
+        self.assertEqual({text.split(':')[0]: lounge.rooms[key] for key, text in lounge.said.items()}, {'Asha': 'chat with asha-id', 'Ravi': 'house-group'})
+
+    def test_a_private_message_waits_and_never_goes_to_a_shared_room(self):
+        lounge = self.connect()
+        self.signs_in(self.asha, 'asha-id')  # but Asha has never opened meowGram
+        for app in (self.asha_app, self.ravi_app):
+            app.post('/api/pings/test', json={})
+        now = datetime.now(IST) + timedelta(minutes=1)
+        self.assertEqual(pings.send(self.service, now), 1)  # Ravi's does not wait for it
+        self.assertEqual([t.split(':')[0] for t in lounge.said.values()], ['Ravi'])
+        seen = self.asha_app.get('/api/reminders').json()['pings'][0]
+        self.assertEqual((seen['state'], seen['problem']), ('waiting', 'no_chat'))
+        lounge.met.add('asha-id')
+        self.assertEqual(pings.send(self.service, now + timedelta(hours=1)), 1)
+        self.assertIn('chat with asha-id', lounge.rooms.values())
+
     def test_what_goes_wrong_is_said(self):
         lounge = self.connect()
         self.assertEqual(self.asha_app.post('/api/pings/test', json={}).status_code, 200)

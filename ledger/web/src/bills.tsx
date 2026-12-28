@@ -58,6 +58,7 @@ export function RemindersPage({ lists, reloadLists }: { lists: Lists; reloadList
 
 const PROBLEMS: Record<string, string> = {
   not_set_up: 'the address or the bot’s login is missing or not usable', refused: 'meowGram refused the bot’s login', busy: 'meowGram asked to wait', no_answer: 'meowGram did not answer', not_accepted: 'meowGram did not accept the message',
+  no_chat: 'meowGram could not open a chat with you. Open meowGram once with the same sign-in',
 }
 const state = (p: Ping) => p.state === 'sent' ? `Sent ${moment(p.sent_at!)}` : p.state === 'failed' ? `Not sent: ${PROBLEMS[p.problem!] ?? 'it did not work'}` : p.problem ? `Trying again: ${PROBLEMS[p.problem] ?? 'it did not work yet'}` : 'On its way'
 
@@ -79,9 +80,10 @@ function PingForm({ data, onDone }: { data: Reminders; onDone: () => void }) {
 
 export function PingSettings() {
   const load = useLoad<Reminders>('reminders', 5)
-  return <><Heading title="Reminders">Messages through meowGram. Everybody in its lounge can read them, so they carry your name and a count, never a shop or an amount. Nothing is sent between 11 pm and 8 am.</Heading>
+  return <><Heading title="Reminders">Messages through meowGram. They carry your name and a count, never a shop or an amount. Nothing is sent between 11 pm and 8 am.</Heading>
     <p><a href="#/reminders">See what is missing now</a></p>
     <Loaded load={load}>{(data) => <>
+      {data.possible && <p>{data.private ? 'Yours come in a private chat between you and the bot.' : 'Yours go to a room that others can read. To get them in a private chat, ask the person who runs this app to connect your account to the sign-in that meowGram uses.'}</p>}
       {data.possible ? <PingForm data={data} onDone={() => void load.reload()} />
         : <p className="card pad">This app is not connected to meowGram yet. The person who runs it can do that on the server: the app’s README says how. Until then, reminders are only on the Reminders page.</p>}
       {data.pings.length > 0 && <><h3>Last messages</h3><ul className="plainlist">{data.pings.map((p) => <li key={p.id}><span><b>{p.text.replace(/ https?:\S+$/, '')}</b><small>{state(p)}</small></span></li>)}</ul></>}</>}</Loaded></>

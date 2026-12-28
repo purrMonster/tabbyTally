@@ -179,6 +179,7 @@ class Lounge:
         import threading
         lounge = self
         self.said, self.answers, self.rooms = {}, [], {}
+        self.met = set()  # the people who have opened meowGram
         self.groups = set()  # the groups the bot is in; a send to another is 403, as meowGram does
 
         class Room(BaseHTTPRequestHandler):
@@ -186,16 +187,18 @@ class Lounge:
                 body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
                 key, login = self.headers['Idempotency-Key'], b64decode(self.headers['Authorization'].removeprefix('Basic ')).decode()
                 code, extra = lounge.answers.pop(0) if lounge.answers else (201, {})
-                if self.path != '/api/messages' or not {'text_content'} <= set(body) <= {'text_content', 'channel_id'} or not 1 <= len(key) <= 255:
+                if self.path != '/api/messages' or not {'text_content'} <= set(body) <= {'text_content', 'channel_id', 'recipient'} or {'channel_id', 'recipient'} <= set(body) or not 1 <= len(key) <= 255:
                     code = 400
                 elif login != 'bot:made-up-bot-word':
                     code = 401
                 elif body.get('channel_id') is not None and body['channel_id'] not in lounge.groups:
                     code = 403
+                elif 'recipient' in body and body['recipient'] not in lounge.met:
+                    code = 403
                 elif code == 201 and lounge.said.setdefault(key, body['text_content']) != body['text_content']:
                     code = 409
                 if code == 201:
-                    lounge.rooms[key] = body.get('channel_id')
+                    lounge.rooms[key] = 'chat with ' + body['recipient'] if 'recipient' in body else body.get('channel_id')
                 self.send_response(code)
                 for name, value in extra.items():
                     self.send_header(name, value)

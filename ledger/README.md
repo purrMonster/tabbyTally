@@ -185,7 +185,9 @@ Off until the app has an address for [meowGram](https://github.com/purrMonster/m
 - A message comes about 10 minutes after a payment is entered, which leaves time for the shop's email to answer it, again after one day and after three. Payments close together are one message. Small payments can wait for one message at 9 pm.
 - A passed limit is told once in its week, month or year.
 - Nothing is written between 11 pm and 8 am, Indian time. Payments from before the switch, and older than three days when they are first seen, are never asked about in a message.
-- Messages go to the lounge that everybody reads, or to a group if `MEOWGRAM_CHANNEL` names one (meowGram 3.0.0 or later, after a person has added the bot to that group). A group's members can change, so either way a message has the person's name, a count and a link, and never a shop, an amount or a limit's name.
+- Messages come in a private chat between you and the bot, if you have signed in here through the provider that meowGram uses too, such as Authelia, and have opened meowGram once. Both know you by the provider's id. Such a message never goes to a shared room instead.
+- For somebody who only has a password here, they go to the lounge that everybody reads, or to a group if `MEOWGRAM_CHANNEL` names one (meowGram 3.0.0 or later, after a person has added the bot to that group). `./people.sh oidc asha` and one sign-in through the provider give Asha the private chat.
+- A group's members can change, so everywhere a message has the person's name, a count and a link, and never a shop, an amount or a limit's name.
 - Once you have written a note for a payee, and their payments are sorted, it does not ask about that payee again.
 - If meowGram does not answer, the app tries again for a day with the same key, so nothing is posted twice. Settings shows the last messages and what went wrong.
 
