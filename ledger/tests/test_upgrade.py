@@ -2,7 +2,7 @@
 from datetime import datetime
 from unittest import mock
 
-from tabby_ledger import books, database, pings, worker
+from tabby_ledger import books, database, matching, people, pings, worker
 from .support import IST, DatabaseCase, card, mail, upi
 
 NOON = datetime(2026, 12, 6, 12, 0, tzinfo=IST)
@@ -66,3 +66,22 @@ class Upgrade(DatabaseCase):
         # A mailbox from before can be purged like any other.
         with database.acting_as(self.db, self.asha):
             self.assertEqual(self.db.execute('SELECT * FROM mailroom.purge_size(%s)', (self.box[self.asha],)).fetchone(), {'emails': 4, 'payments': 3, 'bills': 0})
+
+
+class NeverSorted(DatabaseCase):
+    def test_payments_that_were_never_sorted_are_sorted_after_the_update(self):
+        """People added before 0.6.1 had no category at all, so everything they spent stayed in To sort."""
+        self.db.execute("INSERT INTO ledger.categories(name,kind,person_id) VALUES ('My own','spending',%s)", (self.ravi,))
+        service = self.role('worker')
+        for raw in (mail(*upi(payee='swiggy.stores@okbank (SWIGGY)')), mail(*upi('80.00', ref='600000000002'))):
+            self.receive(raw)
+        worker.once(service)
+        self.db.execute('UPDATE imap_receiver.mailboxes SET uid_validity=1,last_uid=4,initialized_at=now(),last_scan_at=now()')
+        categories = lambda person: {r['name'] for r in self.db.execute('SELECT name FROM ledger.categories WHERE person_id=%s', (person,)).fetchall()}
+        sorting = lambda: {r['name'] for r in self.db.execute('SELECT c.name FROM ledger.postings p JOIN ledger.categories c ON c.id=p.category_id').fetchall()}
+        self.assertEqual((categories(self.asha), sorting()), (set(), {'To sort'}))
+        people.start_categories(self.db)
+        self.assertEqual((categories(self.asha), categories(self.ravi)), (set(people.STARTING), {'My own'}))  # somebody with their own list keeps it
+        self.assertEqual(matching.run(service, NOON), {'names': 1})
+        self.assertEqual(sorting(), {'To sort', 'Eating out'})
+        self.assertIsNone(self.db.execute('SELECT ledger.audit_break() AS broken').fetchone()['broken'])

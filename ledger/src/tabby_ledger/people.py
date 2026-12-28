@@ -8,6 +8,9 @@ from .database import acting_as, record
 COLORS = ('blue', 'plum', 'green', 'rust', 'teal', 'gold', 'rose', 'slate')
 USERNAME = re.compile(r'[a-z0-9][a-z0-9._-]{0,39}')
 SHORTEST, LONGEST = 10, 200
+# Without a category of their own, everything a person spends stays in To sort. One for each kind of shop in shops.KINDS,
+# one that books.loans finds, and bills.
+STARTING = ('Eating out', 'Groceries', 'Getting around', 'Shopping', 'Health', 'Pets', 'Entertainment', 'Travel', 'Bills', 'Loans and EMIs')
 
 
 class Problem(ValueError):
@@ -39,8 +42,9 @@ def free_color(db):
     return min(COLORS, key=lambda c: used.get(c, 0))
 
 
-def add(db, user, name=None, color=None, ref=None):
-    """A person with the usual banks already on their sender list. Without a colour, they get the one used least."""
+def add(db, user, name=None, color=None, ref=None, start=True):
+    """A person with the usual banks already on their sender list. Without a colour, they get the one used least.
+    `start` is off for somebody whose own categories are about to be read from a file."""
     user = username(user)
     name = (name or user.capitalize()).strip()
     if not 1 <= len(name) <= 60:
@@ -56,7 +60,23 @@ def add(db, user, name=None, color=None, ref=None):
         for pattern, label in senders.BANKS + shops.SENDERS:
             db.execute('INSERT INTO mailroom.senders(person_id,pattern,name) VALUES (%s,%s,%s)', (row['id'], pattern, label))
         record(db, row['id'], 'setup', 'person_added', row['id'])
+        if start:
+            give_categories(db, row['id'], 'setup')
         return row['id']
+
+
+def give_categories(db, person_id, actor):
+    for name in STARTING:
+        db.execute("INSERT INTO ledger.categories(name,kind,person_id) VALUES (%s,'spending',%s) ON CONFLICT DO NOTHING", (name, person_id))
+    record(db, person_id, actor, 'categories_started', person_id)
+
+
+def start_categories(db):
+    """For everybody who has nothing to sort their spending into, alone or through a group. Somebody with a list of their own keeps it as it is."""
+    with db.transaction():
+        for row in db.execute("""SELECT p.id FROM ledger.people p WHERE NOT EXISTS (SELECT 1 FROM ledger.categories c WHERE c.kind='spending' AND (c.person_id=p.id
+                OR c.group_id IN (SELECT group_id FROM ledger.group_members WHERE person_id=p.id AND joined_at IS NOT NULL)))""").fetchall():
+            give_categories(db, row['id'], 'setup')
 
 
 def add_new_senders(db):
@@ -132,6 +152,7 @@ def from_provider(db, provider, subject, user, name):
         with acting_as(db, made):
             for pattern, label in senders.BANKS + shops.SENDERS:
                 db.execute('SELECT mailroom.set_sender(%s,%s,true)', (pattern, label))
+            give_categories(db, made, 'person')
         record(db, made, 'person', 'person_added', made)
         return made
 

@@ -83,6 +83,9 @@ def provision(db, worker_password_file, web_password_file):
         db.execute(f'GRANT SELECT ON ledger.ping_settings,ledger.limits,ledger.limit_categories TO {WORKER}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE ON ledger.asks,ledger.pings TO {WORKER}')
         db.execute(f'GRANT SELECT,INSERT ON ledger.limit_pings TO {WORKER}')
+        # Only to leave alone what a person has put back.
+        db.execute(f'GRANT SELECT(person_id,action,target,detail) ON ledger.audit TO {WORKER}')
+        policy(db, 'ledger.audit', WORKER)
         for table in OWNED:
             if table not in ('mailroom.unlisted_senders', 'ledger.audit'):
                 policy(db, table, WORKER)

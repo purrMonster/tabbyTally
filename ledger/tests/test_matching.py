@@ -82,7 +82,8 @@ class Matching(WebCase):
         self.assertEqual(self.match(ride(4))[1], {'receipts': 1})
         self.assertEqual(self.shown(), [('Uber', 'To sort')])  # no category of theirs fits a ride
 
-    def test_unclear_cases_stay_to_sort(self):
+    @mock.patch.object(matching, 'sort_named', return_value=0)  # about the emails alone
+    def test_unclear_cases_stay_to_sort(self, _):
         for name, mails in {
             'two payments, one order': [mail(*upi(**SHOP)), mail(*upi(ref='600000000002', **SHOP)), order()],
             'another amount': [mail(*upi(**SHOP)), order('451.00')],
@@ -99,7 +100,8 @@ class Matching(WebCase):
                 self.assertEqual(self.match(*mails)[1], {})
                 self.assertEqual({category for _, category in self.shown()}, {'To sort'})
 
-    def test_another_person_is_never_matched(self):
+    @mock.patch.object(matching, 'sort_named', return_value=0)  # about the emails alone
+    def test_another_person_is_never_matched(self, _):
         self.file(mail(*upi(**SHOP)))
         self.assertEqual(self.match(order(), person=self.ravi)[1], {})
 
@@ -190,3 +192,72 @@ class Amounts(WebCase):
     def test_a_payment_service_gives_the_shop_in_the_subject(self):
         email = dict(capture_status='captured', subject='Payment successful for Blue Lamp', text_body='Amount paid ₹300.00', html_body='')
         self.assertEqual(shops.read(email, 'no-reply@razorpay.com', 'Payments'), ('Blue Lamp', 'carrier', [30000]))
+
+
+class Starting(WebCase):
+    """Somebody who was only added, as on a new installation, and what the bank's own words are enough for."""
+    def setUp(self):
+        super().setUp()
+        self.worker = self.role('worker')
+        self.db.execute(READ)
+        people.start_categories(self.db)
+
+    def run_later(self, hours=4):
+        found = matching.run(self.worker, datetime(2026, 12, 5, 14, 3, tzinfo=IST) + timedelta(hours=hours))
+        self.assertIsNone(self.db.execute('SELECT ledger.audit_break() AS broken').fetchone()['broken'])
+        return found
+
+    def shown(self):
+        return sorted((e['payee'], e['category']) for e in self.asha_app.get('/api/entries?month=2026-12').json()['entries'])
+
+    def first(self):
+        return self.asha_app.get('/api/entries?month=2026-12').json()['entries'][0]['id']
+
+    def test_every_kind_of_shop_has_exactly_one_starting_category(self):
+        for kind in shops.KINDS:
+            self.assertIsNotNone(matching.fitting_category(self.db, self.asha, None, kind), kind)
+        self.assertIsNotNone(books.loans(self.db, self.asha))
+
+    def test_somebody_new_gets_categories_and_an_order_is_sorted(self):
+        new = people.add(self.db, 'meera')
+        names = lambda: [r['name'] for r in self.db.execute('SELECT name FROM ledger.categories WHERE person_id=%s ORDER BY name', (new,)).fetchall()]
+        self.assertEqual(names(), sorted(people.STARTING))
+        people.start_categories(self.db)
+        self.assertEqual(names(), sorted(people.STARTING))
+        self.file(mail(*upi(**SHOP)), order())
+        self.assertEqual(self.run_later(), {'receipts': 1})
+        self.assertEqual(self.shown(), [('Swiggy', 'Eating out')])
+
+    def test_the_banks_name_for_a_shop_is_enough_without_an_email(self):
+        self.file(mail(*upi(**SHOP)))
+        self.assertEqual((self.run_later(1), self.shown()), ({}, [('SWIGGY', 'To sort')]))  # its order email may still come
+        self.assertEqual((self.run_later(), self.shown()), ({'names': 1}, [('Swiggy', 'Eating out')]))
+        self.assertEqual(self.run_later(), {})
+
+    def test_a_remembered_name_also_sorts_the_earlier_payments(self):
+        self.file(mail(*upi()), mail(*upi('90.00', ref='600000000002')), mail(*upi('70.00', 'other@okbank (OTHER)', ref='600000000003')))
+        health = self.category('Health')
+        one = next(e['id'] for e in self.asha_app.get('/api/entries?month=2026-12').json()['entries'] if e['paise'] == -45000)
+        self.asha_app.patch('/api/entries/' + one, json={'payee': 'Corner shop', 'category_id': health, 'remember': True})
+        self.assertEqual(self.run_later(1), {'names': 1})
+        self.assertEqual(self.shown(), [('Corner shop', 'Health'), ('Corner shop', 'Health'), ('OTHER', 'To sort')])
+
+    def test_what_a_person_put_back_stays_there(self):
+        ids = self.file(mail(*upi(**SHOP)), order())
+        self.run_later()
+        entry = self.first()
+        self.asha_app.post(f'/api/entries/{entry}/not-this-email', json={'email_id': ids[1]})
+        self.assertEqual((self.run_later(), [c for _, c in self.shown()]), ({}, ['To sort']))
+        self.db.execute('TRUNCATE ledger.entries,ledger.email_results,ledger.receipts,ledger.payees,imap_receiver.emails CASCADE')
+        self.file(mail(*upi(**SHOP)))
+        self.run_later()
+        self.asha_app.patch('/api/entries/' + self.first(), json={'category_id': self.category('To sort')})
+        self.assertEqual((self.run_later(), [c for _, c in self.shown()]), ({}, ['To sort']))
+
+    def test_only_a_name_that_is_surely_the_shop_counts(self):
+        for said, shop in {'SWIGGY': 'Swiggy', 'Swiggy Instamart': 'Swiggy Instamart', 'BUNDL TECHNOLOGIES': 'Swiggy', 'UBER INDIA SYSTEMS': 'Uber', 'zeptonow': 'Zepto',
+                           'OLACABS': 'Ola', 'AMAZON PAY INDIA': 'Amazon', 'WWW SWIGGY IN': 'Swiggy', 'APOLLO PHARMACY': 'Apollo', 'IRCTC UTS': 'IRCTC', 'TATA 1MG': 'Tata 1mg',
+                           'COLABA STORES': None, 'CHOLA FINANCE': None, 'KUBERA TRADERS': None, 'DISTRICT CLUB': None, 'APOLLO TYRES': None, 'SWIGGY AND ZOMATO': None,
+                           'A DRIVER': None, '': None}.items():
+            found = shops.said_by_bank(said)
+            self.assertEqual(found and found[0], shop, said)

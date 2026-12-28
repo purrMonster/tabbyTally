@@ -118,7 +118,8 @@ class Invoices(WebCase):
     def shown_payee(self):
         return self.asha_app.get('/api/entries?month=2026-12').json()['entries'][0]['payee']
 
-    def test_not_a_bill_and_a_much_later_payment_do_not_match(self):
+    @mock.patch.object(matching, 'sort_named', return_value=0)  # about the emails alone
+    def test_not_a_bill_and_a_much_later_payment_do_not_match(self, _):
         self.assertEqual(self.go(invoice(('i.pdf', pdf(*BILL)), when=AT - timedelta(days=12)), mail(*upi(**SHOP)))[1], {})
         self.assertEqual(self.go(invoice(('i.pdf', pdf(*BILL)), subject='Refund for your order'))[1], {})
 
@@ -138,7 +139,8 @@ class Invoices(WebCase):
         self.assertEqual(link(choices[1]['id']), 200)
         self.assertIsNone(self.db.execute('SELECT ledger.audit_break() AS broken').fetchone()['broken'])
 
-    def test_what_is_not_an_invoice_is_put_aside_and_never_matched(self):
+    @mock.patch.object(matching, 'sort_named', return_value=0)  # about the emails alone
+    def test_what_is_not_an_invoice_is_put_aside_and_never_matched(self, _):
         ids, _ = self.go(invoice(('i.pdf', pdf(*BILL))))
         hide = lambda hidden: self.asha_app.post(f'/api/invoices/{ids[0]}/hidden', json={'hidden': hidden}).status_code
         self.assertEqual(hide(True), 200)
