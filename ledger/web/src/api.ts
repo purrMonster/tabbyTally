@@ -50,7 +50,9 @@ export type Ping = { id: string; kind: string; text: string; state: 'waiting' | 
 export type Reminders = {
   payments: Entry[]; limits: Limit[]; days: number; pings: Ping[]
   /** Whether this app has an address for meowGram. */
-  possible: boolean; settings: { bills: boolean; limits: boolean; evening_below: number | null }
+  possible: boolean
+  /** Whether my messages come in a chat between me and the bot. */
+  private: boolean; settings: { bills: boolean; limits: boolean; evening_below: number | null }
 }
 export type Found = { count: number; paise: number; entries: Entry[] }
 export type Other = { id: string; name: string; color: string | null; guest: boolean }

@@ -115,7 +115,8 @@ def reminders(me=Depends(signed_in), db=Depends(database)):
         chosen = db.execute('SELECT bills,limits,evening_below FROM ledger.ping_settings').fetchone()
         return {'payments': db.execute(api.ENTRY + f' WHERE e.happened_on>=%s AND {pings.WANTS} ORDER BY e.happened_on DESC,e.happened_at DESC NULLS LAST,e.created_at DESC', (since(),)).fetchall(),
                 'limits': [r for r in ahead_api.limit_rows(db)['limits'] if r['state'] == 'over'],
-                'days': DAYS, 'possible': bool(pings.URL), 'settings': chosen or {'bills': False, 'limits': False, 'evening_below': None},
+                'days': DAYS, 'possible': bool(pings.URL),
+                'private': db.execute('SELECT oidc_subject IS NOT NULL AS yes FROM ledger.people WHERE id=%s', (me['id'],)).fetchone()['yes'], 'settings': chosen or {'bills': False, 'limits': False, 'evening_below': None},
                 'pings': db.execute('SELECT id,kind,text,state,problem,created_at,sent_at FROM ledger.pings ORDER BY created_at DESC LIMIT 20').fetchall()}
 
 

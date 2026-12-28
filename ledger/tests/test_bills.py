@@ -214,6 +214,51 @@ class Bills(WebCase):
         self.minute(self.noon)
         self.assertEqual(list(lounge.rooms.values()), [None])
 
+    def signs_in(self, person, subject):
+        self.db.execute("UPDATE ledger.people SET oidc_issuer='https://auth.example.test',oidc_subject=%s WHERE id=%s", (subject, person))
+
+    def test_each_person_has_a_private_chat(self):
+        lounge = self.connect()
+        self.signs_in(self.asha, 'asha-id')
+        lounge.met.add('asha-id')
+        self.assertTrue(self.asha_app.get('/api/reminders').json()['private'])
+        self.assertFalse(self.ravi_app.get('/api/reminders').json()['private'])
+        for app in (self.asha_app, self.ravi_app):
+            self.assertEqual(app.post('/api/pings/test', json={}).status_code, 200)
+        with mock.patch.object(pings, 'CHANNEL', 'house-group'):
+            lounge.groups.add('house-group')
+            pings.send(self.service, datetime.now(IST) + timedelta(minutes=1))
+        self.assertEqual({text.split(':')[0]: lounge.rooms[key] for key, text in lounge.said.items()}, {'Asha': 'chat with asha-id', 'Ravi': 'house-group'})
+
+    def test_without_a_private_chat_nothing_goes_to_a_shared_room(self):
+        lounge = self.connect()
+        self.signs_in(self.asha, 'asha-id')  # but Asha has never opened meowGram
+        for app in (self.asha_app, self.ravi_app):
+            app.post('/api/pings/test', json={})
+        now = datetime.now(IST) + timedelta(minutes=1)
+        self.assertEqual(pings.send(self.service, now), 1)  # Ravi's does not wait for it
+        seen = lambda: self.asha_app.get('/api/reminders').json()['pings'][0]
+        self.assertEqual((seen()['state'], seen()['problem']), ('failed', 'no_chat'))
+        lounge.met.add('asha-id')
+        self.assertEqual(pings.send(self.service, now + timedelta(hours=1)), 0)  # meowGram asks not to try the same one again
+        self.assertEqual([t.split(':')[0] for t in lounge.said.values()], ['Ravi'])
+        self.paid()
+        self.minute(self.noon)  # the next one comes
+        self.assertEqual([r for r in lounge.rooms.values() if r], ['chat with asha-id'])
+
+    def test_the_bot_and_an_old_meowgram_are_told_apart_from_the_person(self):
+        lounge = self.connect()
+        self.signs_in(self.asha, 'asha-id')
+        now = datetime.now(IST) + timedelta(minutes=1)
+        for code, word, state, problem in ((403, 'forbidden', 'waiting', 'refused'), (400, 'invalid_body', 'failed', 'too_old'), (400, 'invalid_request', 'failed', 'not_accepted'), (403, '', 'waiting', 'refused')):
+            self.db.execute('DELETE FROM ledger.pings')
+            self.asha_app.post('/api/pings/test', json={})
+            lounge.answers, lounge.word, lounge.met = [(code, {})], word, {'asha-id'}
+            pings.send(self.service, now)
+            row = self.db.execute('SELECT state,problem FROM ledger.pings').fetchone()
+            self.assertEqual((row['state'], row['problem']), (state, problem), (code, word))
+        self.assertEqual(lounge.said, {})
+
     def test_what_goes_wrong_is_said(self):
         lounge = self.connect()
         self.assertEqual(self.asha_app.post('/api/pings/test', json={}).status_code, 200)

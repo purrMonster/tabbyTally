@@ -1,8 +1,9 @@
 """Short messages to meowGram: a payment has no bill, or a limit is passed.
 
-They go to the group named by MEOWGRAM_CHANNEL (meowGram 3.0.0 or newer, once a person has added the bot to it), or else to
-the lounge that everybody reads. A group's members can change, so either way a message says who and how many, never a shop,
-an amount or a limit's name."""
+Somebody who has signed in through the provider gets them in a private chat with the bot, which meowGram opens: both apps know
+a person by the provider's id. The others' go to the group named by MEOWGRAM_CHANNEL (once a person has added the bot to it),
+or else to the lounge that everybody reads. A private message never falls back to a shared room. Members can change, so
+everywhere a message says who and how many, never a shop, an amount or a limit's name."""
 import base64
 from datetime import datetime, timedelta
 import http.client
@@ -72,13 +73,27 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None  # the password goes to the address that was set, and nowhere else
 
 
+def said(error):
+    """The word meowGram gives with a refusal. Without one, or with something else, the number has to do."""
+    try:
+        return str(json.loads(error.read(10_000))['error'])
+    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError):
+        return ''
+
+
+def room(ping):
+    if ping['subject']:
+        return {'recipient': ping['subject']}
+    return {'channel_id': CHANNEL} if CHANNEL else {}
+
+
 def post(ping):
     """(None, 0) when it is there, else what went wrong and the seconds to wait. None seconds: do not try again."""
     local = URL.startswith(('http://127.0.0.1:', 'http://localhost:'))
     if not USER or not PASSWORD or ':' in USER or not (URL.startswith('https://') or local):
         return 'not_set_up', 3600
     key = base64.b64encode(f'{USER}:{PASSWORD}'.encode()).decode()
-    body = {'text_content': ping['text']} | ({'channel_id': CHANNEL} if CHANNEL else {})
+    body = {'text_content': ping['text']} | room(ping)
     request = urllib.request.Request(URL + '/api/messages', json.dumps(body).encode(), {
         'Content-Type': 'application/json', 'Authorization': 'Basic ' + key, 'Idempotency-Key': f"tabbytally-{ping['id']}"})
     later = min(30 * 2 ** ping['tries'], 1800)
@@ -90,6 +105,9 @@ def post(ping):
             if error.code in (429, 503):
                 asked = error.headers.get('Retry-After', '')
                 return 'busy', min(max(int(asked), 1), 3600) if asked.isascii() and asked.isdigit() else later
+            # Both are final for this message. The next one is tried again, so whoever opens meowGram later gets that.
+            if ping['subject'] and (why := {(403, 'recipient_unavailable'): 'no_chat', (400, 'invalid_body'): 'too_old'}.get((error.code, said(error)))):
+                return why, None
             if error.code in (401, 403):
                 return 'refused', later  # 403 with a group: the bot isn't in it (yet), which a person can fix
             return ('no_answer', later) if error.code >= 500 else ('not_accepted', None)
@@ -99,7 +117,8 @@ def post(ping):
 
 def send(db, now=None):
     now, sent = now or datetime.now(reading.LOCAL), 0
-    for ping in db.execute("SELECT id,text,tries,created_at FROM ledger.pings WHERE state='waiting' AND next_try<=%s ORDER BY created_at LIMIT 10", (now,)).fetchall():
+    for ping in db.execute("""SELECT g.id,g.text,g.tries,g.created_at,p.oidc_subject AS subject FROM ledger.pings g JOIN ledger.people p ON p.id=g.person_id
+            WHERE g.state='waiting' AND g.next_try<=%s ORDER BY g.created_at LIMIT 10""", (now,)).fetchall():
         problem, wait = post(ping)
         state = 'sent' if not problem else 'failed' if wait is None or now - ping['created_at'] > GIVE_UP else 'waiting'
         db.execute('UPDATE ledger.pings SET state=%s,problem=%s,tries=tries+1,next_try=%s,sent_at=%s WHERE id=%s',

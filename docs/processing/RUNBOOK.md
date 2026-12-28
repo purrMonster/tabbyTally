@@ -2606,3 +2606,34 @@ before the change. `ledger/tests/version.sh 0.8.1` passes. Not run here: the ful
 once the bot is in the group.
 
 **How to undo.** Leave `MEOWGRAM_CHANNEL` empty, or go back to 0.8.0: no migration came with this.
+
+## 52. Each person's messages in a private chat — 28 December 2026
+
+**What.** Version 0.9.0. A message about missing bills or a passed limit goes to a chat between that person and the bot. The send names the person
+by the id that the sign-in provider gives them (`recipient`), and meowGram 3.2.0 finds or opens the chat. The worker may now read that id.
+Settings, Reminders says whether yours are private.
+
+**Why.** The owner, 28 December 2026: one person's messages must not go to another, and the bot should make the chat.
+
+**Decisions.**
+- Both apps know a person by the provider's id, so nothing is typed in for each person. Somebody who only has a password here has no such id:
+  theirs still go to `MEOWGRAM_CHANNEL` or the lounge.
+- A private message never falls back to a shared room.
+- meowGram says not to repeat a message refused with `recipient_unavailable` (they never opened meowGram, or left the chat). It is marked as not
+  sent, with the reason, and does not hold up the others. The next message is tried as usual, so whoever opens meowGram later gets that one.
+  A passed limit is told once, so one refused is only on the Reminders page.
+- An older meowGram answers `invalid_body`. That is final for the message too, and Settings names the version it needs.
+- The text stays as it was: a name, a count and a link.
+
+**Evidence.** 28 December 2026, on a Mac with Docker. `test.sh`, `test.sh older` and `test.sh pictures` pass; three tests are new. This image against a
+real server built from meowGram pull request 82 (382bab3), with LLDAP, LDAPS and Traefik on throwaway data: two people got their own chats, the same
+key made no second message, and somebody who never opened meowGram or had left the chat got nothing. A wrong password and a bot outside the group were
+refused. meowGram 3.1.0 refused with `invalid_body` and stored nothing. 0.8.0 to 0.9.0 and back left the data identical.
+
+**Not checked.** Real accounts: that the provider gives both apps the same id for a person. Authelia does unless a client sets a sector identifier.
+
+**Where we stopped / next step, by the owner:** meowGram 3.2.0 first, then merge this and tag `v0.9.0`, then the two pins in the fleet. The fleet runs
+this app with passwords only, so nobody there has the provider's id yet: without a sign-in through Authelia (`OIDC_ISSUER`, a client in Authelia, and
+`people oidc` for each person) their messages would still go to the shared room.
+
+**How to undo.** Start 0.8.0 or 0.8.1 again on the same database. Messages then go to the shared room again, so switch them off first.
