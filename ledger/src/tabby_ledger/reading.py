@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 from tabby_processing import normalize, templates, validation
 
-VERSION = 'reading-v3+' + templates.VERSION
+VERSION = 'reading-v4+' + templates.VERSION
 LOCAL = ZoneInfo('Asia/Kolkata')
 PRODUCTS = {'account': 'account', 'Credit Card': 'card', 'Card': 'card', 'Loan account': 'loan'}
 BANK_NAMES = (('hdfc', 'HDFC Bank'), ('icici', 'ICICI Bank'), ('axis', 'Axis Bank'), ('sbicard', 'SBI Card'),
@@ -46,16 +46,47 @@ def local(moment):
 def payee_name(text):
     """The part of the bank's wording a person would recognise."""
     text = re.sub(r'\s+', ' ', text or '').strip(' .-')
+    text = re.sub(r'(?<=\S)\s*\(VPA: [^)]*\)$', '', text)
     if match := re.fullmatch(r'(\S+@\S+)\s+\((.+)\)', text) or re.fullmatch(r'(\S+@\S+) (\S.*)', text):
         text = match[2]
     text = re.sub(r'^UPI-(?:\d+-)?', '', text, flags=re.I)
     return re.sub(r'^(?:RAZ|PYU|RSP|PAY|CAS|PTM|BIL)\*\s*', '', text, flags=re.I).strip()[:200]
 
 
+def person(text):
+    """A person's full name as letters only, to compare how two banks write it. Empty for one word, which is too little to know anybody by."""
+    words = re.sub(r'[^A-Z]+', ' ', re.sub(r'^\s*(?:(?:MR|MRS|MS|MISS|DR|SHRI|SMT)\b[./\s]*)+', '', payee_name(text).upper())).split()
+    return ' '.join(words) if len(words) > 1 and len(''.join(words)) >= 8 else ''
+
+
+def hidden(text):
+    """The UPI address in the bank's wording if the bank put stars over most of it."""
+    match = re.search(r'[\w.+-]*\*[\w.*+-]*@[A-Za-z][\w.-]*', text or '')
+    return match and match[0].lower()
+
+
+def tells(address):
+    """Whether what is left of a hidden address still belongs to one payee. Payment services end the addresses of all their shops alike,
+    so that netflix.payu and blinkit.payu are both ********payu. The end of a phone number or of a printed QR code is different for each."""
+    tail, _, handle = address.rpartition('*')[2].partition('@')
+    return len(tail) >= 4 and (bool(re.search('[0-9]', tail)) or handle.startswith(('pty', 'paytm')) and tail != 'aytm')
+
+
+def masks(address):
+    """How a bank that hides addresses would write this one, if that still tells who it is."""
+    name, _, handle = address.lower().partition('@')
+    masked = '*' * (len(name) - 4) + name[-4:] + '@' + handle
+    return ['mask:' + masked] if len(name) > 4 and '*' not in name and tells(masked) else []
+
+
 def payee_keys(text):
     """Ways to recognise the same payee again. The UPI address is the surest, so it comes first."""
     keys = []
-    if match := re.search(r'[\w.+-]+@[A-Za-z][\w.-]*', text or ''):
+    if address := hidden(text):
+        # With its stars, because their number is part of what is known.
+        if tells(address):
+            keys.append('mask:' + address)
+    elif match := re.search(r'[\w.+-]+@[A-Za-z][\w.-]*', text or ''):
         keys.append('upi:' + match[0].lower())
     name = payee_name(text)
     if name and '@' not in name:

@@ -7,7 +7,7 @@ from tabby_processing import normalize
 # categories, if they have one that fits. `word` tells two services of one company apart.
 SHOPS = (
     # name, kind, domains, word
-    ('Swiggy Instamart', 'groceries', ('swiggy.in', 'swiggy.com'), r'\binstamart\b'),
+    ('Swiggy Instamart', 'groceries', ('instamart.in', 'swiggy.in', 'swiggy.com'), r'\binstamart\b'),
     ('Swiggy', 'eating', ('swiggy.in', 'swiggy.com'), None),
     ('Zomato', 'eating', ('zomato.com',), None),
     ('District', 'eating', ('district.in',), r'\b(?:dining|restaurant|table)\b'),
@@ -146,12 +146,22 @@ def names(shop, payee):
 
 # How banks write these shops. Stricter than `names`, because here there is no email that agrees: COLABA is not Ola.
 # District is left out: its name is an ordinary word, and does not say whether it was a meal or a ticket.
-SAID = (('Swiggy Instamart', r'\bSWIGGY ?INSTAMART|\bINSTAMART'), ('Swiggy', r'\bSWIGGY(?! ?INSTAMART)|\bBUNDL\b'), ('Zomato', r'\bZOMATO'), ('Blinkit', r'\bBLINKIT|\bGROFERS'),
+# Swiggy's food payments say FOOD or nothing. The ones that say E COM are Instamart orders, checked against six months of statements.
+QUICK = r'SWIGGY(?: PVT LTD)? ?(?:INSTA ?MART|E ?COM\b|GROCE)'
+SAID = (('Swiggy Instamart', rf'\b{QUICK}|\bINSTAMART'), ('Swiggy', rf'\b(?!{QUICK})SWIGGY(?! ADD MONEY)|\bBUNDL\b'), ('Zomato', r'\bZOMATO'), ('Blinkit', r'\bBLINKIT|\bGROFERS'),
         ('Zepto', r'\bZEPTO'), ('BigBasket', r'\bBIG ?BASKET'), ('Uber', r'\bUBER(?: ?INDIA)?\b'), ('Ola', r'\bOLA ?CABS\b|^OLA$'), ('Rapido', r'\bRAPIDO\b'),
         ('Amazon', r'\bAMAZON'), ('Flipkart', r'\bFLIPKART'), ('Myntra', r'\bMYNTRA'), ('Nykaa', r'\bNYKAA'), ('AJIO', r'\bAJIO\b'), ('IKEA', r'\bIKEA\b'), ('Croma', r'\bCROMA\b'),
         ('Tata 1mg', r'\b(?:TATA ?)?1MG\b'), ('Apollo', r'\bAPOLLO ?(?:PHARMAC|247)'), ('PharmEasy', r'\bPHARMEASY'), ('Supertails', r'\bSUPERTAILS'),
         ('BookMyShow', r'\bBOOK ?MY ?SHOW'), ('MakeMyTrip', r'\bMAKE ?MY ?TRIP'), ('Cleartrip', r'\bCLEARTRIP'), ('IRCTC', r'\bIRCTC'), ('Booking.com', r'\bBOOKING ?COM\b'),
         ('Airbnb', r'\bAIRBNB'))
+
+
+# Money put into funds or shares is still the person's own. The clearing houses take it for every broker and fund.
+INVESTED = re.compile(r'\b(?:INDIAN CLEARING CORP\w*|NSE CLEARING|NSCCL|ICCL|MUTUAL FUNDS?|ZERODHA|GROWW|UPSTOX|KUVERA|BSE STAR ?MF)\b')
+
+
+def invested(payee):
+    return bool(INVESTED.search(re.sub(r'[^A-Z0-9]+', ' ', re.sub(r'@\S+', ' ', payee or '').upper())))
 
 
 def said_by_bank(payee):

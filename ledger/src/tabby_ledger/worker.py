@@ -5,7 +5,7 @@ import sys
 from psycopg.types.json import Jsonb
 from tabby_processing import normalize
 
-from . import books, invoices, matching, pings, reading, senders, shops
+from . import books, corrections, invoices, matching, pings, reading, senders, shops
 from .database import record
 
 LOCK = 734302
@@ -45,7 +45,8 @@ def file_email(db, email):
             shop = shops.listed(sender)
             if told and (shop or reading.bank_of(sender) is None and not shops.under(sender, 'bank.in')):
                 db.execute("""INSERT INTO ledger.receipts AS r (email_id,person_id,shop,kind,amounts,arrived,due) VALUES (%s,%s,%s,%s,%s,%s,%s)
-                    ON CONFLICT (email_id) DO UPDATE SET due=r.due OR excluded.due""",
+                    ON CONFLICT (email_id) DO UPDATE SET due=r.due OR excluded.due,
+                    shop=CASE WHEN r.entry_id IS NULL THEN excluded.shop ELSE r.shop END,kind=CASE WHEN r.entry_id IS NULL THEN excluded.kind ELSE r.kind END""",
                            (email['id'], person, *told, email['message_date'] or email['internal_date'], bool(shops.DUE.search(normalize.normalize(email, 200_000).text))))
             if shop:
                 # A shop never moves money by itself, so its emails raise no questions.
@@ -109,12 +110,14 @@ def catch_up(db):
         AND reason='account_not_known' AND suggestion->>'last4' ~ '^[0-9]{4}$' RETURNING email_id""").fetchall()
     # Emails from shops, and from senders a person allowed, that were read before receipts, or bills to pay later, were understood.
     rows += db.execute("""DELETE FROM ledger.email_results r USING imap_receiver.emails e WHERE e.id=r.email_id AND r.decided_by='rules'
-        AND r.result IN ('needs_look','set_aside','heads_up') AND r.rules_version<>%s AND r.rules_version ~ '^reading-v[12][+]'
+        AND r.result IN ('needs_look','set_aside','heads_up') AND r.rules_version<>%s AND r.rules_version ~ '^reading-v[1-3][+]'
         AND NOT EXISTS (SELECT 1 FROM unnest(%s::text[]) AS bank WHERE split_part(lower(e.from_addresses->0->>'address'),'@',2)=bank
          OR split_part(lower(e.from_addresses->0->>'address'),'@',2) LIKE '%%.'||bank) RETURNING r.email_id""",
                        (reading.VERSION, [domain for domain, _ in senders.BANKS])).fetchall()
     if rows:
         log('older_emails_read_again', count=len(rows))
+    if found := corrections.run(db):
+        log('payments_corrected', **found)
 
 
 def loop(connect, stop, interval=2):

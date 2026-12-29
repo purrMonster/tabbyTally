@@ -2664,3 +2664,32 @@ and sends it again.
 **Where we stopped / next step, by the owner:** merge, tag `v0.9.1`, then the pin in the fleet.
 
 **How to undo.** Start 0.9.0 again on the same database.
+
+## 54. Corrections, and a list the owner already keeps — 29 December 2026
+
+**What.** Version 0.10.0, the first two of four changes the owner asked for after comparing the app with a ledger made from statements.
+
+**Done when:** a month of the owner's real emails, read again by this version, shows no name that came from a shared hidden address, no card bill, own transfer or
+fund purchase as spending, and the owner's list sorts payments without changing anything they chose.
+
+**Decisions.**
+- A hidden address counts only if what is left of it tells one shop: a digit in the last four letters, or a handle that belongs to one shop's own QR
+  code. This was compared with statements that show the full address. `payu`, `.rzp`, `e.cf` and the like are shared by many shops.
+- Wrong names are taken back, but only where the app gave them. A choice by the person stays, except one made by confirming a whole list at once,
+  because that confirmed the wrong name's group and not the payment.
+- A card bill is matched to the bank payment by the same amount within four days, only if one fits, and not for a round amount unless the payee is a
+  card payment service.
+- The person's own name comes from how banks address them, in at least two emails. It needs two words, so a common first name is not enough.
+- A payment that seems to be there twice is only asked about. Two equal payments in a day do happen.
+- A list is matched to the categories the person has, by name or by the same words that sort notes. The app's own name stays. The file is not stored.
+- One address under two payees of the list tells neither.
+
+**Evidence.** 29 December 2026, on a Mac with Docker. `test.sh`, `test.sh older`, `test.sh pictures` and `test.sh image` pass; 18 tests are new. The owner's own
+December emails and list were read by this version in a throwaway container without a network. Nothing from them is in this repository.
+
+**Not checked.** The upgrade of the real database, and going back to 0.9.1 from this version.
+
+**Where we stopped / next step, by the owner:** merge 0.9.1 and this, tag, then the pin in the fleet. Then bring in the list in Settings, Categories.
+Next here: reading statements, which needs a migration and so gets a release of its own.
+
+**How to undo.** Start 0.9.1 again on the same database. A list that was brought in stays; its categories and payees can be changed or removed by hand.

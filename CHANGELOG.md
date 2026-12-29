@@ -4,6 +4,19 @@ Releases of tabbyTally. Each one is an image, `ghcr.io/purrmonster/tabbytally:<v
 `.github/workflows/release.yml` from a `v<version>` tag, with a Compose file that starts it. The reasons behind every
 change are in the [runbook](docs/processing/RUNBOOK.md).
 
+## [0.10.0] - unreleased
+
+- **Two shops behind one hidden address are no longer taken for one.** Card alerts hide most of a UPI address, and payment services give many shops
+  the same ending. Names the app gave that way are taken back, and those payments go to To sort. What somebody chose stays.
+- **Swiggy Instamart is groceries, not eating out**, also when the bank writes "SWIGGY E COM".
+- **Paying a card bill, moving money to yourself, and putting money into funds are not spending.** There is a new category, Investments, for the last.
+- **Today asks when one payment seems to be there twice**, once from the bank and once added by hand. Joining them keeps the bank's reference and your
+  name, category and note, and can be undone.
+- **Bring in a list you already keep**, under Settings, Categories: payees and categories from a JSON file. You see the list first and change it, and
+  nothing you chose in the app is replaced. The file is not stored.
+
+There is no migration, so 0.9.x can still start on the same database.
+
 ## [0.9.1] - unreleased
 
 - **A message to meowGram that fails is tried three more times and then stops.** Settings, Reminders says why, with a button to send it again. Before, the

@@ -53,10 +53,10 @@ export function ShowEmail({ id, label = 'Show the email' }: { id: string; label?
 const ACTIONS: Record<string, string> = { entry_added: 'Added', entry_changed: 'Changed', entry_removed: 'Removed', entry_put_back: 'Put back',
   entry_matched: 'Matched to an email', entry_paired: 'Matched as a transfer', entry_sorted: 'Sorted', match_refused: 'Match taken off', invoice_linked: 'Linked to an invoice',
   entry_split: 'Split', entry_unsplit: 'Split taken off', entry_pays_back: 'Linked as paying back', not_paid_back: 'No longer paying back',
-  bill_added: 'Bill added', bill_removed: 'Bill removed', no_bill: 'Marked as having no bill' }
+  bill_added: 'Bill added', bill_removed: 'Bill removed', entry_corrected: 'Corrected', entry_joined: 'Joined with the one added by hand', not_double: 'Kept as a payment of its own', no_bill: 'Marked as having no bill' }
 function said(detail: Record<string, unknown>) {
   const change = (name: string) => { const pair = detail[name]; return Array.isArray(pair) && `${name} from “${pair[0] || 'empty'}” to “${pair[1] || 'empty'}”` }
-  return [detail.by_note === true && 'from your note', typeof detail.shop === 'string' && detail.shop, typeof detail.other === 'string' && detail.other, typeof detail.file === 'string' && detail.file, detail.others !== null && typeof detail.others === 'object' && `with ${Object.keys(detail.others).join(', ')}`, change('category'), typeof detail.payee === 'string' && `name to “${detail.payee}”`, change('note'), detail.remembered === true && 'remembered for next time',
+  return [detail.by_note === true && 'from your note', detail.own === 'account' && 'paid to yourself', detail.own === 'investment' && 'put into funds or shares', typeof detail.was === 'string' && `it was called “${detail.was}” by mistake`, typeof detail.shop === 'string' && detail.shop, typeof detail.other === 'string' && detail.other, typeof detail.file === 'string' && detail.file, detail.others !== null && typeof detail.others === 'object' && `with ${Object.keys(detail.others).join(', ')}`, change('category'), typeof detail.payee === 'string' && `name to “${detail.payee}”`, change('note'), detail.remembered === true && 'remembered for next time',
     typeof detail.reason === 'string' && detail.reason].filter(Boolean).join(', ')
 }
 
@@ -68,7 +68,7 @@ export function EntrySheet({ id, lists, next, left, onClose, onChange }: { id: s
 }
 
 function EntryForm({ detail, lists, next, sorting, onClose, onChange }: { detail: Detail; lists: Lists; next?: () => void; sorting?: boolean; onClose: () => void; onChange: () => void }) {
-  const { entry, lines, proof, move, history } = detail
+  const { entry, hidden, lines, proof, move, history } = detail
   const [payee, setPayee] = useState(entry.payee)
   const [category, setCategory] = useState(entry.category_id ?? '')
   const [note, setNote] = useState(entry.note)
@@ -97,6 +97,7 @@ function EntryForm({ detail, lists, next, sorting, onClose, onChange }: { detail
         <textarea id={fid} aria-describedby={hint} rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
       <label className="check"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
         <span>Use this name and category for this payee from now on, and for earlier payments still to sort</span></label>
+      {hidden && <p className="quiet">The bank hides who this was, and many shops share what is left of the address. The app cannot recognise the next payment by it, only this one is saved.</p>}
       <Problem>{error}</Problem>
       <div className="actions"><button className="main" disabled={busy}>{next ? 'Save and go to the next' : 'Save changes'}</button>{next && <button type="button" disabled={busy} onClick={next}>Skip</button>}</div>
     </form>}
@@ -136,6 +137,15 @@ const accountFor = (s: Suggestion | null, lists: Lists) => {
 }
 const decimal = (minor: number) => (minor / 100).toFixed(2)
 const now = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+
+/** Two entries that look like one payment. Which is which is for the person to say. */
+export function DoubleCard({ pair, onOpen, onDone }: { pair: { keep: Entry; drop: Entry }; onOpen: (id: string) => void; onDone: () => void }) {
+  const { busy, error, run } = useAction()
+  const answer = (what: string) => run(async () => { await call('doubles/' + what, { keep: pair.keep.id, drop: pair.drop.id }); onDone() })
+  return <li className="ask"><h3>Is this the same payment twice?</h3><ul className="plainlist">{([[pair.keep, 'From the bank'], [pair.drop, 'Added by hand']] as const).map(([e, from]) => <li key={e.id}>
+    <span><button type="button" className="plain" onClick={() => onOpen(e.id)}>{e.payee}</button><small>{from}, {day(e.happened_on)}, {e.account}</small></span><span className={tone(e)}>{amountOf(e)}</span></li>)}</ul>
+    <Problem>{error}</Problem><div className="actions"><button disabled={busy} onClick={() => answer('same')}>Yes, keep one</button><button disabled={busy} onClick={() => answer('different')}>No, two payments</button></div></li>
+}
 
 export function PaymentSheet({ question, lists, onClose, onDone }: { question?: Question; lists: Lists; onClose: () => void; onDone: () => void }) {
   const s = question?.suggestion ?? null

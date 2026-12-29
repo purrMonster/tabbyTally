@@ -241,7 +241,8 @@ curl -H "Authorization: Bearer KEY" https://tabbytally.example.home.arpa/api/bri
 3. It reads the text with exact templates. No language model is used. Anything it does not know, but which looks like a payment, becomes a question with a first guess filled in.
 4. It writes one entry whose lines add up to zero. A second email about the same payment is attached to the first entry. Equal amounts alone never join two payments: the bank reference, or the time to the second, has to match.
 
-5. Once a person's mail has been read, payments are compared with order and receipt emails by amount and time (`matching.py`). One email and one payment must fit each other and nothing else; then the payment gets the shop's name and category. When the bank names the shop, the email may come up to 3 hours before or 3 days after. When it names somebody else, such as a driver, 20 minutes before to an hour after. The same amount leaving one own account and reaching another, with the same reference or within 10 minutes, is a transfer. Every match can be taken off. What is left is sorted by the person's note, if it names one of their categories or says what it was for (`words.py`); the payee is then remembered. After that by its name: the category the person remembered for that payee, or, 3 hours after the payment, the one that fits a well-known shop the bank names. Everybody starts with one category for each kind of shop (`people.py`). Everything else stays in To sort, and so does what a person puts back there. The page Categories from your payments (`starting.py`) proposes categories for what is there, and writes only when the person applies it.
+5. Once a person's mail has been read, payments are compared with order and receipt emails by amount and time (`matching.py`). One email and one payment must fit each other and nothing else; then the payment gets the shop's name and category. When the bank names the shop, the email may come up to 3 hours before or 3 days after. When it names somebody else, such as a driver, 20 minutes before to an hour after. The same amount leaving one own account and reaching another, with the same reference or within 10 minutes, is a transfer. Every match can be taken off. What is left is sorted by the person's note, if it names one of their categories or says what it was for (`words.py`); the payee is then remembered. After that by its name: the category the person remembered for that payee, or, 3 hours after the payment, the one that fits a well-known shop the bank names. Everybody starts with one category for each kind of shop (`people.py`). Everything else stays in To sort, and so does what a person puts back there. The page Categories from your payments (`starting.py`) proposes categories for what is there, and writes only when the person applies it. A list the person keeps elsewhere can be brought in the same way (`saved_list.py`).
+   Card bills, transfers to an account in the person's own name and money put into funds go to categories that are not spending. `corrections.py` takes back names that an earlier version gave by mistake, and `doubles.py` asks about a payment that was also added by hand.
 6. PDFs from listed senders are read after the emails and before the matching (`invoices.py`). Each is read by a separate program with little memory, 12 seconds, 10 pages and no access to the database settings (`pdftext.py`). No password is tried. A bank's PDFs and those of unconfirmed senders are not opened. A bill with a due date may be paid up to 25 days later. The Invoices page lists what was found, and the file is always sent as a download to its owner only.
 
 Each email is one transaction, so a crash loses nothing and repeats nothing.
@@ -263,6 +264,17 @@ The templates are in `processing/src/tabby_processing/templates.py`. New ones ne
 - Each person sees only their own accounts, entries, emails and settings, and the categories of the groups they are in.
 - Reader, worker and web app have separate logins with only the rights they need. The web app cannot read a saved mailbox password; only the reader has the key.
 - Changes are kept in a history where every line carries the fingerprint of the one before it, so later tampering shows.
+
+## Bring in a list you keep
+
+Settings, Categories, Bring in a list I already keep. The file is JSON, in the same form as for `import`, or only this:
+
+```json
+{"categories": [{"name": "Small things", "kind": "spending"}],
+ "payees": [{"name": "Corner Cafe", "category": "Small things", "seen_as": ["corner.cafe@okbank"]}]}
+```
+
+`kind` is `spending`, `income` or `move`. `seen_as` is optional: how a bank writes this payee. Accounts in the file are left out.
 
 ## Compare with a statement
 

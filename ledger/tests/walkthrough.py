@@ -273,6 +273,27 @@ def set_up():
             phone.look('with-starting-categories')
             page.get_by_role('button', name='Apply and sort 4 payments').click()
             expect(page.get_by_text('1 new category, 8 unused removed')).to_be_visible()
+            # A payment written down by hand before the bank's email came, and a list kept somewhere else.
+            subprocess.run(['psql', '-v', 'ON_ERROR_STOP=1', '-c', """WITH a AS (SELECT id,person_id FROM ledger.accounts WHERE name='Bank'),
+                e AS (INSERT INTO ledger.entries(person_id,happened_on,kind,payee_text,note,source) SELECT person_id,current_date,'purchase',t,'',s FROM a,
+                 (VALUES ('****payu@okbank','email'),('Lamp shop','person')) v(t,s) RETURNING id,person_id)
+                INSERT INTO ledger.postings(entry_id,person_id,account_id,category_id,paise) SELECT e.id,e.person_id,a.id,NULL,-199900 FROM e,a
+                 UNION ALL SELECT e.id,e.person_id,NULL,(SELECT id FROM ledger.categories WHERE name='To sort'),199900 FROM e"""], check=True, capture_output=True)
+            page.goto(SITE + '/#/today')
+            page.reload()
+            expect(page.get_by_text('Is this the same payment twice?')).to_be_visible()
+            phone.look('same-payment')
+            page.get_by_role('button', name='Yes, keep one').click()
+            expect(page.get_by_text('Is this the same payment twice?')).to_have_count(0)
+            page.goto(SITE + '/#/starting/list')
+            phone.look('list')
+            page.get_by_label('The file').set_input_files(files=[dict(name='list.json', mimeType='application/json', buffer=json.dumps(dict(categories=[dict(name='Small things')], payees=[
+                dict(name='A friend', category='Small things'), dict(name='Corner Bakery', category='Dining out'), dict(name='Night Cafe', category='Dining out'), dict(name='No category')])).encode())])
+            expect(page.get_by_role('heading', name='Categories of your list')).to_be_visible()
+            phone.look('list-read')
+            page.get_by_role('button', name='and sort 1 payment', exact=False).click()
+            expect(page.get_by_role('heading', name='Your list is in')).to_be_visible()
+            phone.look('list-done')
             tour.faults += phone.faults
         except Exception as error:
             page.screenshot(path=PICTURES / 'set-up-stopped.png')

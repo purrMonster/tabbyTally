@@ -76,7 +76,7 @@ def provision(db, worker_password_file, web_password_file):
         db.execute(f'GRANT INSERT ON ledger.payees TO {WORKER}')
         # A note by the person also says where later payments to that payee go.
         db.execute(f'GRANT UPDATE(category_id) ON ledger.payees TO {WORKER}')
-        db.execute(f'GRANT INSERT ON ledger.payee_keys TO {WORKER}')
+        db.execute(f'GRANT INSERT,DELETE ON ledger.payee_keys TO {WORKER}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE ON ledger.receipts,ledger.own_moves TO {WORKER}')
         db.execute(f'GRANT EXECUTE ON FUNCTION ledger.mail_coming(uuid) TO {WORKER}')
         db.execute(f'GRANT SELECT(email_id,content_type,filename) ON imap_receiver.attachments TO {WORKER}')
@@ -88,7 +88,7 @@ def provision(db, worker_password_file, web_password_file):
         db.execute(f'GRANT SELECT,INSERT,UPDATE ON ledger.asks,ledger.pings TO {WORKER}')
         db.execute(f'GRANT SELECT,INSERT ON ledger.limit_pings TO {WORKER}')
         # Only to leave alone what a person has put back.
-        db.execute(f'GRANT SELECT(person_id,action,target,detail) ON ledger.audit TO {WORKER}')
+        db.execute(f'GRANT SELECT(id,person_id,action,target,detail) ON ledger.audit TO {WORKER}')
         policy(db, 'ledger.audit', WORKER)
         for table in OWNED:
             if table not in ('mailroom.unlisted_senders', 'ledger.audit'):

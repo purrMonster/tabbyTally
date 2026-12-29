@@ -4,9 +4,12 @@ What is left is sorted by its name, if the person has chosen a category for it o
 A wrong match is worse than a missing one, so both sides must fit each other and nothing else."""
 from datetime import timedelta
 import re
+import time
 from uuid import UUID
 
-from . import books, reading, shops
+from tabby_processing import normalize
+
+from . import books, reading, senders, shops
 from .database import record
 from .words import PLACES, noted
 
@@ -19,6 +22,8 @@ UNNAMED = timedelta(minutes=-20), timedelta(minutes=60)
 BILL = timedelta(days=25)
 SETTLED = timedelta(hours=3)
 MOVE = timedelta(minutes=10)
+GREETING = re.compile(r'\bDear[ \t]+(?:M(?:r|s|rs)\.?[ \t]*/[ \t]*M(?:r|s|rs)\.?[ \t]+)?([^\W\d_][^\n,!:\d]{4,60}?)[ \t]*(?:[,!:\n]|Greetings|$)', re.I)
+PAYS_CARD = re.compile(r'\bcred\b|dreamplug|credit ?card|\bcc\b|card ?(?:bill|payment)|\b(?:axis|icici|hdfc|sbi|yes|indusind|federal) ?(?:bank|cards?)\b', re.I)
 
 # The time of a payment is the bank's own, or that of the first alert when it came the same day.
 PAYMENTS = """SELECT e.id,e.kind,e.note,e.happened_on,e.payee_id,e.payee_text,e.reference,p.name AS payee,a.id AS account_id,a.kind AS account_kind,l.paise,
@@ -136,8 +141,11 @@ def sort_later(db, person_id, payments):
 
 def put_back(db, person_id, entry_ids):
     """Those a person put back in To sort. They stay there."""
-    return {UUID(r['target']) for r in db.execute("""SELECT DISTINCT target FROM ledger.audit WHERE person_id=%s AND target=ANY(%s)
-        AND (action='match_refused' OR action='entry_changed' AND jsonb_exists(detail,'category'))""", (person_id, [str(i) for i in entry_ids])).fetchall()}
+    # Not if the app corrected its own mistake later, because then the choice was about the wrong name.
+    return {UUID(r['target']) for r in db.execute("""SELECT target FROM ledger.audit WHERE person_id=%s AND target=ANY(%s)
+        AND (action IN ('match_refused','entry_corrected') OR action='entry_changed' AND jsonb_exists(detail,'category'))
+        GROUP BY target HAVING max(id) FILTER (WHERE action<>'entry_corrected')>coalesce(max(id) FILTER (WHERE action='entry_corrected'),0)""",
+                                                 (person_id, [str(i) for i in entry_ids])).fetchall()}
 
 
 def by_note(db, person_id, note):
@@ -178,7 +186,7 @@ def sort_named(db, person_id, payments, now):
     # The bank's full wording has the UPI address too, which is the surest way to know a payee again.
     said = {r['entry_id']: r['payee'] for r in db.execute("""SELECT DISTINCT ON (entry_id) entry_id,facts->>'payee' AS payee FROM ledger.evidence
         WHERE person_id=%s AND entry_id=ANY(%s) ORDER BY entry_id,facts->>'payee' DESC""", (person_id, list(waiting))).fetchall()}
-    count = 0
+    count, names = 0, None
     # Notes first, from the newest payment, so that what they teach also sorts the other payments to that payee.
     for p in sorted((p for p in waiting.values() if p['note'] and p['paise'] < 0 and p['kind'] in ('purchase', 'transfer')), key=lambda p: p['happened_on'], reverse=True):
         if category := by_note(db, person_id, p['note']):
@@ -192,8 +200,15 @@ def sort_named(db, person_id, payments, now):
     for p in waiting.values():
         text = said.get(p['id']) or p['payee_text']
         payee = db.execute('SELECT id,category_id FROM ledger.payees WHERE id=%s', (p['payee_id'],)).fetchone() if p['payee_id'] else books.find_payee(db, person_id, text)
-        payee_id, shop = payee and payee['id'], None
+        payee_id, shop, own = payee and payee['id'], None, None
         category = books.other_side(db, person_id, p['kind'], 'credit' if p['paise'] > 0 else 'debit', payee)
+        if category['to_sort'] and not p['shared'] and not p['explained'] and p['kind'] in ('purchase', 'transfer', 'money_in'):
+            if names is None:
+                names = own_names(db, person_id)
+            if reading.person(text) in names:
+                category, own = books.category(db, books.MOVES), 'account'
+            elif p['paise'] < 0 and shops.invested(text) and (found := books.investments(db, person_id)):
+                category, own = found, 'investment'
         if category['to_sort']:
             # Its own email knows better, such as groceries from Swiggy, so that gets its time first.
             settled = now - p['at'] >= SETTLED if p['at'] else p['happened_on'] < reading.local(now).date()
@@ -209,9 +224,55 @@ def sort_named(db, person_id, payments, now):
         if payee_id != p['payee_id']:
             db.execute('UPDATE ledger.entries SET payee_id=%s WHERE id=%s', (payee_id, p['id']))
         move_to(db, person_id, p['id'], category['id'])
-        record(db, person_id, 'rules', 'entry_sorted', p['id'], category=[p['category'], category['name']], **(dict(shop=shop[0]) if shop else {}))
+        record(db, person_id, 'rules', 'entry_sorted', p['id'], category=[p['category'], category['name']], **(dict(shop=shop[0]) if shop else {}), **(dict(own=own) if own else {}))
         count += 1
     return count
+
+
+NAMES = {}  # person: (when, names), so that the same letters are not opened every minute
+
+
+def own_names(db, person_id):
+    """What the person's banks call them, from how their emails begin. In two emails at least, so that one odd letter teaches nothing."""
+    when, found = NAMES.get(person_id, (None, frozenset()))
+    if when is None or time.monotonic() - when > 6 * 3600:
+        seen = {}
+        for row in db.execute("""SELECT e.id,e.subject,e.text_body,e.html_body,e.capture_status FROM imap_receiver.emails e JOIN mailroom.mailboxes m ON m.mailbox_id=e.mailbox_id
+                JOIN ledger.email_results r ON r.email_id=e.id WHERE m.person_id=%s AND r.result<>'suspicious'
+                AND EXISTS (SELECT 1 FROM unnest(%s::text[]) AS bank WHERE split_part(lower(e.from_addresses->0->>'address'),'@',2)=bank
+                 OR split_part(lower(e.from_addresses->0->>'address'),'@',2) LIKE '%%.'||bank)
+                AND left(coalesce(e.text_body,e.html_body),200000) ~* '\\mdear\\M(?!\\s*(customer|card|sir|valued))' ORDER BY e.internal_date DESC NULLS LAST LIMIT 40""",
+                               (person_id, [domain for domain, _ in senders.BANKS])).fetchall():
+            if (match := GREETING.search(normalize.normalize(row).text)) and (name := reading.person(match[1])):
+                seen.setdefault(name, set()).add(row['id'])
+        found = frozenset(name for name, emails in seen.items() if len(emails) > 1)
+        NAMES[person_id] = time.monotonic(), found
+    return found
+
+
+def match_bills(db, person_id, payments):
+    """The payment behind a card bill. The card says when it arrived, which can be days after it left, and often through a service with another name."""
+    refused = {(r['out_id'], r['in_id']) for r in db.execute('SELECT out_id,in_id FROM ledger.own_moves WHERE person_id=%s AND refused', (person_id,)).fetchall()}
+    free = [p for p in payments if not p['explained'] and not p['paired'] and not p['shared']]
+    pairs = [(out, into) for into in free if into['kind'] == 'card_payment' and into['paise'] > 0 for out in free
+             if out['paise'] == -into['paise'] and out['account_kind'] == 'bank' and out['kind'] in ('transfer', 'purchase', 'card_payment')
+             and (out['to_sort'] or out['category'] == books.MOVES) and timedelta(days=-1) <= into['happened_on'] - out['happened_on'] <= timedelta(days=4)
+             # A round amount may be a coincidence, unless the bank's words speak of a card.
+             and (into['paise'] % 10000 or PAYS_CARD.search(f"{out['payee_text']} {out['payee'] or ''}")) and (out['id'], into['id']) not in refused]
+    moves, count = books.category(db, books.MOVES), 0
+    for out, into in pairs:
+        if sum(o['id'] == out['id'] or i['id'] == into['id'] for o, i in pairs) == 1:
+            pair(db, person_id, out, into, moves)
+            count += 1
+    return count
+
+
+def pair(db, person_id, out, into, moves):
+    db.execute('INSERT INTO ledger.own_moves(out_id,in_id,person_id) VALUES (%s,%s,%s)', (out['id'], into['id'], person_id))
+    for p, other in ((out, into), (into, out)):
+        if p['to_sort']:
+            move_to(db, person_id, p['id'], moves['id'])
+            record(db, person_id, 'rules', 'entry_paired', p['id'], other=str(other['id']), category=[p['category'], moves['name']])
 
 
 def match_moves(db, person_id, payments):
@@ -231,11 +292,7 @@ def match_moves(db, person_id, payments):
     for out, into in pairs:
         if sum(o['id'] == out['id'] or i['id'] == into['id'] for o, i in pairs) != 1 or not (out['to_sort'] or into['to_sort']):
             continue
-        db.execute('INSERT INTO ledger.own_moves(out_id,in_id,person_id) VALUES (%s,%s,%s)', (out['id'], into['id'], person_id))
-        for p, other in ((out, into), (into, out)):
-            if p['to_sort']:
-                move_to(db, person_id, p['id'], moves['id'])
-                record(db, person_id, 'rules', 'entry_paired', p['id'], other=str(other['id']), category=[p['category'], moves['name']])
+        pair(db, person_id, out, into, moves)
         count += 1
     return count
 
@@ -256,7 +313,7 @@ def run(db, now=None):
                 continue
             since = first['day'].date() - timedelta(days=5)
             read = lambda: db.execute(PAYMENTS, (person['id'], since)).fetchall()
-            counts['moves'] += match_moves(db, person['id'], read())
+            counts['moves'] += match_moves(db, person['id'], read()) + match_bills(db, person['id'], read())
             counts['receipts'] += match_receipts(db, person['id'], read(), first['now']) + sort_later(db, person['id'], read())
             counts['names'] += sort_named(db, person['id'], read(), first['now'])
     return {name: n for name, n in counts.items() if n}

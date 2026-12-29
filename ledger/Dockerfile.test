@@ -27,7 +27,9 @@ WORKDIR /app/ledger
 FROM base AS part-web
 RUN sh tests/services.sh python -m unittest -v tests.test_api && touch /passed
 FROM base AS part-ahead
-RUN sh tests/services.sh python -m unittest -v tests.test_ahead_app tests.test_ahead_sums tests.test_briefing tests.test_compare tests.test_invoices tests.test_matching tests.test_reading tests.test_shared tests.test_starting && touch /passed
+RUN sh tests/services.sh python -m unittest -v tests.test_ahead_app tests.test_ahead_sums tests.test_briefing tests.test_compare tests.test_invoices tests.test_reading tests.test_shared && touch /passed
+FROM base AS part-sorting
+RUN sh tests/services.sh python -m unittest -v tests.test_corrections tests.test_matching tests.test_saved_list tests.test_starting && touch /passed
 FROM base AS part-assistants
 RUN sh tests/services.sh python -m unittest -v tests.test_assistants && touch /passed
 FROM base AS part-worker
@@ -43,6 +45,7 @@ RUN sh tests/services.sh python -m tests.part 3 4 && touch /passed
 FROM base AS tests
 COPY --from=part-web /passed /passed/web
 COPY --from=part-ahead /passed /passed/ahead
+COPY --from=part-sorting /passed /passed/sorting
 COPY --from=part-assistants /passed /passed/assistants
 COPY --from=part-worker /passed /passed/worker
 COPY --from=part-mail-0 /passed /passed/mail-0
@@ -50,7 +53,7 @@ COPY --from=part-mail-1 /passed /passed/mail-1
 COPY --from=part-mail-2 /passed /passed/mail-2
 COPY --from=part-mail-3 /passed /passed/mail-3
 # A new test file that no part runs must not go unnoticed.
-RUN test "$(ls tests/test_*.py | wc -l)" = 17
+RUN test "$(ls tests/test_*.py | wc -l)" = 19
 
 # The older parts of the project, against the same kind of database.
 FROM base AS older

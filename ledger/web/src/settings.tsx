@@ -171,6 +171,7 @@ function CategoryLists({ lists, groups, onDone }: { lists: Lists; groups: Group[
   return <>
     <Heading title="Categories" action="Add a category" onAction={() => setAdding(true)}>A category belongs to a group or only to you. People in a group share its names, never what they put in them.</Heading>
     <p><a href="#/starting">Propose categories from my payments</a></p>
+    <p><a href="#/starting/list">Bring in a list I already keep</a></p>
     {lots.map(([title, about, belongs], n) => { const rows = lists.categories.filter(belongs)
       return rows.length > 0 && <section className="lot" key={groups[n]?.id ?? title}><h3>{title}</h3><p className="quiet">{about}.</p>
         {kinds.map(([kind, label]) => { const some = rows.filter((c) => c.kind === kind)
