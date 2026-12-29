@@ -16,12 +16,14 @@ function advice(l: Limit, today: string) {
 
 /** Today says one thing about limits, and only when there is something to say. */
 export function LimitNote({ data }: { data: Limits }) {
-  const tight = data.started ? data.limits.filter((l) => l.state !== 'fine').sort((a, b) => Number(b.state === 'over') - Number(a.state === 'over') || a.left - b.left) : []
+  // A month can be used up while this week, which then gets nothing, still looks fine.
+  const spent = (l: Limits['limits'][number]) => l.every === 'month' && l.period >= l.paise
+  const tight = data.started ? data.limits.filter((l) => l.state !== 'fine' || spent(l)).sort((a, b) => Number(b.state === 'over') - Number(a.state === 'over') || a.left - b.left) : []
   const l = tight[0]
   if (!l) return null
   const until = l.every === 'year' ? 'until 31\u00a0December' : l.last === data.today ? 'for today' : `until ${weekday(l.last)}`
-  const title = l.state === 'over' ? 'is over its limit' : l.every === 'year' ? 'is going faster than planned' : 'is nearly at its limit'
-  return <a className="note" href="#/ahead"><b>{l.name} {title}.</b><span>{l.left < 0 ? `${whole(-l.left)} too much so far.` : `${whole(l.left)} left ${until}.`}{tight.length > 1 && ` ${tight.length - 1} more in Ahead.`}</span></a>
+  const title = spent(l) ? 'has used up its month' : l.state === 'over' ? 'is over its limit' : l.every === 'year' ? 'is going faster than planned' : 'is nearly at its limit'
+  return <a className="note" href="#/ahead"><b>{l.name} {title}.</b><span>{spent(l) ? `${whole(l.period - l.paise)} more than the ${whole(l.paise)} planned.` : l.left < 0 ? `${whole(-l.left)} too much so far.` : `${whole(l.left)} left ${until}.`}{tight.length > 1 && ` ${tight.length - 1} more in Ahead.`}</span></a>
 }
 
 export function LimitCards({ data }: { data: Limits }) {

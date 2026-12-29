@@ -2746,3 +2746,30 @@ starts with. The four that also came from the site give the same payments. Nothi
 **Where we stopped / next step, by the owner:** merge, tag `v0.10.1`, then the pin in the fleet.
 
 **How to undo.** Start 0.10.0 again on the same database.
+
+## 57. The new look — 29 December 2026
+
+**What.** Every page in the look the owner chose from drawings: glass, one light, one typeface in two weights, and a cat as long as the month. It is part of
+0.10.1, as the owner asked, so the ICICI statements of section 56 wait for it. No migration.
+
+**Done when:** every page has the new look on a desktop, a tablet and a phone, by day and by night, everything the old pages could do is still there, and the
+walk-through in the browser finds nothing.
+
+**Decisions.**
+- Only what floats over the page blurs it: the pages pill, the round buttons and open panels. Behind the other panels there is only the light, which is smooth
+  already, so a see-through white looks the same and costs a phone nothing. With "reduce transparency" set, all of them are solid.
+- The cat replaces the bar chart of the month and is drawn for the width it has. Stripes follow the square root, as the bars did.
+- Today shows one thing at a time. The order is fixed in `pages.tsx`: what may be wrong, then what needs an answer, then what only helps, then payments to sort.
+- The likely categories are the three with the most payments in the last 120 days. `/api/lists` counts them in a new field, `used`. Nothing else changed in the API.
+- "Always for" is ticked on Today, as it already was for a payment to sort.
+- Category icons are gone. They were guessed from the name, and the owner found the pages too full.
+- Fonts are Figtree, and Baloo 2 for the name only. Both come with the app, under the Open Font License.
+
+**Evidence.** 29 December 2026, on a Mac with Docker: `test.sh` and `test.sh pictures` pass. The pictures step uses every page at 1280, 800, 390 and 320 pixels,
+and checks the contrast of all text through the glass, the size of everything that can be pressed, and that no page is wider than the screen.
+
+**Not checked.** A real phone, Safari and Firefox. The contrast check counts the page's own colour behind the glass, not the light. That part was judged by eye.
+
+**Where we stopped / next step, by the owner:** look at the pictures, merge, tag `v0.10.1`, then the pin in the fleet.
+
+**How to undo.** Start 0.10.0 again on the same database.

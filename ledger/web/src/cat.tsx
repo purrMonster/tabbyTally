@@ -55,7 +55,7 @@ export function LongCat({ today, days }: { today: string; days: Totals['days'] }
         <rect className="paw" x={n(c - leg / 2)} y={n(H * .87)} width={n(leg)} height={n(H * .065)} rx={n(H * .02)} /></g>)}
       <clipPath id="longcat"><path d={body} /></clipPath><path className="coat" d={body} />
       <g clipPath="url(#longcat)">{at !== undefined && <rect className="paw" x={n(x(at) - step * .62)} y={n(top - 8)} width={n(step * 1.24)} height={n(tall + 16)} />}
-        {so_far.filter((d) => spent.get(d)).map((d) => <path key={d} className="stripe" d={stripe(d)} style={{ animationDelay: `${d * 12}ms` }} />)}</g>
+        {so_far.filter((d) => spent.get(d)).map((d) => <path key={d} className="stripe" d={stripe(d)} />)}</g>
       {EARS.map((m) => <g key={m}><path className="coat" d={`M${n(hx + m * r * .98)} ${n(hy - r * .15)}Q${n(hx + m * r * 1.02)} ${n(hy - r * 1.05)} ${n(hx + m * r * .86)} ${n(hy - r * 1.42)}Q${n(hx + m * r * .45)} ${n(hy - r * 1.2)} ${n(hx + m * r * .12)} ${n(hy - r * .8)}Z`} />
         <path className="ear" d={`M${n(hx + m * r * .82)} ${n(hy - r * .62)}L${n(hx + m * r * .78)} ${n(hy - r * 1.14)}L${n(hx + m * r * .42)} ${n(hy - r * .84)}Z`} /></g>)}
       <ellipse className="coat" cx={n(hx)} cy={n(hy)} rx={n(r * 1.16)} ry={n(r * .96)} /><ellipse className="paw" cx={n(hx)} cy={n(hy + r * .42)} rx={n(r * .52)} ry={n(r * .36)} />

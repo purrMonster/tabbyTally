@@ -1,10 +1,4 @@
-import { money, whole, type Totals } from './api'
-
-/** Rupees large, paise small, so a long total still reads at a glance. */
-export function Amount({ paise }: { paise: number }) {
-  const [rupees, part] = money(paise).split('.')
-  return <>{rupees}<small>.{part}</small></>
-}
+import { whole, type Totals } from './api'
 
 /** Every line opens those payments in the ledger. The one that is open opens the whole month again. */
 export function WhereItWent({ categories, chosen }: { categories: Totals['categories']; chosen?: string }) {

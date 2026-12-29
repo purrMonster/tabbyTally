@@ -46,7 +46,7 @@ export function RemindersPage({ lists, reloadLists }: { lists: Lists; reloadList
   const load = useLoad<Reminders>('reminders', 30)
   const [entry, setEntry] = useState<string>()
   return <><div className="head"><h1>Reminders</h1><a href="#/settings/reminders">Messages through meowGram</a></div>
-    <Loaded load={load}>{(r) => <div className="split pages"><section className="card pad"><h2>Payments without a bill or a note</h2>
+    <Loaded load={load}>{(r) => <div className="split"><section className="card pad"><h2>Payments without a bill or a note</h2>
         <p className="quiet">From the last {r.days} days. Open one to add either.</p>
         {r.payments.length ? <EntryList entries={r.payments} onOpen={setEntry} /> : <p>Nothing is missing.</p>}</section>
       <aside>

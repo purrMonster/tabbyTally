@@ -3,7 +3,6 @@ import { call, date, dateBlock, day, moment, nextDay, typed, weekday, whole, typ
 import { Plus } from './icons'
 import { LimitCards } from './limits'
 import { BalanceLine } from './line'
-import { Amount } from './month'
 import { Alert, Choice, Field, Loaded, Problem, Sheet, submit, useAction, useLoad } from './ui'
 
 const KINDS: [string, string][] = [['bill', 'A bill or regular payment'], ['card', 'A card bill'], ['loan', 'A loan instalment'], ['in', 'Money coming in'], ['move', 'A move between my accounts'],
@@ -150,7 +149,7 @@ export function AheadPage({ lists }: { lists: Lists }) {
       const warnings = lines.map((a) => ({ id: a.id, ...shortfall(a, data.today) })).filter((w) => w.title)
       return <>
         {lines.length > 1 && <div className="controls"><Field label="Account">{(id) => <select id={id} value={together ? 'all' : (view as AheadAccount).id} onChange={(e) => setChosen(e.target.value)}>{lines.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}<option value="all">All together</option></select>}</Field></div>}
-        {view ? <section className="panel" aria-label={view.name}><div className="sum"><p>{view.name}, lowest on {date(view.lowest.day)}</p><p className="grand">{view.lowest.paise < 0 && '−'}<Amount paise={view.lowest.paise} /></p>
+        {view ? <section className="panel" aria-label={view.name}><div className="sum"><p>{view.name}, lowest on {date(view.lowest.day)}</p><p className="grand">{view.lowest.paise < 0 && '−'}{whole(Math.abs(view.lowest.paise))}</p>
           <dl><div><dt>Now</dt><dd>{whole(view.now)}</dd></div><div><dt>Likely lowest</dt><dd>{whole(view.likely_lowest.paise)}</dd></div></dl></div><BalanceLine line={view} items={mine!} name={view.name} /></section>
           : <section className="panel start"><div><h2>Start with today’s balances</h2><p>Type what each account holds now. The app adds your pay, bills and instalments day by day and shows the tightest day before it comes.</p>
             {data.accounts.length ? <button className="main" onClick={() => setBalances(true)}>Type balances</button> : <a className="button main" href="#/settings/accounts">Add an account first</a>}</div></section>}
