@@ -136,6 +136,13 @@ class Corrected(WebCase):
                   body='Order Summary\nItem Bill\n₹625.00\nHandling Fee\n₹15.00\nGrand Total\n₹640.00'))
         self.assertEqual((self.later(), self.shown()), ({'receipts': 1}, {640: ('Swiggy Instamart', 'Groceries')}))
 
+    def test_instamart_needs_no_wait_and_its_email_still_joins(self):
+        self.file(mail(*card('640.00', 'Swiggy Instamart')), mail(*card('210.00', 'SWIGGY FOOD')))
+        self.assertEqual((self.later(0), self.shown()), ({'names': 1}, {640: ('Swiggy Instamart', 'Groceries'), 210: ('SWIGGY FOOD', 'To sort')}))
+        self.file(order(sender='noreply@instamart.in', name='', subject='Your Instamart order was successfully delivered',
+                        body='Order Summary\nItem Bill\n₹625.00\nHandling Fee\n₹15.00\nGrand Total\n₹640.00'))
+        self.assertEqual((self.later(1), self.shown()[640]), ({'receipts': 1}, ('Swiggy Instamart', 'Groceries')))
+
     def test_a_card_bill_is_not_spending_even_days_later_and_through_a_service(self):
         self.file(mail(*upi('18,240.00', 'cred.club@axisb (Axis Bank)', day='01-12-26')), bill())
         self.assertEqual((self.later(), {c for _, c in self.shown().values()}), ({'moves': 1}, {books.MOVES}))
