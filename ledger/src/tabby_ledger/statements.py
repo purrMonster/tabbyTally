@@ -194,30 +194,42 @@ def hdfc_card_csv(text):
     return Statement('HDFC Bank', 'card', card[1], first, last, -before, paid - before - out, [on_card(l) for l in lines])
 
 
-# The visible amounts use letters for digits. The plain digits in the file are hidden, and are other amounts.
-DIGITS = str.maketrans('HIJKLMNOPQ', '1234567890')
-SHOWN = r'[H-Q][H-Q,]*\.[H-Q]{2}'
+def icici_digits(text):
+    """How this statement writes its amounts: (what one looks like, the letter of each digit).
+    Some have plain digits. Others show ten letters in a row for 1 to 9 and 0, not always the same ten, and then the plain digits are hidden and are other amounts."""
+    limit = re.search(r'^Credit Limit \(Including cash\) Available Credit[^\n]*\n`([0-9A-Z,]+\.[0-9A-Z]{2}) `', text, re.M)
+    # A credit limit is in whole rupees, so it ends with the letter for 0.
+    if not limit or limit[1][-1] != limit[1][-2] or limit[1][-1].isalpha() and limit[1][-1] < 'J':
+        raise Unread('This looks like an ICICI Bank card statement, but not in a form the app knows.')
+    if limit[1][-1].isdigit():
+        return r'(?<![0-9,.-])[0-9][0-9,]*\.[0-9]{2}', {}
+    first = ord(limit[1][-1]) - 9
+    letters = f'[{chr(first)}-{chr(first + 9)}'
+    return rf'{letters}]{letters},]*\.{letters}]{{2}}', str.maketrans({first + n: str((n + 1) % 10) for n in range(10)})
 
 
 def icici_card(text):
+    """The PDF, by email or from the bank's site."""
+    shown, digits = icici_digits(text)
     starts = r'^[0-9]{2}/[0-9]{2}/[0-9]{4} [0-9]{10,12} '
     lines = []
     for block in re.split(r'(?m)(?=' + starts + ')', text):
         # A row may be broken over lines. It ends at its amount, and the hidden copy of the row has none in letters.
-        if m := re.match(r'([0-9]{2}/[0-9]{2}/[0-9]{4}) [0-9]{10,12} ((?:.|\n){1,200}?)[ \n](-?[0-9]+)(?: [^\n]*?)? ?(' + SHOWN + r')( CR)?[ ]*$', block, re.M):
-            amount = paise(m[4].translate(DIGITS))
+        if m := re.match(r'([0-9]{2}/[0-9]{2}/[0-9]{4}) [0-9]{10,12} ((?:.|\n){1,200}?)[ \n](-?[0-9]+)(?: [^\n]*?)? ?(' + shown + r')( CR)?[ ]*$', block, re.M):
+            amount = paise(m[4].translate(digits))
             lines.append(Line(on(m[1], '%d/%m/%Y'), amount if m[5] else -amount, spaces(m[2])))
     cards = re.findall(r'^([0-9]{4})X{8}([0-9]{4})$', text, re.M)
     period = re.search(r'Statement period : ([A-Z][a-z]+ [0-9]{1,2}, [0-9]{4}) to ([A-Z][a-z]+ [0-9]{1,2}, [0-9]{4})', text)
-    totals = re.search(r'^' + ' '.join([r'`(' + SHOWN + r')( CR)?'] * 4) + r'\s*$', text[text.find('Previous Balance'):], re.M)
+    totals = re.search(r'^' + ' '.join([r'`(' + shown + r')( CR)?'] * 4) + r'\s*$', text[text.find('Previous Balance'):], re.M)
+    # A card that was replaced has its last lines before those of the new one.
     numbers = [last4 for first4, last4 in cards if first4 != '0000']
     if not (numbers and period and totals):
         raise Unread('This looks like an ICICI Bank card statement, but not in a form the app knows.')
-    before, spent, cash, paid = (paise(totals[n].translate(DIGITS)) * (-1 if totals[n + 1] else 1) for n in (1, 3, 5, 7))
+    before, spent, cash, paid = (paise(totals[n].translate(digits)) * (-1 if totals[n + 1] else 1) for n in (1, 3, 5, 7))
     out, into = -sum(l.paise for l in lines if l.paise < 0), sum(l.paise for l in lines if l.paise > 0)
     must(out, spent + cash, 'purchases')
     must(into, paid, 'payments and credits')
-    return Statement('ICICI Bank', 'card', max(set(numbers), key=numbers.count), on(period[1], '%B %d, %Y'), on(period[2], '%B %d, %Y'), -before, into - before - out,
+    return Statement('ICICI Bank', 'card', numbers[-1], on(period[1], '%B %d, %Y'), on(period[2], '%B %d, %Y'), -before, into - before - out,
                      [on_card(l) for l in lines])
 
 

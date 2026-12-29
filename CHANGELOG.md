@@ -4,7 +4,16 @@ Releases of tabbyTally. Each one is an image, `ghcr.io/purrmonster/tabbytally:<v
 `.github/workflows/release.yml` from a `v<version>` tag, with a Compose file that starts it. The reasons behind every
 change are in the [runbook](docs/processing/RUNBOOK.md).
 
-## [0.10.0] - unreleased
+## [0.10.1] - unreleased
+
+- **Card statements that ICICI Bank sends by email are read.** They write their amounts in other ways than the ones from the bank's site, so the app
+  opened them and then did not know them. One that was refused before is still there under Settings, Statements.
+- After a card was replaced, its statement goes to the new card, not sometimes to the old one.
+- An Instamart payment is sorted at once. It waited three hours for the shop's own email.
+
+The database does not change.
+
+## [0.10.0] - 2026-12-29
 
 **Make a copy first.** This version changes the database (migration 012), and 0.9.x does not start on it afterwards. It also has what was prepared as
 0.9.1, which was never released.

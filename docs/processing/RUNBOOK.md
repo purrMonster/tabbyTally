@@ -2723,3 +2723,26 @@ Excel files, accounts of ICICI Bank, and statements of other banks are not read.
 **Where we stopped / next step, by the owner:** merge, tag `v0.10.0`, make a copy, then the pin in the fleet. Then bring in the list, and open the statements that wait.
 
 **How to undo.** 0.9.x does not start on this database. Restore the copy made before the update and start 0.9.0. A single statement can be taken back on its page.
+
+## 56. ICICI Bank's emailed card statements — 29 December 2026
+
+**What.** Version 0.10.1. No migration.
+
+**Done when:** every ICICI Bank card statement the owner has by email adds up, and gives the same payments as the copy from the bank's site.
+
+**Why it failed.** Section 55 listed emailed statements as not checked. The bank writes amounts in one of two ways: plain digits, or ten letters in a row that
+stand for 1 to 9 and 0. In letters, the plain digits are hidden and untrue. The copies from the site all began at H, and one by email begins at B.
+
+**Decisions.**
+- The credit limit is in whole rupees, so its last letter is 0, and that gives the other nine. The totals still have to add up, or nothing is used.
+- With two card numbers on one statement the last one counts. The bank lists a replaced card first.
+- Instamart does not wait three hours for its own email, because it sells only groceries. Swiggy still waits.
+
+**Evidence.** 29 December 2026, on a Mac with Docker, without a network. The owner's eight emailed statements all add up, and each ends with what the next one
+starts with. The four that also came from the site give the same payments. Nothing from them is in this repository. All of `test.sh` passes.
+
+**Not checked.** Locked statements by email from HDFC Bank and Axis Bank.
+
+**Where we stopped / next step, by the owner:** merge, tag `v0.10.1`, then the pin in the fleet.
+
+**How to undo.** Start 0.10.0 again on the same database.

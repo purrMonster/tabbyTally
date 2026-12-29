@@ -34,7 +34,15 @@ def account_file(*rows, last4='1111', opening=1000000, first='01/12/2026', last=
     return '\r\n'.join(out)
 
 
-ICICI = str.maketrans('1234567890', 'HIJKLMNOPQ')
+def icici_file(first=None, cards=('4000XXXXXXXX3333',)):
+    """With `first`, the letter for 1, amounts are shown in letters and there is a hidden copy with other amounts."""
+    shown = lambda text: text.translate(str.maketrans('1234567890', ''.join(chr(ord(first) + n) for n in range(10)))) if first else text
+    rows = lambda one, two, three: (f'05/12/2026 11111111111 UPI-600000000001-SHOPS ON E\nLIMITED IN\n4 {one}\n' + cards[-1] + f'\n06/12/2026 22222222222 BBPS Payment received 0 {two} CR\n'
+                                    f'07/12/2026 33333333333 FAR SHOP 2 3.50 USD {three}\n')
+    return ('ICICI Bank Credit Card\n' + '\n'.join(cards[:-1] or cards) + '\n' + (rows('375.00', '83.33', '25.00') if first else '') + rows(shown('450.00'), shown('100.00'), shown('1,030.00'))
+            + 'Credit Limit (Including cash) Available Credit (Including cash) Cash Limit Available Cash\n' + ' '.join('`' + shown(a) for a in ('50,000.00', '48,520.00', '5,000.00', '5,000.00'))
+            + '\nStatement period : November 29, 2026 to December 28, 2026\nPrevious Balance Purchases / Charges Cash Advances Payments / Credits\n'
+            + ' '.join('`' + shown(a) for a in ('100.00', '1,480.00', '0.00', '100.00')) + '\n1 Credit Limit 26,000.00\n')
 
 
 class Layouts(WebCase):
@@ -59,13 +67,19 @@ class Layouts(WebCase):
                                  ('2026-12-09', 500, 'money_in', '10% Shop CashBack')])
         self.assertEqual((found.lines[0].reference, str(found.first), str(found.last)), ('600000000001', '2026-11-22', '2026-12-21'))
 
-    def test_icici_shows_letters_and_hides_other_amounts(self):
-        shown = lambda text: text.translate(ICICI)
-        text = ('ICICI Bank Credit Card\nStatement period : November 29, 2026 to December 28, 2026\n4000XXXXXXXX3333\nPrevious Balance Purchases Cash Payments\n'
-                f'`{shown("100.00")} `{shown("450.00")} `{shown("0.00")} `{shown("100.00")}\n05/12/2026 11111111111 UPI-600000000001-SHOP ONE IN 4 999.99 {shown("450.00")}\n06/12/2026 22222222222 BBPS Payment received 0 1.00 {shown("100.00")} CR\n')
-        found, lines = self.read(text)
-        self.assertEqual((found.last4, found.opening, found.closing), ('3333', -10000, -45000))
-        self.assertEqual(lines, [('2026-12-05', -45000, 'purchase', 'SHOP ONE'), ('2026-12-06', 10000, 'card_payment', 'BBPS Payment received')])
+    def test_icici_card_in_digits_and_in_any_letters(self):
+        for first in (None, 'H', 'B', 'A', 'Q'):
+            found, lines = self.read(icici_file(first))
+            self.assertEqual((found.last4, found.opening, found.closing), ('3333', -10000, -148000), first)
+            self.assertEqual(lines, [('2026-12-05', -45000, 'purchase', 'SHOPS ONE LIMITED'), ('2026-12-06', 10000, 'card_payment', 'BBPS Payment received'), ('2026-12-07', -103000, 'purchase', 'FAR SHOP')], first)
+
+    def test_icici_card_that_was_replaced(self):
+        self.assertEqual(self.read(icici_file(cards=('4000XXXXXXXX2222', '0000XXXXXXXX1111', '4000XXXXXXXX3333')))[0].last4, '3333')
+
+    def test_icici_card_that_does_not_add_up_is_refused(self):
+        for text in (icici_file().replace('4 450.00', '4 451.00'), icici_file('B').replace('`EI,FCK.KK', '`EI,FCK.KB').replace('`FK,KKK.KK', '`FK,KKK.KB'), icici_file('H').replace('Credit Limit (', 'Limit (')):
+            with self.assertRaises(statements.Unread):
+                statements.read(text)
 
     def test_axis_card(self):
         text = ("Credit Card Number: 4000XXXXXXXX4444\nTotal Payment Due\n₹ 350.00\nOpening Balance\n₹ 100.00\n05 Dec '26 SAMPLE CAFE,GUWAHATI ₹ 350.00 Debit\n04 Dec '26 MB PAYMENT #4XYZ ₹ 100.00 Credit\n"
