@@ -55,7 +55,7 @@ export function TodayPage({ lists, reloadLists }: { lists: Lists; reloadLists: (
     const low = (ahead.data?.accounts ?? []).flatMap((a) => { const found = shortfall(a, t.date); return found ? [{ id: a.id, ...found }] : [] })
     const quiet = ahead.data?.quiet ?? []
     const unsaved = backups.data?.late && t.recent.length > 0
-    const waiting = broken.length + t.questions.length + t.doubles.length + t.unlisted.length + t.invitations.length + (t.chain_ok ? 0 : 1) + due.length + low.length + quiet.length + (unsaved ? 1 : 0) + (t.bills_wanted ? 1 : 0) + (t.set_up ? 1 : 0)
+    const waiting = broken.length + t.questions.length + t.doubles.length + (t.statements > 0 ? 1 : 0) + t.unlisted.length + t.invitations.length + (t.chain_ok ? 0 : 1) + due.length + low.length + quiet.length + (unsaved ? 1 : 0) + (t.bills_wanted ? 1 : 0) + (t.set_up ? 1 : 0)
     return <>
       <div className="head"><h1>{day(t.date, true)}</h1><MailLine boxes={t.mailboxes} /></div>
       {t.mailboxes.length || t.recent.length || t.month.days.length ? <MonthPanel month={t.date.slice(0, 7)} today={t.date} totals={t.month} name={month} />
@@ -74,6 +74,7 @@ export function TodayPage({ lists, reloadLists }: { lists: Lists; reloadLists: (
           {questions.map((q) => <QuestionCard key={q.email_id} question={q} lists={lists} onDone={done} />)}
           {t.questions.length > questions.length && <li className="ask"><button onClick={() => setAll(true)}>Show {t.questions.length - questions.length} more</button></li>}
           {t.doubles.map((p) => <DoubleCard key={p.keep.id + p.drop.id} pair={p} onOpen={setEntry} onDone={done} />)}
+          {t.statements > 0 && <li className="ask brief"><div><h3>{t.statements === 1 ? 'A bank statement has arrived' : `${t.statements} bank statements have arrived`}</h3><p>It can confirm your payments and add what is missing.</p></div><div className="actions"><a className="button" href="#/settings/statements">Open</a></div></li>}
           {t.set_up > 0 && <li className="ask brief"><div><h3>Sort {t.set_up} payments in one go</h3><p>The app can propose categories that fit what you pay for.</p></div><div className="actions"><a className="button" href="#/starting">See the proposal</a></div></li>}
           {t.bills_wanted > 0 && <li className="ask brief"><div><h3>{t.bills_wanted === 1 ? '1 payment has' : `${t.bills_wanted} payments have`} no bill or note</h3><p>Adding one is up to you.</p></div><div className="actions"><a className="button" href="#/reminders">See them</a></div></li>}
           {t.unlisted.length > 0 && <li className="ask"><h3>New senders that may be banks or shops</h3><p>Their emails have not been opened. Allow the ones that tell you about payments.</p>

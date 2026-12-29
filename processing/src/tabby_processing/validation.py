@@ -51,7 +51,7 @@ def validate(event, text, mappings, *, today=None, message_date=None):
     # or conflicting date must not be silently replaced.
     undated_template = template_verified and not any(
         e['field']=='transaction_date' for e in supported['evidence']) and matched[1] in (
-        'hdfc_repayment_v1','hdfc_netbanking_v1','hdfc_rtgs_initiated_v1')
+        'hdfc_repayment_v1','hdfc_netbanking_v1','hdfc_rtgs_initiated_v1','hdfc_transfer_v1')
     email_day=bank_dates.header_date(message_date)
     if event['transaction_date'] is None and undated_template and email_day:
         event['transaction_date']=email_day.isoformat()

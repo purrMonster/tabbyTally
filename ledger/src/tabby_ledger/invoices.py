@@ -37,7 +37,7 @@ def pdfs(raw):
     return found
 
 
-def text_of(data):
+def text_of(data, password=None):
     """('read', texts), or why not."""
     if len(data) > BIGGEST:
         return 'too_big', []
@@ -45,7 +45,8 @@ def text_of(data):
         return 'unreadable', []
     try:
         # An empty environment, so that nothing about the database is within its reach.
-        done = subprocess.run([sys.executable, '-I', '-B', '-m', 'tabby_ledger.pdftext'], input=data, capture_output=True, timeout=SECONDS, env={}, cwd='/')
+        asked, first = ([], b'') if password is None else (['statement'], json.dumps({'password': password}).encode() + b'\n')
+        done = subprocess.run([sys.executable, '-I', '-B', '-m', 'tabby_ledger.pdftext', *asked], input=first + data, capture_output=True, timeout=SECONDS, env={}, cwd='/')
         found = json.loads(done.stdout) if done.returncode == 0 else {}
     except (subprocess.TimeoutExpired, ValueError):
         found = {}

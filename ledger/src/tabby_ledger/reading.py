@@ -65,6 +65,13 @@ def hidden(text):
     return match and match[0].lower()
 
 
+def fuller(said, name):
+    """The alert's own wording, with what a statement called the same payee if the alert hides it."""
+    if not (said and name and hidden(said)) or hidden(name):
+        return said or name
+    return name if '@' in name else f'{hidden(said)} ({payee_name(name)})'
+
+
 def tells(address):
     """Whether what is left of a hidden address still belongs to one payee. Payment services end the addresses of all their shops alike,
     so that netflix.payu and blinkit.payu are both ********payu. The end of a phone number or of a printed QR code is different for each."""

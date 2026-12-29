@@ -25,8 +25,8 @@ MORNING, NIGHT, EVENING = 8, 23, 21
 # After the first try, three more, this many seconds apart. Then it waits for the person, who can send it again.
 WAITS, TEST_WAITS = (300, 1800, 7200), (15, 30, 60)  # somebody is looking at the page for a test
 
-# A payment (e) that has no bill, no order email, no note, and nobody has said that there is none.
-WANTS = """(e.state<>'removed' AND e.note='' AND e.kind IN ('purchase','transfer')
+# A payment (e) that an email told of or somebody added, and that has no bill, no order email, no note, and nobody has said that there is none.
+WANTS = """(e.state<>'removed' AND e.source<>'statement' AND e.note='' AND e.kind IN ('purchase','transfer')
  AND (EXISTS (SELECT 1 FROM ledger.postings q JOIN ledger.categories g ON g.id=q.category_id WHERE q.entry_id=e.id AND g.kind='spending' AND q.paise>0)
   OR e.kind='purchase' AND NOT EXISTS (SELECT 1 FROM ledger.postings q WHERE q.entry_id=e.id))
  AND NOT EXISTS (SELECT 1 FROM ledger.bills b WHERE b.entry_id=e.id) AND NOT EXISTS (SELECT 1 FROM ledger.receipts r WHERE r.entry_id=e.id)

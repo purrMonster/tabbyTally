@@ -50,7 +50,9 @@ def names(db, person_id, chosen):
             FROM ledger.entries e JOIN ledger.payees p ON p.id=e.payee_id WHERE e.person_id=%s AND e.state IN ('seen','confirmed')
             AND NOT EXISTS (SELECT 1 FROM ledger.receipts r WHERE r.entry_id=e.id AND r.shop=p.name)""", (person_id,)).fetchall():
         said = e['said'] or e['payee_text']
-        if str(e['id']) in chosen:
+        # The bank's statement, or the person, has named what the alert hid.
+        named = reading.hidden(e['said']) and e['payee_text'] and not reading.hidden(e['payee_text'])
+        if named or str(e['id']) in chosen:
             continue
         if reading.hidden(said):
             if db.execute('SELECT 1 FROM ledger.payee_keys WHERE person_id=%s AND payee_id=%s AND key=ANY(%s)', (person_id, e['payee_id'], reading.payee_keys(said))).fetchone():

@@ -518,3 +518,5 @@ dialog::backdrop { background: rgb(24 20 16 / .5) }
 .splitter > .actions, .splitter .lines { margin-bottom: 16px }
 .splitter .lines div { align-items: center }
 .splitter .lines input { width: 9rem; text-align: right }
+
+.apart { margin-bottom: 1.25rem; }

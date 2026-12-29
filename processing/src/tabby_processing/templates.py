@@ -3,7 +3,7 @@ import re
 
 from . import facts, bank_dates
 
-VERSION='bank-templates-v5'
+VERSION='bank-templates-v6'
 AMOUNT=r'(?P<amount>(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]{1,2}(?:,[0-9]{2})*,[0-9]{3}|[0-9]+)(?:\.[0-9]{1,3})?)'
 CURRENCY=r'(?P<currency>Rs\.?|INR|USD|EUR|GBP)\s*'
 RULES=[
@@ -13,6 +13,11 @@ RULES=[
      re.compile(r'your A/c no\. (?P<account>XX[0-9]{4}) has been debited with '+CURRENCY+AMOUNT+r' on (?P<date>[0-9]{2}-[0-9]{2}-[0-9]{4}) [0-9:]+ IST by (?P<merchant>MB/Loan Closure/[A-Z0-9]+)\.'),'%d-%m-%Y'),
     ('axis_upi_credit_v1',re.compile(r'INR [0-9,.]+ was credited to your A/c\.'),'Axis Bank','account','transfer',
      re.compile(r'Amount Credited:\n'+CURRENCY+AMOUNT+r'\nAccount Number:\n(?P<account>XX[0-9]{4})\nDate & Time:\n(?P<date>[0-9]{2}-[0-9]{2}-[0-9]{2}), [0-9:]+ IST\nTransaction Info:\nUPI/P2A/(?P<reference>[0-9]+)/(?P<merchant>[^\n]+)'),'%d-%m-%y'),
+    ('axis_upi_debit_v1',re.compile(r'INR [0-9,.]+ was debited from your A/c no\. XX[0-9]{4}\.'),'Axis Bank','account','transfer',
+     re.compile(r'Amount Debited:\n'+CURRENCY+AMOUNT+r'\nAccount Number:\n(?P<account>XX[0-9]{4})\nDate & Time:\n(?P<date>[0-9]{2}-[0-9]{2}-[0-9]{2}), [0-9:]+ IST\nTransaction Info:\nUPI/P2[AM]/(?P<reference>[0-9]+)/(?P<merchant>[^\n]+)'),'%d-%m-%y'),
+    # Its payee is only the code of a bank branch, which many people share. So it is left out.
+    ('hdfc_transfer_v1','View: Account update for your HDFC Bank A/c','HDFC Bank','account','transfer',
+     re.compile(CURRENCY+AMOUNT+r' has been deducted from your Account No\. ending in (?P<account>XX[0-9]{4}) for a Transfer to payee [^\n]+? via HDFC Bank Online Banking\.'),None),
     ('icici_repayment_v1','Payment received on your ICICI Bank Credit Card.','ICICI Bank','Credit Card','card_repayment',
      re.compile(r'We have received payment of '+CURRENCY+AMOUNT+r' on your ICICI Bank Credit Card account (?P<account>[0-9]{4} XXXX XXXX [0-9]{4}) on (?P<date>[0-9]{2}-[A-Za-z]{3}-[0-9]{4})\.'),'%d-%b-%Y'),
     ('hdfc_upi_credit_v1','View: Account update for your HDFC Bank A/c','HDFC Bank','account','transfer',

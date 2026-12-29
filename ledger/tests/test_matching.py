@@ -190,6 +190,17 @@ class Amounts(WebCase):
                              ('Sub total ₹90\nTotal\n₹100.00', [10000]), ('Your receipt\n₹99', [9900]), ('Your receipt\n₹99\n₹98', []), ('Total 450', [])):
             self.assertEqual(shops.totals(text), wanted, text)
 
+    def test_receipts_of_airtel_apple_and_payu(self):
+        read = lambda sender, name, subject, body: shops.read(dict(capture_status='captured', subject=subject, text_body=body, html_body=''), sender, name)
+        self.assertEqual(read('update@airtel.com', 'Airtel', "Here's your Airtel payment receipt!", 'We have received a payment of Rs 412.50 for your Bill Payment. Please find the payment receipt attached.'), ('Airtel', 'bills', [41250]))
+        apple = 'Tax invoice\nSample Cloud\n%s\n₹118.00\nSubtotal\n₹100.00\nSGST charged at 9%%\n₹9.00\nCGST charged at 9%%\n₹9.00\nasha@okbank\n₹118.00'
+        self.assertEqual(read('no_reply@email.apple.com', 'Apple', 'Your receipt from Apple.', apple % 'App Store'), ('Apple', 'subscriptions', [11800]))
+        self.assertEqual(read('no_reply@email.apple.com', 'Apple', 'Your invoice from Apple.', apple % 'A cable'), ('Apple', 'shopping', [11800]))
+        self.assertIsNone(read('store@email.apple.com', 'Apple', 'Your receipt from Apple Sample Road', 'Thank you for shopping at the Apple Store.'))
+        for name in ('PayU', 'PayU Payment Update'):
+            self.assertEqual(read('payment-report@payu.in', name, 'Your Order at Blue Lamp Pvt Ltd is successful', 'Rs. 300.00 Paid to Blue Lamp Pvt Ltd\nvia upi on 05 Dec 2026 02:03 PM\nBank Reference Number\n600000000001'),
+                             ('Blue Lamp Pvt Ltd', 'carrier', [30000]))
+
     def test_a_payment_service_gives_the_shop_in_the_subject(self):
         email = dict(capture_status='captured', subject='Payment successful for Blue Lamp', text_body='Amount paid ₹300.00', html_body='')
         self.assertEqual(shops.read(email, 'no-reply@razorpay.com', 'Payments'), ('Blue Lamp', 'carrier', [30000]))
@@ -215,7 +226,8 @@ class Starting(WebCase):
         return self.asha_app.get('/api/entries?month=2026-12').json()['entries'][0]['id']
 
     def test_every_kind_of_shop_has_exactly_one_starting_category(self):
-        for kind in shops.KINDS:
+        # Except subscriptions: those are for people who made such a category themselves.
+        for kind in shops.KINDS.keys() - {'subscriptions'}:
             self.assertIsNotNone(matching.fitting_category(self.db, self.asha, None, kind), kind)
         self.assertIsNotNone(books.loans(self.db, self.asha))
 

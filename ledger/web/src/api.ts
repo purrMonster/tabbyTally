@@ -32,6 +32,8 @@ export type Today = {
   set_aside: { reason: string; count: number }[]; chain_ok: boolean; bills_wanted: number; set_up: number
   /** A payment from the bank, and one written by hand that looks like the same. */
   doubles: { keep: Entry; drop: Entry }[]
+  /** Bank statements that came by email in the last weeks and wait for their password. */
+  statements: number
 }
 export type Category = { id: string; name: string; kind: 'spending' | 'income' | 'move'; to_sort: boolean; group_id: string | null; group_name: string | null; mine: boolean }
 export type Account = { id: string; name: string; bank: string; kind: string; closed: boolean; found: boolean; numbers: string[] }

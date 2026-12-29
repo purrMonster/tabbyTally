@@ -17,6 +17,7 @@ import urllib.request
 from playwright.sync_api import expect, sync_playwright
 
 from .support import BAD, IST, Lounge, card, mail, pdf, png, upi, with_files
+from .test_statements import card_file
 
 NOW = datetime.now(IST).replace(microsecond=0)
 PICTURES, KEYS, SITE = Path('/pictures'), Path('/keys'), 'http://localhost:8790'
@@ -74,6 +75,7 @@ def mails():
                      ('Tax Invoice December 0042.pdf', pdf('Tax Invoice', ('Two coffees', '271.43'), ('Total GST', '13.57'), ('Grand Total', '285.00'))))
     yield with_files(mail('Your monthly invoice', 'Your invoice is attached.', sender='billing@supertails.com', name='Supertails', when=back(1, 12),
                           checks='purelymail.com; dkim=pass header.d=supertails.com; dmarc=pass header.from=supertails.com'), ('locked.pdf', pdf('Invoice', password='made-up')))
+    yield with_files(mail('Your HDFC Bank Credit Card Statement', 'Dear Customer,\nYour statement is attached.', when=back(1, 7)), ('statement.pdf', pdf('Statement', password='made-up')))
     yield mail('Dinner on Friday?', 'private words', sender='friend@gmail.com', name='A Friend', when=back(1, 20))
 
 
@@ -215,7 +217,7 @@ def visit(look):
             tour.look('categories-proposed')
             page.locator('.groups summary').first.click()
             tour.look('categories-proposed-payees')
-            for part, shown in (('senders', '.senders'), ('categories', '.chips'), ('limits', '.links'), ('reminders', '.pad'), ('people', '.myself')):
+            for part, shown in (('senders', '.senders'), ('statements', '.pad'), ('categories', '.chips'), ('limits', '.links'), ('reminders', '.pad'), ('people', '.myself')):
                 page.goto(SITE + '/#/settings/' + part)
                 expect(page.locator(shown).first).to_be_visible()
                 tour.look('settings-' + part)
@@ -294,6 +296,21 @@ def set_up():
             page.get_by_role('button', name='and sort 1 payment', exact=False).click()
             expect(page.get_by_role('heading', name='Your list is in')).to_be_visible()
             phone.look('list-done')
+            page.goto(SITE + '/#/settings/statements')
+            days = [f'{NOW - timedelta(days=n):%d/%m/%Y}' for n in range(5)]
+            text = card_file((days[4], 'SAMPLE STORES WITH A REALLY LONG REGISTERED NAME PRIVATE LIMITED', -1234.5), (days[3], 'YEARLY FEE', -500), (days[2], '10% Shop CashBack', 45), last4='6666', date=days[0])
+            page.get_by_label('Or choose files').set_input_files(files=[dict(name='december.csv', mimeType='text/csv', buffer=text.encode()), dict(name='letter.txt', mimeType='text/plain', buffer=b'Dear Customer')])
+            expect(page.get_by_text('letter.txt: The app does not know this kind of statement yet', exact=False)).to_be_visible()
+            phone.expected('400')
+            page.get_by_text('See what will be added').click()
+            phone.look('statement-read')
+            page.get_by_role('button', name='Add this statement').click()
+            expect(page.get_by_text('3 payments added and 0 confirmed', exact=False)).to_be_visible()
+            page.get_by_role('button', name='Take back').click()
+            phone.look('statement-added')
+            page.get_by_role('button', name='Yes, take it back').click()
+            expect(page.get_by_text('Taken back.', exact=False)).to_be_visible()
+            expect(page.get_by_role('heading', name='Added')).to_have_count(0)
             tour.faults += phone.faults
         except Exception as error:
             page.screenshot(path=PICTURES / 'set-up-stopped.png')

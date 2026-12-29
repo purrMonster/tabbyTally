@@ -3,10 +3,11 @@ import { useEffect, useState } from 'react'
 import { boxState, call, day, reading, type Account, type Category, type Group, type Groups, type Hello, type Lists, type MailCheck, type Mailbox, type Settings } from './api'
 import { Assistants } from './assistants'
 import { PingSettings } from './bills'
-import { Bank, Bell, CaretLeft, CaretRight, CategoryIcon, ClockCounterClockwise, CreditCard, EnvelopeSimple, Gauge, Robot, SyncBadge, Tag, UsersThree } from './icons'
+import { Bank, Bell, CaretLeft, CaretRight, CategoryIcon, ClockCounterClockwise, CreditCard, EnvelopeSimple, FileText, Gauge, Robot, SyncBadge, Tag, UsersThree } from './icons'
 import { BackupSettings, LimitSettings } from './limits'
 import { UnlistedSenders } from './pages'
 import { PeopleAndGroups } from './people'
+import { Statements } from './statements'
 import { Choice, Field, Heading, Loaded, Problem, Sheet, submit, useAction, useLoad } from './ui'
 
 const HOSTS: [string, string][] = [['imap.purelymail.com', 'Purelymail'], ['imap.gmail.com', 'Gmail'], ['', 'Another provider']]
@@ -194,7 +195,7 @@ function Mailboxes({ data, onDone }: { data: Settings; onDone: () => void }) {
 
 const GROUPS: [string, [string, string, Icon][]][] = [
   ['Mail', [['mailboxes', 'Mailboxes', EnvelopeSimple], ['senders', 'Senders', Bank]]],
-  ['Money', [['accounts', 'Accounts and cards', CreditCard], ['categories', 'Categories', Tag], ['limits', 'Limits', Gauge], ['reminders', 'Reminders', Bell]]],
+  ['Money', [['accounts', 'Accounts and cards', CreditCard], ['statements', 'Statements', FileText], ['categories', 'Categories', Tag], ['limits', 'Limits', Gauge], ['reminders', 'Reminders', Bell]]],
   ['Access and safety', [['people', 'People and groups', UsersThree], ['assistants', 'Assistants', Robot], ['backups', 'Backups', ClockCounterClockwise]]]]
 const SECTIONS = GROUPS.flatMap(([, sections]) => sections)
 
@@ -215,6 +216,6 @@ export function SettingsPage({ section, hello, lists, reloadLists, reloadHello }
     <nav className="sections" aria-label="Settings sections">{GROUPS.map(([title, sections], n) => <div key={title}><p id={'group' + n}>{title}</p><ul aria-labelledby={'group' + n}>{sections.map(([key, label, Glyph]) => <li key={key}><a href={'#/settings/' + key} aria-current={show === key ? 'page' : undefined}><Glyph size={20} aria-hidden="true" />{label}<CaretRight size={16} aria-hidden="true" /></a></li>)}</ul></div>)}</nav>
     <div className="section"><Loaded load={load}>{(data) =>
       show === 'mailboxes' ? <Mailboxes data={data} onDone={done} /> : show === 'accounts' ? <Accounts lists={lists} onDone={done} /> : show === 'senders' ? <Senders data={data} onDone={done} />
-        : show === 'limits' ? <LimitSettings lists={lists} /> : show === 'reminders' ? <PingSettings /> : show === 'assistants' ? <Assistants /> : show === 'backups' ? <BackupSettings /> : show === 'categories' ? <Categories lists={lists} onDone={done} /> : <PeopleAndGroups hello={hello} onDone={reloadHello} reloadLists={reloadLists} />}</Loaded></div>
+        : show === 'statements' ? <Statements reloadLists={reloadLists} /> : show === 'limits' ? <LimitSettings lists={lists} /> : show === 'reminders' ? <PingSettings /> : show === 'assistants' ? <Assistants /> : show === 'backups' ? <BackupSettings /> : show === 'categories' ? <Categories lists={lists} onDone={done} /> : <PeopleAndGroups hello={hello} onDone={reloadHello} reloadLists={reloadLists} />}</Loaded></div>
   </div>
 }

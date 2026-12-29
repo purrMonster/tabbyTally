@@ -65,7 +65,7 @@ def file_email(db, email):
             found = reading.Reading('set_aside', 'account_deleted')
         elif not account:
             found = reading.Reading('needs_look', 'account_not_known', suggestion=reading.as_suggestion(event))
-        elif entry := books.same_event(db, account, event, email['id']):
+        elif entry := books.same_event(db, account, event, email['id']) or books.on_statement(db, account, event):
             books.add_evidence(db, person, entry, email['id'], account, event, found.reason, inferred)
             found = reading.Reading('repeat', 'same_payment')
         else:
@@ -114,6 +114,9 @@ def catch_up(db):
         AND NOT EXISTS (SELECT 1 FROM unnest(%s::text[]) AS bank WHERE split_part(lower(e.from_addresses->0->>'address'),'@',2)=bank
          OR split_part(lower(e.from_addresses->0->>'address'),'@',2) LIKE '%%.'||bank) RETURNING r.email_id""",
                        (reading.VERSION, [domain for domain, _ in senders.BANKS])).fetchall()
+    # Bank emails whose wording a later version may know. Each version tries once, and never what a person has decided.
+    rows += db.execute("""DELETE FROM ledger.email_results WHERE decided_by='rules' AND result='needs_look' AND reason='format_not_known'
+        AND rules_version<>%s RETURNING email_id""", (reading.VERSION,)).fetchall()
     # Payments of a later month that were taken for the first one again, because a loan or fund keeps its number.
     late = db.execute("""DELETE FROM ledger.evidence v USING ledger.entries e,ledger.email_results r WHERE e.id=v.entry_id AND r.email_id=v.email_id
         AND r.result='repeat' AND r.decided_by='rules' AND abs(e.happened_on-(v.facts->>'day')::date)>3 RETURNING v.email_id""").fetchall()

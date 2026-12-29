@@ -116,6 +116,18 @@ def same_event(db, account_id, event, email_id):
     return rows[0]['entry_id'] if len(rows) == 1 else None
 
 
+def on_statement(db, account_id, event):
+    """A payment that a statement added before its email was read. The nearest day wins, and two different references are two payments."""
+    amount, number = event['minor'] if event['direction'] == 'credit' else -event['minor'], (event['reference'] or '').lstrip('0') or None
+    row = event['currency'] == 'INR' and db.execute("""SELECT e.id FROM ledger.entries e JOIN ledger.postings p ON p.entry_id=e.id
+        WHERE e.source='statement' AND e.state<>'removed' AND p.account_id=%(a)s AND p.paise=%(p)s AND abs(e.happened_on-%(d)s::date)<=3
+        AND NOT EXISTS (SELECT 1 FROM ledger.evidence v WHERE v.entry_id=e.id)
+        AND (%(r)s::text IS NULL OR e.reference IS NULL OR ltrim(e.reference,'0')=%(r)s OR NOT (%(r)s ~ '^[0-9]{11,12}$' AND ltrim(e.reference,'0') ~ '^[0-9]{11,12}$'))
+        ORDER BY ltrim(e.reference,'0') IS NOT DISTINCT FROM %(r)s DESC,abs(e.happened_on-%(d)s::date),abs(extract(epoch FROM e.happened_at-%(m)s::timestamptz)) NULLS LAST,e.id LIMIT 1""",
+                      dict(a=account_id, p=amount, d=event['day'], r=number, m=event['moment'])).fetchone()
+    return row['id'] if row else None
+
+
 def write(db, person_id, event, account_id, *, source, actor, payee=None, balance=None, note=''):
     """One entry with its lines. Returns its id."""
     payee = payee or find_payee(db, person_id, event['payee'])
@@ -188,9 +200,10 @@ def change(db, person_id, actor, entry_id, *, payee=None, category_id=None, note
         db.execute('UPDATE ledger.entries SET note=%s,updated_at=now() WHERE id=%s', (note.strip(), entry_id))
         changes['note'] = [entry['note'], note.strip()]
     if remember and entry['payee_id']:
-        keys = [k for row in db.execute("SELECT facts->>'payee' AS payee FROM ledger.evidence WHERE entry_id=%s",
+        # A statement may have given the name that the alert hid.
+        keys = reading.payee_keys(entry['payee_text']) + [k for row in db.execute("SELECT facts->>'payee' AS payee FROM ledger.evidence WHERE entry_id=%s",
                                         (entry_id,)).fetchall() for k in reading.payee_keys(row['payee'])]
-        for key in dict.fromkeys(keys or reading.payee_keys(entry['payee_text'])):
+        for key in dict.fromkeys(keys):
             db.execute("""INSERT INTO ledger.payee_keys(person_id,key,payee_id) VALUES (%s,%s,%s)
                 ON CONFLICT (person_id,key) DO UPDATE SET payee_id=excluded.payee_id""", (person_id, key, entry['payee_id']))
         # The same address as the card alerts write it. Weaker than what the person said themself, so it replaces nothing.

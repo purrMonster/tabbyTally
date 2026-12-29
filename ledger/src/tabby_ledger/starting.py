@@ -44,7 +44,7 @@ def waiting(db, person_id):
     for r in rows:
         if r['id'] in back:
             continue
-        text = r['said'] or r['payee_text']
+        text = reading.fuller(r['said'], r['payee_text'])
         shop = shops.said_by_bank(text)
         # Many shops hide behind such an address, so its payments are not one payee.
         if not r['payee'] and reading.hidden(text) and not reading.payee_keys(text):

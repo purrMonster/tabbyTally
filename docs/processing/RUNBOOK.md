@@ -2661,7 +2661,7 @@ and sends it again.
 
 **Not checked.** A real meowGram that refuses.
 
-**Where we stopped / next step, by the owner:** merge, tag `v0.9.1`, then the pin in the fleet.
+**Never released on its own.** It is part of 0.10.0: see section 55.
 
 **How to undo.** Start 0.9.0 again on the same database.
 
@@ -2691,7 +2691,35 @@ December emails and list were read by this version in a throwaway container with
 
 **Not checked.** The upgrade of the real database, and going back to 0.9.1 from this version.
 
-**Where we stopped / next step, by the owner:** merge 0.9.1 and this, tag, then the pin in the fleet. Then bring in the list in Settings, Categories.
-Next here: reading statements, which needs a migration and so gets a release of its own.
+**Released together with the next section**, and with section 53: the owner asked for one release, 0.10.0, on 29 December 2026.
 
-**How to undo.** Start 0.9.1 again on the same database. A list that was brought in stays; its categories and payees can be changed or removed by hand.
+## 55. Statements, and more emails that are read — 29 December 2026
+
+**What.** Version 0.10.0, the last two of the four changes. Migration 012.
+
+**Done when:** every statement the owner has in a layout the app names adds up, seven months of their emails and statements together add no payment that is there already, and
+taking the statements back leaves what the emails gave.
+
+**Decisions.**
+- A statement is used only if the lines the app reads give the bank's own totals, or the balance after each line. Without that, nothing is used. Two banks print
+  something untrue: ICICI Bank hides a second set of amounts under the visible ones, and Axis Bank exchanges the headings of money in and money out.
+- One line and one payment, of the same account and amount and at most three days apart. A bank reference decides before the day, the name and the time.
+- A payment that only the app has is shown and left alone. It may come with the next statement.
+- The app does not work out a password from what it knows, although banks say how theirs are made. The person types it, it is used once, and it is not kept.
+- A payment from a statement asks for no bill. Months of old payments would ask all at once.
+- The payee of a NetBanking transfer from HDFC Bank is only the code of a branch, so it is left out and the statement gives the name.
+- Bank emails that no template fitted are tried once more by every new version of the templates.
+- Money put into the person's own deposit, or back, is a move. Its interest is income.
+- `test.sh update FROM` is new: it starts a released image, uses it, updates it, and goes back with a copy.
+
+**Evidence.** 29 December 2026, on a Mac with Docker. `test.sh`, `test.sh older`, `test.sh pictures`, `test.sh image` and `test.sh update 0.9.0` pass. The owner's own
+statements and seven months of their emails were read in a throwaway container without a network: all 32 statements in these layouts add up, about a thousand payments
+were confirmed, and no statement added one that was there. One card payment was in the app twice, because the bank had sent the same email twice, and the statement
+showed it. Open questions fell from 79 to 29. Nothing from them is in this repository.
+
+**Not checked.** The locked statements that banks send by email. Those tried came from the banks' sites, and the same layout is assumed. The upgrade of the real database.
+Excel files, accounts of ICICI Bank, and statements of other banks are not read.
+
+**Where we stopped / next step, by the owner:** merge, tag `v0.10.0`, make a copy, then the pin in the fleet. Then bring in the list, and open the statements that wait.
+
+**How to undo.** 0.9.x does not start on this database. Restore the copy made before the update and start 0.9.0. A single statement can be taken back on its page.

@@ -14,7 +14,7 @@ import psycopg
 from pydantic import BaseModel, Field
 from tabby_processing import normalize
 
-from . import ahead_api, assistants, auth, bills_api, books, briefing, doubles, groups_api, invoices_api, mailcheck, matching, oidc, people, reading, saved_list, search_api, senders, shared_api, starting
+from . import ahead_api, assistants, auth, bills_api, books, briefing, doubles, groups_api, invoices_api, mailcheck, matching, oidc, people, reading, saved_list, search_api, senders, shared_api, starting, statements_api
 from .access import COOKIE, as_person, database, signed_in
 from .database import record
 from .insights import categories
@@ -269,6 +269,7 @@ def today(me=Depends(signed_in), db=Depends(database)):
         return {'date': now.date(), 'month': totals(db, first, after), 'recent': recent, 'mailboxes': mailboxes(db),
                 'questions': questions(db), 'unlisted': unlisted(db), 'invitations': groups_api.invitations(db),
                 'bills_wanted': bills_api.wanted(db), 'set_up': starting.offered(db, me['id']),
+                'statements': sum(w['arrived'] > datetime.now(reading.LOCAL) - timedelta(days=35) for w in statements_api.waiting(db)),
                 'doubles': [{side: db.execute(ENTRY + ' WHERE e.id=%s', (pair[side],)).fetchone() for side in ('keep', 'drop')} for pair in doubles.find(db)[:5]],
                 'set_aside': db.execute("""SELECT reason,count(*) AS count FROM ledger.email_results
                     WHERE result IN ('set_aside','heads_up') AND processed_at>now()-interval '7 days'
@@ -702,6 +703,7 @@ app.include_router(briefing.routes)
 app.include_router(doubles.routes)
 app.include_router(starting.routes)
 app.include_router(saved_list.routes)
+app.include_router(statements_api.routes)
 app.include_router(groups_api.routes)
 app.include_router(invoices_api.routes)
 app.include_router(bills_api.routes)

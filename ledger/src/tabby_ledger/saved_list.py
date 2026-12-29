@@ -114,7 +114,7 @@ def look(db, me, payees):
         # Two payees of the list behind one address: it tells neither.
         del owner[k]
     for r in waiting(db, me['id']):
-        said = reading.payee_keys(r['said'] or r['payee_text'])
+        said = reading.payee_keys(reading.fuller(r['said'], r['payee_text']))
         name = next((n for n in found if r['payee'] and n.casefold() == r['payee'].casefold()), None) or (None if r['payee'] else next((owner[k] for k in said if k in owner), None))
         if not name and not r['payee'] and (long := next((k for k in said if k.startswith('name:') and len(k) >= 13), None)):
             fits = {n for k, n in owner.items() if len(k) >= 13 and k.startswith('name:') and (k.startswith(long) or long.startswith(k))}

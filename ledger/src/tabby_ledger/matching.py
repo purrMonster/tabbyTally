@@ -190,7 +190,7 @@ def sort_named(db, person_id, payments, now):
     # Notes first, from the newest payment, so that what they teach also sorts the other payments to that payee.
     for p in sorted((p for p in waiting.values() if p['note'] and p['paise'] < 0 and p['kind'] in ('purchase', 'transfer')), key=lambda p: p['happened_on'], reverse=True):
         if category := by_note(db, person_id, p['note']):
-            payee_id = learn(db, person_id, p, said.get(p['id']) or p['payee_text'], category['id'])
+            payee_id = learn(db, person_id, p, reading.fuller(said.get(p['id']), p['payee_text']), category['id'])
             if payee_id and payee_id != p['payee_id']:
                 db.execute('UPDATE ledger.entries SET payee_id=%s WHERE id=%s', (payee_id, p['id']))
             move_to(db, person_id, p['id'], category['id'])
@@ -198,14 +198,14 @@ def sort_named(db, person_id, payments, now):
             del waiting[p['id']]
             count += 1
     for p in waiting.values():
-        text = said.get(p['id']) or p['payee_text']
+        text = reading.fuller(said.get(p['id']), p['payee_text'])
         payee = db.execute('SELECT id,category_id FROM ledger.payees WHERE id=%s', (p['payee_id'],)).fetchone() if p['payee_id'] else books.find_payee(db, person_id, text)
         payee_id, shop, own = payee and payee['id'], None, None
         category = books.other_side(db, person_id, p['kind'], 'credit' if p['paise'] > 0 else 'debit', payee)
         if category['to_sort'] and not p['shared'] and not p['explained'] and p['kind'] in ('purchase', 'transfer', 'money_in'):
             if names is None:
                 names = own_names(db, person_id)
-            if reading.person(text) in names:
+            if reading.person(text) in names or DEPOSIT.match(text or ''):
                 category, own = books.category(db, books.MOVES), 'account'
             elif p['paise'] < 0 and shops.invested(text) and (found := books.investments(db, person_id)):
                 category, own = found, 'investment'
@@ -230,6 +230,10 @@ def sort_named(db, person_id, payments, now):
 
 
 NAMES = {}  # person: (when, names), so that the same letters are not opened every minute
+
+
+# A deposit at the person's own bank, made or taken back. Its interest is income, and is not meant here.
+DEPOSIT = re.compile(r'(?:IB )?FD (?:THROUGH\b|BOOKED\b|PREMAT PRINCIPAL)|SWEEP-? ?(?:IN|OUT)\b', re.I)
 
 
 def own_names(db, person_id):
