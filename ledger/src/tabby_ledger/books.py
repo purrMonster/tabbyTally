@@ -104,13 +104,14 @@ def other_side(db, person_id, kind, direction, payee):
 
 
 def same_event(db, account_id, event, email_id):
-    """An entry this email repeats. Equal amounts alone never join two payments."""
+    """An entry this email repeats. Equal amounts alone never join two payments, and neither does a number that comes back:
+    a loan or fund that is paid every month has the same one each time."""
     amount = event['minor'] if event['direction'] == 'credit' else -event['minor']
     rows = db.execute("""SELECT DISTINCT v.entry_id FROM ledger.evidence v JOIN ledger.entries e ON e.id=v.entry_id
-        WHERE v.account_id=%s AND v.currency=%s AND v.minor=%s AND v.email_id<>%s AND e.state<>'removed'
+        WHERE v.account_id=%s AND v.currency=%s AND v.minor=%s AND v.email_id<>%s AND e.state<>'removed' AND abs(e.happened_on-%s::date)<=3
         AND ((v.reference IS NOT NULL AND v.reference=%s) OR (v.happened_at IS NOT NULL AND v.happened_at=%s
              AND (v.reference IS NULL OR %s::text IS NULL)))""",
-                      (account_id, event['currency'], amount, email_id, event['reference'], event['moment'],
+                      (account_id, event['currency'], amount, email_id, event['day'], event['reference'], event['moment'],
                        event['reference'])).fetchall()
     return rows[0]['entry_id'] if len(rows) == 1 else None
 

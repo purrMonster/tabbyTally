@@ -114,6 +114,12 @@ def catch_up(db):
         AND NOT EXISTS (SELECT 1 FROM unnest(%s::text[]) AS bank WHERE split_part(lower(e.from_addresses->0->>'address'),'@',2)=bank
          OR split_part(lower(e.from_addresses->0->>'address'),'@',2) LIKE '%%.'||bank) RETURNING r.email_id""",
                        (reading.VERSION, [domain for domain, _ in senders.BANKS])).fetchall()
+    # Payments of a later month that were taken for the first one again, because a loan or fund keeps its number.
+    late = db.execute("""DELETE FROM ledger.evidence v USING ledger.entries e,ledger.email_results r WHERE e.id=v.entry_id AND r.email_id=v.email_id
+        AND r.result='repeat' AND r.decided_by='rules' AND abs(e.happened_on-(v.facts->>'day')::date)>3 RETURNING v.email_id""").fetchall()
+    if late:
+        db.execute('DELETE FROM ledger.email_results WHERE email_id=ANY(%s)', ([r['email_id'] for r in late],))
+        rows += late
     if rows:
         log('older_emails_read_again', count=len(rows))
     if found := corrections.run(db):

@@ -70,6 +70,7 @@ def provision(db, worker_password_file, web_password_file):
         db.execute(f'GRANT SELECT ON ledger.deleted_numbers TO {WORKER}')
         db.execute(f'GRANT INSERT ON ledger.accounts,ledger.account_numbers TO {WORKER}')
         db.execute(f'GRANT SELECT,INSERT ON ledger.entries,ledger.postings,ledger.evidence TO {WORKER}')
+        db.execute(f'GRANT DELETE ON ledger.evidence TO {WORKER}')
         # Matching names and sorts what is still to sort. Amounts, days and accounts stay out of its reach.
         db.execute(f'GRANT UPDATE(payee_id,updated_at) ON ledger.entries TO {WORKER}')
         db.execute(f'GRANT DELETE ON ledger.postings TO {WORKER}')

@@ -10,6 +10,8 @@ change are in the [runbook](docs/processing/RUNBOOK.md).
   the same ending. Names the app gave that way are taken back, and those payments go to To sort. What somebody chose stays.
 - **Swiggy Instamart is groceries, not eating out**, also when the bank writes "SWIGGY E COM".
 - **Paying a card bill, moving money to yourself, and putting money into funds are not spending.** There is a new category, Investments, for the last.
+- **A loan instalment or fund payment is there every month.** Its alert has the same number each time, and the app took every later month for the first one
+  again. The months that were left out are added when the app starts.
 - **Today asks when one payment seems to be there twice**, once from the bank and once added by hand. Joining them keeps the bank's reference and your
   name, category and note, and can be undone.
 - **Bring in a list you already keep**, under Settings, Categories: payees and categories from a JSON file. You see the list first and change it, and

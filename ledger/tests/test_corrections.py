@@ -1,7 +1,7 @@
 """Names the app gave by mistake, one payment written down twice, and money that only moved."""
 from datetime import datetime, timedelta
 
-from tabby_ledger import books, corrections, matching, people, reading, shops, starting
+from tabby_ledger import books, corrections, matching, people, reading, shops, starting, worker
 from .support import IST, card, mail, upi
 from .test_api import WebCase
 from .test_matching import READ, order
@@ -64,6 +64,23 @@ class Corrected(WebCase):
         self.later()
         self.assertEqual(self.shown(), {700: ('Films', 'Entertainment'), 465: (GATE, 'To sort'), 20: ('Tea stall', 'Eating out'), 30: ('Tea stall', 'Eating out')})
 
+    def test_a_monthly_payment_keeps_its_number_and_is_a_payment_each_month(self):
+        first, again, next_month, last = self.file(*(mail(*upi('5,000.00', day=f'05-{month}-26', ref='600000000077'), when=datetime(2026, month, 5, hour, 3, tzinfo=IST)) for month, hour in ((10, 14), (10, 15), (11, 14), (12, 14))))
+        self.assertEqual([self.result(e)['result'] for e in (first, again, next_month, last)], ['entry', 'repeat', 'entry', 'entry'])
+        # As 0.9 left it: every month was put to the first one.
+        one = self.db.execute('SELECT entry_id FROM ledger.evidence WHERE email_id=%s', (first,)).fetchone()['entry_id']
+        self.db.execute('UPDATE ledger.evidence SET entry_id=%s', (one,))
+        with self.db.transaction():
+            self.db.execute('DELETE FROM ledger.postings WHERE entry_id<>%s', (one,))
+            self.db.execute('DELETE FROM ledger.entries WHERE id<>%s', (one,))
+        self.db.execute("UPDATE ledger.email_results SET result='repeat',reason='same_payment' WHERE email_id<>%s", (first,))
+        for _ in range(2):
+            worker.catch_up(self.worker)
+            worker.once(self.worker)
+            self.assertEqual([self.result(e)['result'] for e in (first, again, next_month, last)], ['entry', 'repeat', 'entry', 'entry'])
+            self.assertEqual([str(r['d']) for r in self.db.execute('SELECT happened_on AS d FROM ledger.entries ORDER BY 1').fetchall()], ['2026-10-05', '2026-11-05', '2026-12-05'])
+        self.assertIsNone(self.db.execute('SELECT ledger.audit_break() AS broken').fetchone()['broken'])
+
     def as_before(self):
         """What 0.9 left behind: the stars were dropped, so one shop's name went to all the others."""
         self.file(mail(*hidden('700.00', GATE, '600000000001')), mail(*hidden('465.00', GATE, '600000000002')), mail(*hidden('90.00', GATE, '600000000005')),
@@ -115,9 +132,9 @@ class Corrected(WebCase):
                            'SWIGGY INSTAMART PRIVA': 'Swiggy Instamart', 'SWIGGY FOOD': 'Swiggy', 'SWIGGY PVT LTD FOO': 'Swiggy', 'SWIGGY': 'Swiggy', 'SWIGGY ADD MONEY': None}.items():
             found = shops.said_by_bank(said)
             self.assertEqual(found and found[0], shop, said)
-        self.file(mail(*card('805.00', 'SWIGGY E COM')), order(sender='noreply@instamart.in', name='', subject='Your Instamart order was successfully delivered',
-                  body='Order Summary\nItem Bill\n₹793.00\nHandling Fee\n₹12.00\nGrand Total\n₹805.00'))
-        self.assertEqual((self.later(), self.shown()), ({'receipts': 1}, {805: ('Swiggy Instamart', 'Groceries')}))
+        self.file(mail(*card('640.00', 'SWIGGY E COM')), order(sender='noreply@instamart.in', name='', subject='Your Instamart order was successfully delivered',
+                  body='Order Summary\nItem Bill\n₹625.00\nHandling Fee\n₹15.00\nGrand Total\n₹640.00'))
+        self.assertEqual((self.later(), self.shown()), ({'receipts': 1}, {640: ('Swiggy Instamart', 'Groceries')}))
 
     def test_a_card_bill_is_not_spending_even_days_later_and_through_a_service(self):
         self.file(mail(*upi('18,240.00', 'cred.club@axisb (Axis Bank)', day='01-12-26')), bill())

@@ -2683,8 +2683,10 @@ fund purchase as spending, and the owner's list sorts payments without changing 
 - A payment that seems to be there twice is only asked about. Two equal payments in a day do happen.
 - A list is matched to the categories the person has, by name or by the same words that sort notes. The app's own name stays. The file is not stored.
 - One address under two payees of the list tells neither.
+- A reference number makes two emails one payment only within three days. A mandate for a loan or fund has the same number every month: in seven months
+  of the owner's emails, nine such payments were missing. When the worker starts it reads those emails again.
 
-**Evidence.** 29 December 2026, on a Mac with Docker. `test.sh`, `test.sh older`, `test.sh pictures` and `test.sh image` pass; 18 tests are new. The owner's own
+**Evidence.** 29 December 2026, on a Mac with Docker. `test.sh`, `test.sh older`, `test.sh pictures` and `test.sh image` pass; 19 tests are new. The owner's own
 December emails and list were read by this version in a throwaway container without a network. Nothing from them is in this repository.
 
 **Not checked.** The upgrade of the real database, and going back to 0.9.1 from this version.
