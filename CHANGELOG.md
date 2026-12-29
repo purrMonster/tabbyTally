@@ -4,6 +4,15 @@ Releases of tabbyTally. Each one is an image, `ghcr.io/purrmonster/tabbytally:<v
 `.github/workflows/release.yml` from a `v<version>` tag, with a Compose file that starts it. The reasons behind every
 change are in the [runbook](docs/processing/RUNBOOK.md).
 
+## [0.9.1] - unreleased
+
+- **A message to meowGram that fails is tried three more times and then stops.** Settings, Reminders says why, with a button to send it again. Before, the
+  app went on for a day, up to half an hour apart, and a test message could not be sent again in all that time.
+- A test message is tried again after 15, 30 and 60 seconds, a reminder after 5 minutes, half an hour and two hours.
+- **Send a test message** always tries now. One that 0.9.0 left waiting can be sent again too.
+
+There is no migration, so 0.9.0 can still start on the same database.
+
 ## [0.9.0] - unreleased
 
 - **Messages through meowGram come in a private chat** between you and the bot, which meowGram opens by itself. It is for everyone who signs in

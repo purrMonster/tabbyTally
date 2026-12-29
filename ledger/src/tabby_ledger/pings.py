@@ -22,7 +22,8 @@ SITE = os.environ.get('WEB_URL', 'http://localhost:8790').rstrip('/')
 # The order email often comes a few minutes after the bank's, so a new payment gets this long to find its bill.
 SEARCH = timedelta(minutes=10)
 MORNING, NIGHT, EVENING = 8, 23, 21
-GIVE_UP = timedelta(days=1)
+# After the first try, three more, this many seconds apart. Then it waits for the person, who can send it again.
+WAITS, TEST_WAITS = (300, 1800, 7200), (15, 30, 60)  # somebody is looking at the page for a test
 
 # A payment (e) that has no bill, no order email, no note, and nobody has said that there is none.
 WANTS = """(e.state<>'removed' AND e.note='' AND e.kind IN ('purchase','transfer')
@@ -88,15 +89,16 @@ def room(ping):
 
 
 def post(ping):
-    """(None, 0) when it is there, else what went wrong and the seconds to wait. None seconds: do not try again."""
+    """(None, 0) when it is there, else what went wrong and the seconds to wait. None seconds: do not try again by itself."""
+    waits = TEST_WAITS if ping['kind'] == 'test' else WAITS
+    later = waits[ping['tries']] if ping['tries'] < len(waits) else None
     local = URL.startswith(('http://127.0.0.1:', 'http://localhost:'))
     if not USER or not PASSWORD or ':' in USER or not (URL.startswith('https://') or local):
-        return 'not_set_up', 3600
+        return 'not_set_up', later
     key = base64.b64encode(f'{USER}:{PASSWORD}'.encode()).decode()
     body = {'text_content': ping['text']} | room(ping)
     request = urllib.request.Request(URL + '/api/messages', json.dumps(body).encode(), {
         'Content-Type': 'application/json', 'Authorization': 'Basic ' + key, 'Idempotency-Key': f"tabbytally-{ping['id']}"})
-    later = min(30 * 2 ** ping['tries'], 1800)
     try:
         with urllib.request.build_opener(NoRedirect).open(request, timeout=5):
             return None, 0
@@ -104,7 +106,7 @@ def post(ping):
         with error:
             if error.code in (429, 503):
                 asked = error.headers.get('Retry-After', '')
-                return 'busy', min(max(int(asked), 1), 3600) if asked.isascii() and asked.isdigit() else later
+                return 'busy', max(min(int(asked), 3600), later) if later and asked.isascii() and asked.isdigit() else later
             # Both are final for this message. The next one is tried again, so whoever opens meowGram later gets that.
             if ping['subject'] and (why := {(403, 'recipient_unavailable'): 'no_chat', (400, 'invalid_body'): 'too_old'}.get((error.code, said(error)))):
                 return why, None
@@ -117,10 +119,10 @@ def post(ping):
 
 def send(db, now=None):
     now, sent = now or datetime.now(reading.LOCAL), 0
-    for ping in db.execute("""SELECT g.id,g.text,g.tries,g.created_at,p.oidc_subject AS subject FROM ledger.pings g JOIN ledger.people p ON p.id=g.person_id
+    for ping in db.execute("""SELECT g.id,g.kind,g.text,g.tries,p.oidc_subject AS subject FROM ledger.pings g JOIN ledger.people p ON p.id=g.person_id
             WHERE g.state='waiting' AND g.next_try<=%s ORDER BY g.created_at LIMIT 10""", (now,)).fetchall():
         problem, wait = post(ping)
-        state = 'sent' if not problem else 'failed' if wait is None or now - ping['created_at'] > GIVE_UP else 'waiting'
+        state = 'sent' if not problem else 'failed' if wait is None else 'waiting'
         db.execute('UPDATE ledger.pings SET state=%s,problem=%s,tries=tries+1,next_try=%s,sent_at=%s WHERE id=%s',
                    (state, problem, now + timedelta(seconds=wait or 0), None if problem else now, ping['id']))
         if problem and wait is not None:

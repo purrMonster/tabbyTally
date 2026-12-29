@@ -654,7 +654,16 @@ def main():
             page.get_by_role('button', name='Send a test message').click()
             expect(page.locator('.plainlist li', has_text='this is a test message')).to_contain_text('Sent', timeout=30000)
             assert f'Asha: this is a test message. {SITE}/#/reminders' in lounge.said.values()
+            # One that cannot arrive says why, and goes out once the person asks for it again.
+            time.sleep(10)  # one test in ten seconds
+            lounge.answers = [(400, {})]
+            page.get_by_role('button', name='Send a test message').click()
+            row = page.locator('.plainlist li', has_text='this is a test message').first
+            expect(row).to_contain_text('Not sent: meowGram did not accept the message', timeout=30000)
             tour.look('settings-reminders')
+            row.get_by_role('button', name='Send again').click()
+            expect(row).to_contain_text('Sent', timeout=30000)
+            expect(row.get_by_role('button')).to_have_count(0)
             page.get_by_role('link', name='Ledger').click()
             page.get_by_label('Search', exact=True).fill('640')
             page.get_by_label('Look in all months').check()

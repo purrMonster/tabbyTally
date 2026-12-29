@@ -46,7 +46,7 @@ export type Detail = {
   history: { at: string; actor: string; action: string; detail: Record<string, unknown> }[]
 }
 export type Bill = { id: string; name: string; kind: string; bytes: number; added_at: string }
-export type Ping = { id: string; kind: string; text: string; state: 'waiting' | 'sent' | 'failed'; problem: string | null; created_at: string; sent_at: string | null }
+export type Ping = { id: string; kind: string; text: string; state: 'waiting' | 'sent' | 'failed'; problem: string | null; created_at: string; next_try: string; sent_at: string | null }
 export type Reminders = {
   payments: Entry[]; limits: Limit[]; days: number; pings: Ping[]
   /** Whether this app has an address for meowGram. */

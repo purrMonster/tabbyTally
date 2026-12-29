@@ -57,10 +57,18 @@ export function RemindersPage({ lists, reloadLists }: { lists: Lists; reloadList
 }
 
 const PROBLEMS: Record<string, string> = {
-  not_set_up: 'the address or the bot’s login is missing or not usable', refused: 'meowGram refused the bot’s login', busy: 'meowGram asked to wait', no_answer: 'meowGram did not answer', not_accepted: 'meowGram did not accept the message',
-  no_chat: 'meowGram has no chat with you. Open meowGram, and if you left the chat with the bot, start one with it. The next message will come', too_old: 'this meowGram cannot open private chats yet. It needs version 3.2.0',
+  not_set_up: 'the address or the bot’s login is missing or not usable', refused: 'meowGram refused the bot’s login, or its bots are switched off', busy: 'meowGram asked to wait', no_answer: 'meowGram did not answer', not_accepted: 'meowGram did not accept the message',
+  no_chat: 'meowGram has no chat with you. Open meowGram, and if you left the chat with the bot, start one with it. Then send this again', too_old: 'this meowGram cannot open private chats yet. It needs version 3.2.0',
 }
-const state = (p: Ping) => p.state === 'sent' ? `Sent ${moment(p.sent_at!)}` : p.state === 'failed' ? `Not sent: ${PROBLEMS[p.problem!] ?? 'it did not work'}` : p.problem ? `Trying again: ${PROBLEMS[p.problem] ?? 'it did not work yet'}` : 'On its way'
+const overdue = (p: Ping) => Date.now() - Date.parse(p.next_try) > 120_000
+const state = (p: Ping) => p.state === 'sent' ? `Sent ${moment(p.sent_at!)}` : p.state === 'failed' ? `Not sent: ${PROBLEMS[p.problem!] ?? 'it did not work'}`
+  : p.problem ? `Trying again ${moment(p.next_try)}: ${PROBLEMS[p.problem] ?? 'it did not work yet'}` : overdue(p) ? 'Not tried yet: the part of this app that sends messages is busy or not running' : 'On its way'
+
+function LastMessages({ pings, onDone }: { pings: Ping[]; onDone: () => void }) {
+  const { busy, error, run } = useAction()
+  return <><h3>Last messages</h3><Problem>{error}</Problem><ul className="plainlist">{pings.map((p) => <li key={p.id}><span><b>{p.text.replace(/ https?:\S+$/, '')}</b><small>{state(p)}</small></span>
+    {p.state !== 'sent' && p.problem && <button type="button" disabled={busy} onClick={() => run(async () => { await call(`pings/${p.id}/again`, {}); onDone() })}>{p.state === 'failed' ? 'Send again' : 'Try now'}</button>}</li>)}</ul></>
+}
 
 function PingForm({ data, onDone }: { data: Reminders; onDone: () => void }) {
   const [form, setForm] = useState({ bills: data.settings.bills, limits: data.settings.limits, evening: data.settings.evening_below ? String(data.settings.evening_below / 100) : '' })
@@ -86,5 +94,5 @@ export function PingSettings() {
       {data.possible && <p>{data.private ? 'Yours come in a private chat between you and the bot.' : 'Yours go to a room that others can read. To get them in a private chat, ask the person who runs this app to connect your account to the sign-in that meowGram uses.'}</p>}
       {data.possible ? <PingForm data={data} onDone={() => void load.reload()} />
         : <p className="card pad">This app is not connected to meowGram yet. The person who runs it can do that on the server: the app’s README says how. Until then, reminders are only on the Reminders page.</p>}
-      {data.pings.length > 0 && <><h3>Last messages</h3><ul className="plainlist">{data.pings.map((p) => <li key={p.id}><span><b>{p.text.replace(/ https?:\S+$/, '')}</b><small>{state(p)}</small></span></li>)}</ul></>}</>}</Loaded></>
+      {data.pings.length > 0 && <LastMessages pings={data.pings} onDone={() => void load.reload()} />}</>}</Loaded></>
 }

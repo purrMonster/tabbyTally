@@ -122,6 +122,8 @@ def provision(db, worker_password_file, web_password_file):
         db.execute(f'GRANT SELECT,INSERT,UPDATE(no_bill) ON ledger.asks TO {WEB}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE ON ledger.ping_settings TO {WEB}')
         db.execute(f'GRANT SELECT,INSERT(person_id,kind,text) ON ledger.pings TO {WEB}')
+        # To send one again. What it says and whose it is stay as they were written.
+        db.execute(f'GRANT UPDATE(state,problem,tries,next_try) ON ledger.pings TO {WEB}')
         # Shared costs. What others recorded is read through the views only.
         db.execute(f'GRANT SELECT,INSERT,UPDATE(name),DELETE ON ledger.guests TO {WEB}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE(title),DELETE ON ledger.splits TO {WEB}')

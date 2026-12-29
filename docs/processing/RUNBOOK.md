@@ -2637,3 +2637,30 @@ this app with passwords only, so nobody there has the provider's id yet: without
 `people oidc` for each person) their messages would still go to the shared room.
 
 **How to undo.** Start 0.8.0 or 0.8.1 again on the same database. Messages then go to the shared room again, so switch them off first.
+
+## 53. A message that fails stops after three retries — 29 December 2026
+
+**What.** Version 0.9.1. A message to meowGram is tried once and then three more times. After that it is marked as not sent, with the reason, and
+Settings, Reminders has a button to send it again. **Send a test message** starts one that is still waiting afresh.
+
+**Why.** The owner, 29 December 2026: the test message stayed "already on its way" and could not be sent again. 0.9.0 went on for a day, waiting up to
+half an hour between tries, and refused another test in all that time. The owner said the same day that messages arrive now. What had stopped them is not known.
+
+**Decisions.**
+- A test is tried again after 15, 30 and 60 seconds, because somebody is looking at the page. A reminder after 5 minutes, half an hour and two
+  hours, so that a restart of meowGram does not lose it.
+- meowGram says "one second" while its user directory is away. That would use up every try at once, so the app's own wait is the shortest.
+- Sending again keeps the message's id, so one that did arrive is not posted twice.
+- The web app may now change a message's state, tries and next try, and nothing else about it.
+- A message nobody has tried two minutes after it was due says so on the page, because then the worker is the problem and not meowGram.
+
+**Two tests depended on the clock.** One had 28 December 2026 as a day still to come, and one failed before 11 in the morning. Both are fixed.
+
+**Evidence.** 29 December 2026, on a Mac with Docker. `test.sh` and `test.sh pictures` pass. Two tests are new, and the browser now sees a message fail
+and sends it again.
+
+**Not checked.** A real meowGram that refuses.
+
+**Where we stopped / next step, by the owner:** merge, tag `v0.9.1`, then the pin in the fleet.
+
+**How to undo.** Start 0.9.0 again on the same database.

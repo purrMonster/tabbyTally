@@ -117,7 +117,7 @@ def reminders(me=Depends(signed_in), db=Depends(database)):
                 'limits': [r for r in ahead_api.limit_rows(db)['limits'] if r['state'] == 'over'],
                 'days': DAYS, 'possible': bool(pings.URL),
                 'private': db.execute('SELECT oidc_subject IS NOT NULL AS yes FROM ledger.people WHERE id=%s', (me['id'],)).fetchone()['yes'], 'settings': chosen or {'bills': False, 'limits': False, 'evening_below': None},
-                'pings': db.execute('SELECT id,kind,text,state,problem,created_at,sent_at FROM ledger.pings ORDER BY created_at DESC LIMIT 20').fetchall()}
+                'pings': db.execute('SELECT id,kind,text,state,problem,created_at,next_try,sent_at FROM ledger.pings ORDER BY created_at DESC LIMIT 20').fetchall()}
 
 
 @routes.put('/pings')
@@ -131,13 +131,30 @@ def set_pings(body: Pings, me=Depends(signed_in), db=Depends(database)):
     return {'ok': True}
 
 
+# The id stays, and meowGram keeps one message for each id: a message that did arrive is never posted twice.
+AGAIN = "UPDATE ledger.pings SET state='waiting',problem=NULL,tries=0,next_try=now()"
+
+
 @routes.post('/pings/test')
 def test_ping(me=Depends(signed_in), db=Depends(database)):
     if not pings.URL:
         raise books.Refused('meowGram is not connected to this app yet.')
     with as_person(db, me):
         db.execute('SELECT 1 FROM ledger.people WHERE id=%s FOR NO KEY UPDATE', (me['id'],))
-        if db.execute("SELECT 1 FROM ledger.pings WHERE kind='test' AND (state='waiting' OR created_at>now()-interval '10 seconds')").fetchone():
-            raise books.Refused('A test message is already on its way.')
+        # One that is still waiting starts afresh, so that nobody is left waiting for it.
+        if db.execute(AGAIN + " WHERE kind='test' AND state='waiting' RETURNING id").fetchone():
+            return {'ok': True}
+        if db.execute("SELECT 1 FROM ledger.pings WHERE kind='test' AND created_at>now()-interval '10 seconds'").fetchone():
+            raise books.Refused('A test message was sent a moment ago. Wait ten seconds.')
         db.execute("INSERT INTO ledger.pings(person_id,kind,text) VALUES (%s,'test',%s)", (me['id'], pings.says(me['name'], 'this is a test message.')))
+    return {'ok': True}
+
+
+@routes.post('/pings/{ping_id}/again')
+def send_again(ping_id: UUID, me=Depends(signed_in), db=Depends(database)):
+    if not pings.URL:
+        raise books.Refused('meowGram is not connected to this app yet.')
+    with as_person(db, me):
+        if not db.execute(AGAIN + " WHERE id=%s AND state<>'sent' RETURNING id", (ping_id,)).fetchone():
+            raise books.Refused('This message has been sent, or it is not yours.')
     return {'ok': True}
