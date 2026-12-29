@@ -173,9 +173,10 @@ class Answers(KeyCase):
 
     def test_totals_only_names_no_payment(self):
         self.file(mail(*upi('450.00')))
+        tomorrow = str(datetime.now(IST).date() + timedelta(days=1))
         account = str(self.accounts[self.asha, '1111'])
         self.asha_app.post(f'/api/accounts/{account}/balance', json={'amount': '10000'})
-        self.asha_app.post('/api/plans', json=dict(name='Private clinic', kind='bill', amount='900', account_id=account, first_on='2026-12-28', every='once', note='secret words'))
+        self.asha_app.post('/api/plans', json=dict(name='Private clinic', kind='bill', amount='900', account_id=account, first_on=tomorrow, every='once', note='secret words'))
         self.asha_app.patch(f"/api/entries/{self.asha_app.get('/api/entries?month=2026-12').json()['entries'][0]['id']}", json={'note': 'secret words'})
         less, more = self.key(detail='totals'), self.key()
         for question, given in (('payments', WHOLE), ('repeats', {}), ('totals', WHOLE | {'by': 'payee'}), ('compare', WHOLE | {'by': 'payee', 'before_from': '2026-11-01', 'before_to': '2026-11-30'})):
@@ -186,7 +187,7 @@ class Answers(KeyCase):
         self.assertIn('450.00', read)
         planned = self.ask(more, 'balance_ahead')
         self.assertEqual([(p['name'], p['rupees']) for p in planned['planned']], [('Private clinic', '900.00')])
-        self.assertEqual((planned['accounts'][0]['now'], planned['accounts'][0]['careful_lowest']), ('10000.00', {'day': '2026-12-28', 'rupees': '9100.00'}))
+        self.assertEqual((planned['accounts'][0]['now'], planned['accounts'][0]['careful_lowest']), ('10000.00', {'day': tomorrow, 'rupees': '9100.00'}))
 
     def test_limits(self):
         self.asha_app.post('/api/categories', json={'name': 'Eating out'})
