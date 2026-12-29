@@ -40,6 +40,7 @@ def set_up(db):
     admin.provision(db, KEYS / 'worker/database', KEYS / 'web/database')
     people.add_new_senders(db)
     people.start_categories(db)
+    people.tidy(db)
 
 
 def first_link(db):

@@ -4,6 +4,48 @@ Releases of tabbyTally. Each one is an image, `ghcr.io/purrmonster/tabbytally:<v
 `.github/workflows/release.yml` from a `v<version>` tag, with a Compose file that starts it. The reasons behind every
 change are in the [runbook](docs/processing/RUNBOOK.md).
 
+## [0.10.0] - unreleased
+
+**Make a copy first.** This version changes the database (migration 012), and 0.9.x does not start on it afterwards. It also has what was prepared as
+0.9.1, which was never released.
+
+**Corrections**
+
+- **Two shops behind one hidden address are no longer taken for one.** Card alerts hide most of a UPI address, and payment services give many shops
+  the same ending. Names the app gave that way are taken back, and those payments go to To sort. What somebody chose stays.
+- **Swiggy Instamart is groceries, not eating out**, also when the bank writes "SWIGGY E COM".
+- **Paying a card bill, moving money to yourself, and putting money into funds or a deposit are not spending.** There is a new category, Investments.
+- **A loan instalment or fund payment is there every month.** Its alert has the same number each time, and the app took every later month for the first
+  one again. The months that were left out are added when the app starts.
+- **Today asks when one payment seems to be there twice**, once from the bank and once added by hand. Joining them keeps the bank's reference and your
+  name, category and note, and can be undone.
+
+**Your own categories and payees**
+
+- **Bring in a list you already keep**, under Settings, Categories: payees and categories from a JSON file. You see the list first and change it, and
+  nothing you chose in the app is replaced. The file is not stored.
+
+**Bank statements**
+
+- Under Settings, Statements, the app opens a card or account statement, checks that its lines add up to the bank's own totals, and shows what it would
+  change. Then it confirms the payments it has, adds those no email told of, and fills in the shop's name where the alert hid it.
+- Nothing is added twice: not from a statement for the same days, and not from an alert that comes later. A statement can be taken back.
+- It reads cards of HDFC Bank, ICICI Bank and Axis Bank, and accounts of HDFC Bank and Axis Bank. Emailed statements wait for their password, which is
+  used once and not kept.
+- Payments in another currency get their amount in rupees from the statement.
+
+**More emails are read**
+
+- Payments from an Axis Bank account by UPI, and transfers from an HDFC Bank account by NetBanking. Those that wait as questions are read again.
+- Receipts from Airtel, Apple and PayU give the payment its shop's name, and a category if you have one that fits.
+
+**Messages through meowGram**
+
+- **A message that fails is tried three more times and then stops.** Settings, Reminders says why, with a button to send it again. Before, the app went on
+  for a day, up to half an hour apart, and a test message could not be sent again in all that time.
+- A test message is tried again after 15, 30 and 60 seconds, a reminder after 5 minutes, half an hour and two hours.
+- **Send a test message** always tries now. One that 0.9.0 left waiting can be sent again too.
+
 ## [0.9.0] - unreleased
 
 - **Messages through meowGram come in a private chat** between you and the bot, which meowGram opens by itself. It is for everyone who signs in

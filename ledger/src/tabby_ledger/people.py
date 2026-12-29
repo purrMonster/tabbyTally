@@ -1,7 +1,7 @@
 """People and groups. Nothing here knows who uses the app: people are added with people.sh, and groups get the names people give them."""
 import re
 
-from . import auth, oidc, senders, shops
+from . import auth, books, oidc, senders, shops
 from .database import acting_as, record
 
 # Each has a light and a dark shade in web/src/style.css.
@@ -90,6 +90,15 @@ def add_new_senders(db):
                        (pattern, label))
             db.execute("""DELETE FROM mailroom.unlisted_senders WHERE split_part(address,'@',2)=%s OR right(split_part(address,'@',2),length(%s)+1)='.'||%s""",
                        (pattern, pattern, pattern))
+
+
+def tidy(db):
+    """What this version adds for everybody, on a new installation and an old one. Not a migration, so that the version before still starts."""
+    with db.transaction():
+        db.execute("""INSERT INTO ledger.categories(name,kind) SELECT %s,'move' WHERE NOT EXISTS
+            (SELECT 1 FROM ledger.categories WHERE name=%s AND person_id IS NULL AND group_id IS NULL)""", (books.INVESTED, books.INVESTED))
+        # The bank's full wording stays with the email.
+        db.execute("""UPDATE ledger.entries SET payee_text=regexp_replace(payee_text,'\\s*\\(VPA: [^)]*\\)$','') WHERE payee_text ~ '\\S\\s*\\(VPA: [^)]*\\)$'""")
 
 
 def set_password(db, person_id, password, actor, action):

@@ -2637,3 +2637,89 @@ this app with passwords only, so nobody there has the provider's id yet: without
 `people oidc` for each person) their messages would still go to the shared room.
 
 **How to undo.** Start 0.8.0 or 0.8.1 again on the same database. Messages then go to the shared room again, so switch them off first.
+
+## 53. A message that fails stops after three retries — 29 December 2026
+
+**What.** Version 0.9.1. A message to meowGram is tried once and then three more times. After that it is marked as not sent, with the reason, and
+Settings, Reminders has a button to send it again. **Send a test message** starts one that is still waiting afresh.
+
+**Why.** The owner, 29 December 2026: the test message stayed "already on its way" and could not be sent again. 0.9.0 went on for a day, waiting up to
+half an hour between tries, and refused another test in all that time. The owner said the same day that messages arrive now. What had stopped them is not known.
+
+**Decisions.**
+- A test is tried again after 15, 30 and 60 seconds, because somebody is looking at the page. A reminder after 5 minutes, half an hour and two
+  hours, so that a restart of meowGram does not lose it.
+- meowGram says "one second" while its user directory is away. That would use up every try at once, so the app's own wait is the shortest.
+- Sending again keeps the message's id, so one that did arrive is not posted twice.
+- The web app may now change a message's state, tries and next try, and nothing else about it.
+- A message nobody has tried two minutes after it was due says so on the page, because then the worker is the problem and not meowGram.
+
+**Two tests depended on the clock.** One had 28 December 2026 as a day still to come, and one failed before 11 in the morning. Both are fixed.
+
+**Evidence.** 29 December 2026, on a Mac with Docker. `test.sh` and `test.sh pictures` pass. Two tests are new, and the browser now sees a message fail
+and sends it again.
+
+**Not checked.** A real meowGram that refuses.
+
+**Never released on its own.** It is part of 0.10.0: see section 55.
+
+**How to undo.** Start 0.9.0 again on the same database.
+
+## 54. Corrections, and a list the owner already keeps — 29 December 2026
+
+**What.** Version 0.10.0, the first two of four changes the owner asked for after comparing the app with a ledger made from statements.
+
+**Done when:** a month of the owner's real emails, read again by this version, shows no name that came from a shared hidden address, no card bill, own transfer or
+fund purchase as spending, and the owner's list sorts payments without changing anything they chose.
+
+**Decisions.**
+- A hidden address counts only if what is left of it tells one shop: a digit in the last four letters, or a handle that belongs to one shop's own QR
+  code. This was compared with statements that show the full address. `payu`, `.rzp`, `e.cf` and the like are shared by many shops.
+- Wrong names are taken back, but only where the app gave them. A choice by the person stays, except one made by confirming a whole list at once,
+  because that confirmed the wrong name's group and not the payment.
+- A card bill is matched to the bank payment by the same amount within four days, only if one fits, and not for a round amount unless the payee is a
+  card payment service.
+- The person's own name comes from how banks address them, in at least two emails. It needs two words, so a common first name is not enough.
+- A payment that seems to be there twice is only asked about. Two equal payments in a day do happen.
+- A list is matched to the categories the person has, by name or by the same words that sort notes. The app's own name stays. The file is not stored.
+- One address under two payees of the list tells neither.
+- A reference number makes two emails one payment only within three days. A mandate for a loan or fund has the same number every month: in seven months
+  of the owner's emails, nine such payments were missing. When the worker starts it reads those emails again.
+
+**Evidence.** 29 December 2026, on a Mac with Docker. `test.sh`, `test.sh older`, `test.sh pictures` and `test.sh image` pass; 19 tests are new. The owner's own
+December emails and list were read by this version in a throwaway container without a network. Nothing from them is in this repository.
+
+**Not checked.** The upgrade of the real database, and going back to 0.9.1 from this version.
+
+**Released together with the next section**, and with section 53: the owner asked for one release, 0.10.0, on 29 December 2026.
+
+## 55. Statements, and more emails that are read — 29 December 2026
+
+**What.** Version 0.10.0, the last two of the four changes. Migration 012.
+
+**Done when:** every statement the owner has in a layout the app names adds up, seven months of their emails and statements together add no payment that is there already, and
+taking the statements back leaves what the emails gave.
+
+**Decisions.**
+- A statement is used only if the lines the app reads give the bank's own totals, or the balance after each line. Without that, nothing is used. Two banks print
+  something untrue: ICICI Bank hides a second set of amounts under the visible ones, and Axis Bank exchanges the headings of money in and money out.
+- One line and one payment, of the same account and amount and at most three days apart. A bank reference decides before the day, the name and the time.
+- A payment that only the app has is shown and left alone. It may come with the next statement.
+- The app does not work out a password from what it knows, although banks say how theirs are made. The person types it, it is used once, and it is not kept.
+- A payment from a statement asks for no bill. Months of old payments would ask all at once.
+- The payee of a NetBanking transfer from HDFC Bank is only the code of a branch, so it is left out and the statement gives the name.
+- Bank emails that no template fitted are tried once more by every new version of the templates.
+- Money put into the person's own deposit, or back, is a move. Its interest is income.
+- `test.sh update FROM` is new: it starts a released image, uses it, updates it, and goes back with a copy.
+
+**Evidence.** 29 December 2026, on a Mac with Docker. `test.sh`, `test.sh older`, `test.sh pictures`, `test.sh image` and `test.sh update 0.9.0` pass. The owner's own
+statements and seven months of their emails were read in a throwaway container without a network: all 32 statements in these layouts add up, about a thousand payments
+were confirmed, and no statement added one that was there. One card payment was in the app twice, because the bank had sent the same email twice, and the statement
+showed it. Open questions fell from 79 to 29. Nothing from them is in this repository.
+
+**Not checked.** The locked statements that banks send by email. Those tried came from the banks' sites, and the same layout is assumed. The upgrade of the real database.
+Excel files, accounts of ICICI Bank, and statements of other banks are not read.
+
+**Where we stopped / next step, by the owner:** merge, tag `v0.10.0`, make a copy, then the pin in the fleet. Then bring in the list, and open the statements that wait.
+
+**How to undo.** 0.9.x does not start on this database. Restore the copy made before the update and start 0.9.0. A single statement can be taken back on its page.

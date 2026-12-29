@@ -30,6 +30,10 @@ export type Unlisted = { address: string; display_name: string; messages: number
 export type Today = {
   date: string; month: Totals; recent: Entry[]; mailboxes: Mailbox[]; questions: Question[]; unlisted: Unlisted[]; invitations: Invitation[]
   set_aside: { reason: string; count: number }[]; chain_ok: boolean; bills_wanted: number; set_up: number
+  /** A payment from the bank, and one written by hand that looks like the same. */
+  doubles: { keep: Entry; drop: Entry }[]
+  /** Bank statements that came by email in the last weeks and wait for their password. */
+  statements: number
 }
 export type Category = { id: string; name: string; kind: 'spending' | 'income' | 'move'; to_sort: boolean; group_id: string | null; group_name: string | null; mine: boolean }
 export type Account = { id: string; name: string; bank: string; kind: string; closed: boolean; found: boolean; numbers: string[] }
@@ -37,7 +41,10 @@ export type Lists = { categories: Category[]; accounts: Account[]; payees: strin
 export type Settings = { mailboxes: Mailbox[]; unlisted: Unlisted[]; senders: { pattern: string; name: string; allowed: boolean }[] }
 export type Hello = { me: Person | null; records_start: string; colors: string[]; ways: { password: boolean; oidc: string | null } }
 export type Detail = {
-  entry: Entry; lines: { name: string; is_account: boolean; paise: number }[]
+  entry: Entry
+  /** The bank hides who was paid, in a way that many shops share. */
+  hidden: boolean
+  lines: { name: string; is_account: boolean; paise: number }[]
   proof: { email_id: string; rule: string; inferred: string[] | null; subject: string; sender: string; arrived: string; shop?: string; files?: InvoiceFile[] }[]
   move: Entry | null
   split: { id: string; shares: { person_id: string | null; guest_id: string | null; name: string; color: string | null; paise: number }[] } | null
@@ -46,7 +53,7 @@ export type Detail = {
   history: { at: string; actor: string; action: string; detail: Record<string, unknown> }[]
 }
 export type Bill = { id: string; name: string; kind: string; bytes: number; added_at: string }
-export type Ping = { id: string; kind: string; text: string; state: 'waiting' | 'sent' | 'failed'; problem: string | null; created_at: string; sent_at: string | null }
+export type Ping = { id: string; kind: string; text: string; state: 'waiting' | 'sent' | 'failed'; problem: string | null; created_at: string; next_try: string; sent_at: string | null }
 export type Reminders = {
   payments: Entry[]; limits: Limit[]; days: number; pings: Ping[]
   /** Whether this app has an address for meowGram. */

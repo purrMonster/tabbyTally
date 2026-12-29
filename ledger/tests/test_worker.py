@@ -22,6 +22,31 @@ class Filing(DatabaseCase):
         self.assertEqual([(l['name'], l['paise']) for l in self.lines()], [('HDFC savings', -45000), ('To sort', 45000)])
         self.assertEqual(worker.once(self.worker), {})
 
+    def axis(self, amount='50.00', ref='600000000031', at='14:02:11'):
+        return mail(f'INR {amount} was debited from your A/c no. XX5555.', f"05-12-2026\nDear Asha,\nHere's the summary of your transaction:\nAmount Debited:\nINR {amount}\nAccount Number:\nXX5555\nDate & Time:\n05-12-26, {at} IST\n"
+                    f'Transaction Info:\nUPI/P2M/{ref}/SAMPLE SHOP\nIf this transaction was not initiated by you:\nCall us.\nRegards, Axis Bank Ltd.', sender='alerts@axis.bank.in',
+                    checks='purelymail.com; dkim=pass header.d=axis.bank.in; dmarc=pass header.from=axis.bank.in')
+
+    def transfer(self, amount='7,200'):
+        return mail('View: Account update for your HDFC Bank A/c', f'HDFC BANK\nDear Customer,\nThank you for banking with HDFC Bank.\nRs. {amount} has been deducted from your Account No. ending in XX1111 for a Transfer to payee '
+                    'HDFC0000001 via HDFC Bank Online Banking.\nNot you?Call us.\nWarm Regards,\nHDFC Bank')
+
+    def test_an_axis_account_and_a_transfer_from_hdfc(self):
+        self.assertEqual(self.file(self.axis(), self.axis(), self.transfer()), ['entry', 'repeat', 'entry'])
+        rows = self.db.execute('SELECT payee_text,reference,happened_on::text AS day,(SELECT p.paise FROM ledger.postings p WHERE p.entry_id=e.id AND p.account_id IS NOT NULL) AS paise FROM ledger.entries e ORDER BY paise').fetchall()
+        self.assertEqual([tuple(r.values()) for r in rows], [('', None, '2026-12-05', -720000), ('SAMPLE SHOP', '600000000031', '2026-12-05', -5000)])
+
+    def test_questions_an_older_version_could_not_read_are_read_again(self):
+        ids = [self.receive(raw) for raw in (self.axis(), self.transfer(), mail('An alert', 'Rs. 5.00 has been debited in a new way. HDFC Bank'))]
+        for email, by in zip(ids, ('rules', 'person', 'rules')):
+            self.db.execute("INSERT INTO ledger.email_results(email_id,person_id,result,reason,decided_by,rules_version) VALUES (%s,%s,'needs_look','format_not_known',%s,'reading-v4+bank-templates-v5')", (email, self.asha, by))
+        worker.catch_up(self.worker)
+        worker.once(self.worker)
+        self.assertEqual([self.result(e)['result'] for e in ids], ['entry', 'needs_look', 'needs_look'])
+        before = self.db.execute('SELECT * FROM ledger.email_results ORDER BY email_id').fetchall()
+        worker.catch_up(self.worker)
+        self.assertEqual(self.db.execute('SELECT * FROM ledger.email_results ORDER BY email_id').fetchall(), before)
+
     def test_two_equal_payments_stay_two(self):
         self.assertEqual(self.file(mail(*upi(ref='600000000001')), mail(*upi(ref='600000000002'))), ['entry', 'entry'])
         self.assertEqual(self.file(mail(*card(at='14:02:11')), mail(*card(at='14:02:12'))), ['entry', 'entry'])

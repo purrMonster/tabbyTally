@@ -10,7 +10,7 @@ import { InvoicesPage } from './invoices'
 import { LedgerPage, TodayPage } from './pages'
 import { SettingsPage } from './settings'
 import { SharedPage } from './shared'
-import { StartingPage } from './starting'
+import { SavedListPage, StartingPage } from './starting'
 import './style.css'
 import { Face, Field, Loaded, Problem, submit, useAction, useLoad } from './ui'
 
@@ -82,7 +82,7 @@ function App() {
       <datalist id="payees">{data.payees.map((p) => <option key={p} value={p} />)}</datalist>
       {page === 'today' ? <TodayPage lists={data} reloadLists={reloadLists} /> : page === 'ahead' ? <AheadPage lists={data} /> : page === 'ledger' ? <LedgerPage chosen={section} lists={data} reloadLists={reloadLists} />
         : page === 'shared' ? <SharedPage lists={data} reloadLists={reloadLists} /> : page === 'invoices' ? <InvoicesPage lists={data} reloadLists={reloadLists} />
-        : page === 'starting' ? <StartingPage lists={data} reloadLists={reloadLists} /> : page === 'reminders' ? <RemindersPage lists={data} reloadLists={reloadLists} /> : <SettingsPage section={section} hello={hello.data!} lists={data} reloadLists={reloadLists} reloadHello={refresh} />}
+        : page === 'starting' ? section === 'list' ? <SavedListPage lists={data} reloadLists={reloadLists} /> : <StartingPage lists={data} reloadLists={reloadLists} /> : page === 'reminders' ? <RemindersPage lists={data} reloadLists={reloadLists} /> : <SettingsPage section={section} hello={hello.data!} lists={data} reloadLists={reloadLists} reloadHello={refresh} />}
     </>}</Loaded></main>
   </div>
 }

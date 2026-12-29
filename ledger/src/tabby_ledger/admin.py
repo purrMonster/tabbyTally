@@ -70,13 +70,14 @@ def provision(db, worker_password_file, web_password_file):
         db.execute(f'GRANT SELECT ON ledger.deleted_numbers TO {WORKER}')
         db.execute(f'GRANT INSERT ON ledger.accounts,ledger.account_numbers TO {WORKER}')
         db.execute(f'GRANT SELECT,INSERT ON ledger.entries,ledger.postings,ledger.evidence TO {WORKER}')
+        db.execute(f'GRANT DELETE ON ledger.evidence TO {WORKER}')
         # Matching names and sorts what is still to sort. Amounts, days and accounts stay out of its reach.
         db.execute(f'GRANT UPDATE(payee_id,updated_at) ON ledger.entries TO {WORKER}')
         db.execute(f'GRANT DELETE ON ledger.postings TO {WORKER}')
         db.execute(f'GRANT INSERT ON ledger.payees TO {WORKER}')
         # A note by the person also says where later payments to that payee go.
         db.execute(f'GRANT UPDATE(category_id) ON ledger.payees TO {WORKER}')
-        db.execute(f'GRANT INSERT ON ledger.payee_keys TO {WORKER}')
+        db.execute(f'GRANT INSERT,DELETE ON ledger.payee_keys TO {WORKER}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE ON ledger.receipts,ledger.own_moves TO {WORKER}')
         db.execute(f'GRANT EXECUTE ON FUNCTION ledger.mail_coming(uuid) TO {WORKER}')
         db.execute(f'GRANT SELECT(email_id,content_type,filename) ON imap_receiver.attachments TO {WORKER}')
@@ -88,7 +89,7 @@ def provision(db, worker_password_file, web_password_file):
         db.execute(f'GRANT SELECT,INSERT,UPDATE ON ledger.asks,ledger.pings TO {WORKER}')
         db.execute(f'GRANT SELECT,INSERT ON ledger.limit_pings TO {WORKER}')
         # Only to leave alone what a person has put back.
-        db.execute(f'GRANT SELECT(person_id,action,target,detail) ON ledger.audit TO {WORKER}')
+        db.execute(f'GRANT SELECT(id,person_id,action,target,detail) ON ledger.audit TO {WORKER}')
         policy(db, 'ledger.audit', WORKER)
         for table in OWNED:
             if table not in ('mailroom.unlisted_senders', 'ledger.audit'):
@@ -118,10 +119,15 @@ def provision(db, worker_password_file, web_password_file):
         db.execute(f'GRANT SELECT ON ledger.invoice_files TO {WEB}')
         db.execute(f'GRANT EXECUTE ON FUNCTION ledger.invoice_source(uuid) TO {WEB}')
         db.execute(f'GRANT SELECT,UPDATE(refused) ON ledger.own_moves TO {WEB}')
+        db.execute(f'GRANT SELECT,INSERT,DELETE ON ledger.statements,ledger.statement_lines TO {WEB}')
+        db.execute(f'GRANT SELECT,INSERT ON ledger.statement_skips TO {WEB}')
+        db.execute(f'GRANT EXECUTE ON FUNCTION ledger.statement_emails(text[]),ledger.statement_source(uuid,text[]) TO {WEB}')
         db.execute(f'GRANT SELECT,INSERT,DELETE ON ledger.bills TO {WEB}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE(no_bill) ON ledger.asks TO {WEB}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE ON ledger.ping_settings TO {WEB}')
         db.execute(f'GRANT SELECT,INSERT(person_id,kind,text) ON ledger.pings TO {WEB}')
+        # To send one again. What it says and whose it is stay as they were written.
+        db.execute(f'GRANT UPDATE(state,problem,tries,next_try) ON ledger.pings TO {WEB}')
         # Shared costs. What others recorded is read through the views only.
         db.execute(f'GRANT SELECT,INSERT,UPDATE(name),DELETE ON ledger.guests TO {WEB}')
         db.execute(f'GRANT SELECT,INSERT,UPDATE(title),DELETE ON ledger.splits TO {WEB}')

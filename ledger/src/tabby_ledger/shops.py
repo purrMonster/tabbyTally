@@ -7,7 +7,7 @@ from tabby_processing import normalize
 # categories, if they have one that fits. `word` tells two services of one company apart.
 SHOPS = (
     # name, kind, domains, word
-    ('Swiggy Instamart', 'groceries', ('swiggy.in', 'swiggy.com'), r'\binstamart\b'),
+    ('Swiggy Instamart', 'groceries', ('instamart.in', 'swiggy.in', 'swiggy.com'), r'\binstamart\b'),
     ('Swiggy', 'eating', ('swiggy.in', 'swiggy.com'), None),
     ('Zomato', 'eating', ('zomato.com',), None),
     ('District', 'eating', ('district.in',), r'\b(?:dining|restaurant|table)\b'),
@@ -35,15 +35,18 @@ SHOPS = (
     ('IRCTC', 'travel', ('irctc.co.in',), None),
     ('Booking.com', 'travel', ('booking.com',), None),
     ('Airbnb', 'travel', ('airbnb.com',), None),
+    ('Airtel', 'bills', ('airtel.com',), None),
+    ('Apple', 'subscriptions', ('email.apple.com',), r'app store|applecare|subscription|icloud|renew'),
+    ('Apple', 'shopping', ('email.apple.com',), None),
 )
 # They write for other shops, whose name is the one shown as the sender.
-CARRIERS = (('Shopify stores', 'shopifyemail.com'), ('Razorpay', 'razorpay.com'))
+CARRIERS = (('Shopify stores', 'shopifyemail.com'), ('Razorpay', 'razorpay.com'), ('PayU', 'payu.in'))
 SENDERS = tuple(dict.fromkeys([(d, name.replace('Swiggy Instamart', 'Swiggy')) for name, _, domains, _ in SHOPS for d in domains]
                               + [(domain, name) for name, domain in CARRIERS]))
 # Words in a person's own category names. Only a single fitting category is used.
 KINDS = {'eating': r'eating|dining|restaurant|food delivery|takeaway|take-?out', 'groceries': r'grocer', 'rides': r'getting around|transport|commut|cabs?\M|taxi|rides?\M',
          'shopping': r'shopping', 'medicine': r'medic|pharmac|health', 'pets': r'\mpets?\M|\mcats?\M|\mdogs?\M', 'fun': r'entertain|movies|\mfun\M|going out',
-         'travel': r'travel|\mtrips?\M|holiday'}
+         'travel': r'travel|\mtrips?\M|holiday', 'bills': r'\mbills?\M|utilit', 'subscriptions': r'subscription'}
 
 MONEY = r'(?:Rs\.?|INR|₹)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)(?![0-9])'
 TOTAL = re.compile(r'(?P<before>[^\n]{0,14})\b(?:total|paid|amount (?:charged|payable)|net payable)\b(?P<between>[^0-9₹]{0,60}?)' + MONEY, re.I)
@@ -118,6 +121,9 @@ def read(email, address, name):
     if not text or NOT_PAID.search(subject):
         return None
     amounts = totals(text)
+    if not amounts and under(address, 'email.apple.com'):
+        # Prices, taxes and what was paid, without a word for the last. Nothing on a receipt is more than that.
+        amounts = sorted({paise(m[1]) for m in ANY.finditer(text)})[-1:]
     if not amounts:
         return None
     found = who(address, name, subject, text)
@@ -130,7 +136,7 @@ def who(address, name, subject, text):
         if any(under(address, d) for d in domains) and (not word or re.search(word, f'{address} {text}', re.I)):
             return shop, kind
     name = re.sub(r'\s+(?:via|on|by|from)\s+(?:razorpay|shopify)\b.*$', '', re.sub(r'\s+', ' ', name or '').strip(' "\''), flags=re.I)[:80]
-    if not name or '@' in name or re.fullmatch(r'razorpay|shopify|no-?reply|payments?|orders?|receipts?|billing', name, re.I):
+    if not name or '@' in name or re.fullmatch(r'razorpay|shopify|payu\b.*|no-?reply|payments?|orders?|receipts?|billing', name, re.I):
         if not (found := re.search(r'\b(?i:payment|order|receipt|paid)\b.{0,30}?\b(?:to|for|from|at)\s+([A-Z][\w&.\' -]{2,40}?)(?:\s+(?:is|was|of|for)\b|[!,.]|$)', subject)):
             return None
         name = found[1]
@@ -146,12 +152,22 @@ def names(shop, payee):
 
 # How banks write these shops. Stricter than `names`, because here there is no email that agrees: COLABA is not Ola.
 # District is left out: its name is an ordinary word, and does not say whether it was a meal or a ticket.
-SAID = (('Swiggy Instamart', r'\bSWIGGY ?INSTAMART|\bINSTAMART'), ('Swiggy', r'\bSWIGGY(?! ?INSTAMART)|\bBUNDL\b'), ('Zomato', r'\bZOMATO'), ('Blinkit', r'\bBLINKIT|\bGROFERS'),
+# Swiggy's food payments say FOOD or nothing. The ones that say E COM are Instamart orders, checked against six months of statements.
+QUICK = r'SWIGGY(?: PVT LTD)? ?(?:INSTA ?MART|E ?COM\b|GROCE)'
+SAID = (('Swiggy Instamart', rf'\b{QUICK}|\bINSTAMART'), ('Swiggy', rf'\b(?!{QUICK})SWIGGY(?! ADD MONEY)|\bBUNDL\b'), ('Zomato', r'\bZOMATO'), ('Blinkit', r'\bBLINKIT|\bGROFERS'),
         ('Zepto', r'\bZEPTO'), ('BigBasket', r'\bBIG ?BASKET'), ('Uber', r'\bUBER(?: ?INDIA)?\b'), ('Ola', r'\bOLA ?CABS\b|^OLA$'), ('Rapido', r'\bRAPIDO\b'),
         ('Amazon', r'\bAMAZON'), ('Flipkart', r'\bFLIPKART'), ('Myntra', r'\bMYNTRA'), ('Nykaa', r'\bNYKAA'), ('AJIO', r'\bAJIO\b'), ('IKEA', r'\bIKEA\b'), ('Croma', r'\bCROMA\b'),
         ('Tata 1mg', r'\b(?:TATA ?)?1MG\b'), ('Apollo', r'\bAPOLLO ?(?:PHARMAC|247)'), ('PharmEasy', r'\bPHARMEASY'), ('Supertails', r'\bSUPERTAILS'),
         ('BookMyShow', r'\bBOOK ?MY ?SHOW'), ('MakeMyTrip', r'\bMAKE ?MY ?TRIP'), ('Cleartrip', r'\bCLEARTRIP'), ('IRCTC', r'\bIRCTC'), ('Booking.com', r'\bBOOKING ?COM\b'),
-        ('Airbnb', r'\bAIRBNB'))
+        ('Airbnb', r'\bAIRBNB'), ('Airtel', r'\bAIRTEL\b(?! PAYMENTS? BANK)'), ('Apple', r'\bAPPLE (?:MEDIA SERVICES|COM BILL)\b'))
+
+
+# Money put into funds or shares is still the person's own. The clearing houses take it for every broker and fund.
+INVESTED = re.compile(r'\b(?:INDIAN CLEARING CORP\w*|NSE CLEARING|NSCCL|ICCL|MUTUAL FUNDS?|ZERODHA|GROWW|UPSTOX|KUVERA|BSE STAR ?MF)\b')
+
+
+def invested(payee):
+    return bool(INVESTED.search(re.sub(r'[^A-Z0-9]+', ' ', re.sub(r'@\S+', ' ', payee or '').upper())))
 
 
 def said_by_bank(payee):

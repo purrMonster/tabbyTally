@@ -8,8 +8,8 @@ PLACES = {
     'eating': ('Eating out', shops.KINDS['eating']), 'groceries': ('Groceries', shops.KINDS['groceries']), 'rides': ('Getting around', shops.KINDS['rides']),
     'shopping': ('Shopping', shops.KINDS['shopping']), 'medicine': ('Health', shops.KINDS['medicine']), 'pets': ('Pets', shops.KINDS['pets']),
     'fun': ('Entertainment', shops.KINDS['fun']), 'travel': ('Travel', shops.KINDS['travel']), 'loans': ('Loans and EMIs', r'\m(loans?|emis?)\M'),
-    'bills': ('Bills', r'\mbills?\M|utilit'), 'fees': ('Bank fees', r'\mfees?\M|bank charges'), 'fuel': ('Fuel', r'fuel|petrol'),
-    'subscriptions': ('Subscriptions', r'subscription'), 'insurance': ('Insurance', r'insurance'), 'home': ('Rent and home', r'\mrent\M|\mhome\M|\mhouse'),
+    'bills': ('Bills', shops.KINDS['bills']), 'fees': ('Bank fees', r'\mfees?\M|bank charges'), 'fuel': ('Fuel', r'fuel|petrol'),
+    'subscriptions': ('Subscriptions', shops.KINDS['subscriptions']), 'insurance': ('Insurance', r'insurance'), 'home': ('Rent and home', r'\mrent\M|\mhome\M|\mhouse'),
     'care': ('Personal care', r'personal care|salon|grooming'), 'learning': ('Education', r'education|school|learning'),
 }
 # Whole words that say what a place sells. The first that fits counts, so a pet clinic is not a clinic for people.

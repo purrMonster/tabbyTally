@@ -44,8 +44,12 @@ def waiting(db, person_id):
     for r in rows:
         if r['id'] in back:
             continue
-        text = r['said'] or r['payee_text']
+        text = reading.fuller(r['said'], r['payee_text'])
         shop = shops.said_by_bank(text)
+        # Many shops hide behind such an address, so its payments are not one payee.
+        if not r['payee'] and reading.hidden(text) and not reading.payee_keys(text):
+            nameless += 1
+            continue
         name = (r['payee'] or shop and shop[0] or reading.payee_name(text) or {'fee': 'Bank fees', 'loan_payment': 'Loan payment'}.get(r['kind'], ''))[:120]
         if not name:
             nameless += 1
@@ -122,9 +126,9 @@ class Setup(BaseModel):
     remove_unused: bool = False
 
 
-def category_for(db, me, group):
+def category_for(db, me, group, kind='spending'):
     if group.category_id:
-        row = db.execute("SELECT id FROM ledger.categories WHERE id=%s AND kind='spending' AND NOT to_sort", (group.category_id,)).fetchone()
+        row = db.execute('SELECT id FROM ledger.categories WHERE id=%s AND kind=%s AND NOT to_sort', (group.category_id, kind)).fetchone()
         if not row:
             raise books.Refused('One of these categories does not exist any more. Open the page again.')
         return row['id'], False
@@ -132,11 +136,11 @@ def category_for(db, me, group):
     if not name:
         raise books.Refused('Every category needs a name.')
     same = db.execute('SELECT id,kind,to_sort FROM ledger.categories WHERE lower(name)=lower(%s) ORDER BY person_id IS NULL LIMIT 1', (name,)).fetchone()
-    if same and (same['kind'] != 'spending' or same['to_sort']):
+    if same and (same['kind'] != kind or same['to_sort']) or kind == 'move' and not same:
         raise books.Refused(f'“{name}” is already used for something else. Choose another name.')
     if same:
         return same['id'], False
-    made = db.execute("INSERT INTO ledger.categories(name,kind,person_id) VALUES (%s,'spending',%s) RETURNING id", (name, me['id'])).fetchone()['id']
+    made = db.execute("INSERT INTO ledger.categories(name,kind,person_id) VALUES (%s,%s,%s) RETURNING id", (name, kind, me['id'])).fetchone()['id']
     record(db, me['id'], me['name'], 'category_added', made, name=name)
     return made, True
 

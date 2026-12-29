@@ -171,7 +171,8 @@ class Bills(WebCase):
         self.paid()
         self.minute(self.noon)
         self.assertEqual(lounge.said, {})
-        # Payments from before the switch stay quiet.
+        # Payments from before the switch stay quiet. In the morning, 11 o'clock would be after it.
+        self.db.execute("UPDATE ledger.entries SET created_at=least(created_at,now()-interval '1 minute')")
         self.asha_app.put('/api/pings', json=dict(bills=True, limits=False))
         self.minute(self.noon)
         self.assertEqual(lounge.said, {})
@@ -183,17 +184,17 @@ class Bills(WebCase):
     def test_a_retry_never_posts_twice(self):
         lounge = self.connect()
         self.paid()
-        lounge.answers = [(503, {'Retry-After': '120'})]
+        lounge.answers = [(503, {'Retry-After': '600'})]
         self.minute(self.noon)
         row = self.db.execute('SELECT * FROM ledger.pings').fetchone()
-        self.assertEqual((row['state'], row['problem'], row['next_try']), ('waiting', 'busy', self.noon + timedelta(seconds=120)))
-        self.minute(self.noon + timedelta(seconds=60))
+        self.assertEqual((row['state'], row['problem'], row['next_try']), ('waiting', 'busy', self.noon + timedelta(seconds=600)))
+        self.minute(self.noon + timedelta(seconds=599))
         self.assertEqual(lounge.said, {})
-        self.minute(self.noon + timedelta(seconds=121))
+        self.minute(self.noon + timedelta(seconds=601))
         self.assertEqual(list(lounge.said), [f"tabbytally-{row['id']}"])
         # The message arrived, but its answer was lost: the same key is sent again, and the room keeps one.
         self.db.execute("UPDATE ledger.pings SET state='waiting'")
-        self.minute(self.noon + timedelta(minutes=5))
+        self.minute(self.noon + timedelta(minutes=15))
         self.assertEqual((len(lounge.said), self.db.execute('SELECT state FROM ledger.pings').fetchone()['state']), (1, 'sent'))
 
     def test_to_a_group_once_the_bot_is_in_it(self):
@@ -262,7 +263,6 @@ class Bills(WebCase):
     def test_what_goes_wrong_is_said(self):
         lounge = self.connect()
         self.assertEqual(self.asha_app.post('/api/pings/test', json={}).status_code, 200)
-        self.assertEqual(self.asha_app.post('/api/pings/test', json={}).status_code, 400)
         soon = datetime.now(IST) + timedelta(minutes=1)
         steps = [(dict(PASSWORD='wrong'), [], 'waiting', 'refused'), (dict(URL='http://meow.example.test'), [], 'waiting', 'not_set_up'), (dict(URL='http://127.0.0.1:1'), [], 'waiting', 'no_answer'),
                  ({}, [(302, {'Location': 'https://elsewhere.example.test/'})], 'failed', 'not_accepted')]
@@ -274,6 +274,56 @@ class Bills(WebCase):
             self.assertEqual((seen['state'], seen['problem']), (state, problem))
         self.assertEqual(lounge.said, {})
         self.assertEqual(self.ravi_app.get('/api/reminders').json()['pings'], [])
+
+    def row(self):
+        return self.db.execute('SELECT id,state,problem,tries,next_try FROM ledger.pings').fetchone()
+
+    def test_three_retries_and_then_the_person_decides(self):
+        for kind, waits in (('test', (15, 30, 60)), ('bills', (300, 1800, 7200))):
+            with self.subTest(kind):
+                self.db.execute('DELETE FROM ledger.pings')
+                lounge = self.connect()
+                self.asha_app.post('/api/pings/test', json={})
+                self.db.execute('UPDATE ledger.pings SET kind=%s', (kind,))
+                now = datetime.now(IST) + timedelta(minutes=1)
+                # What meowGram answers while its user directory is away. One second would use up every try at once.
+                lounge.answers = [(503, {'Retry-After': '1'}), (500, {}), (401, {}), (503, {'Retry-After': '1'})]
+                for tries, wait in enumerate(waits, 1):
+                    pings.send(self.service, now)
+                    row = self.row()
+                    self.assertEqual((row['state'], row['tries'], row['next_try']), ('waiting', tries, now + timedelta(seconds=wait)))
+                    now += timedelta(seconds=wait)
+                pings.send(self.service, now)
+                self.assertEqual((self.row()['state'], self.row()['problem'], self.row()['tries'], lounge.answers), ('failed', 'busy', 4, []))
+                self.assertEqual(pings.send(self.service, now + timedelta(days=1)), 0)
+                again = f"/api/pings/{self.row()['id']}/again"
+                self.assertEqual(self.ravi_app.post(again, json={}).status_code, 400)  # not Ravi's
+                self.assertEqual(self.row()['state'], 'failed')
+                self.assertEqual(self.asha_app.post(again, json={}).status_code, 200)
+                self.assertEqual((self.row()['state'], self.row()['problem'], self.row()['tries']), ('waiting', None, 0))
+                self.assertEqual(pings.send(self.service, datetime.now(IST) + timedelta(seconds=1)), 1)
+                self.assertEqual(self.asha_app.post(again, json={}).status_code, 400)  # it has been sent
+                self.assertEqual((self.row()['state'], len(lounge.said)), ('sent', 1))
+
+    def test_a_test_message_that_is_stuck_can_be_sent_again(self):
+        lounge = self.connect()
+        self.asha_app.post('/api/pings/test', json={})
+        # As 0.9.0 left one: many tries, and the next one half an hour away.
+        self.db.execute("UPDATE ledger.pings SET problem='refused',tries=7,created_at=now()-interval '2 hours',next_try=now()+interval '30 minutes'")
+        soon = datetime.now(IST) + timedelta(minutes=1)
+        self.assertEqual(pings.send(self.service, soon), 0)
+        self.assertEqual(self.asha_app.post('/api/pings/test', json={}).status_code, 200)
+        self.assertEqual(pings.send(self.service, soon), 1)
+        self.assertEqual((self.row()['state'], len(lounge.said)), ('sent', 1))
+        # Left alone, it stops after one more try.
+        self.db.execute("UPDATE ledger.pings SET state='waiting',problem='refused',tries=7,next_try=now()")
+        lounge.answers = [(401, {})]
+        pings.send(self.service, soon)
+        self.assertEqual(self.row()['state'], 'failed')
+        # And what a message says can't be changed from the web app.
+        with self.assertRaises(Exception) as refused:
+            self.role('web').execute("UPDATE ledger.pings SET text='x'")
+        self.assertEqual(type(refused.exception).__name__, 'InsufficientPrivilege')
 
     def test_a_limit_is_told_once(self):
         lounge = self.connect(bills=False)

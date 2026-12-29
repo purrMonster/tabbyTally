@@ -17,6 +17,7 @@ import urllib.request
 from playwright.sync_api import expect, sync_playwright
 
 from .support import BAD, IST, Lounge, card, mail, pdf, png, upi, with_files
+from .test_statements import card_file
 
 NOW = datetime.now(IST).replace(microsecond=0)
 PICTURES, KEYS, SITE = Path('/pictures'), Path('/keys'), 'http://localhost:8790'
@@ -74,6 +75,7 @@ def mails():
                      ('Tax Invoice December 0042.pdf', pdf('Tax Invoice', ('Two coffees', '271.43'), ('Total GST', '13.57'), ('Grand Total', '285.00'))))
     yield with_files(mail('Your monthly invoice', 'Your invoice is attached.', sender='billing@supertails.com', name='Supertails', when=back(1, 12),
                           checks='purelymail.com; dkim=pass header.d=supertails.com; dmarc=pass header.from=supertails.com'), ('locked.pdf', pdf('Invoice', password='made-up')))
+    yield with_files(mail('Your HDFC Bank Credit Card Statement', 'Dear Customer,\nYour statement is attached.', when=back(1, 7)), ('statement.pdf', pdf('Statement', password='made-up')))
     yield mail('Dinner on Friday?', 'private words', sender='friend@gmail.com', name='A Friend', when=back(1, 20))
 
 
@@ -215,7 +217,7 @@ def visit(look):
             tour.look('categories-proposed')
             page.locator('.groups summary').first.click()
             tour.look('categories-proposed-payees')
-            for part, shown in (('senders', '.senders'), ('categories', '.chips'), ('limits', '.links'), ('reminders', '.pad'), ('people', '.myself')):
+            for part, shown in (('senders', '.senders'), ('statements', '.pad'), ('categories', '.chips'), ('limits', '.links'), ('reminders', '.pad'), ('people', '.myself')):
                 page.goto(SITE + '/#/settings/' + part)
                 expect(page.locator(shown).first).to_be_visible()
                 tour.look('settings-' + part)
@@ -273,6 +275,42 @@ def set_up():
             phone.look('with-starting-categories')
             page.get_by_role('button', name='Apply and sort 4 payments').click()
             expect(page.get_by_text('1 new category, 8 unused removed')).to_be_visible()
+            # A payment written down by hand before the bank's email came, and a list kept somewhere else.
+            subprocess.run(['psql', '-v', 'ON_ERROR_STOP=1', '-c', """WITH a AS (SELECT id,person_id FROM ledger.accounts WHERE name='Bank'),
+                e AS (INSERT INTO ledger.entries(person_id,happened_on,kind,payee_text,note,source) SELECT person_id,current_date,'purchase',t,'',s FROM a,
+                 (VALUES ('****payu@okbank','email'),('Lamp shop','person')) v(t,s) RETURNING id,person_id)
+                INSERT INTO ledger.postings(entry_id,person_id,account_id,category_id,paise) SELECT e.id,e.person_id,a.id,NULL,-199900 FROM e,a
+                 UNION ALL SELECT e.id,e.person_id,NULL,(SELECT id FROM ledger.categories WHERE name='To sort'),199900 FROM e"""], check=True, capture_output=True)
+            page.goto(SITE + '/#/today')
+            page.reload()
+            expect(page.get_by_text('Is this the same payment twice?')).to_be_visible()
+            phone.look('same-payment')
+            page.get_by_role('button', name='Yes, keep one').click()
+            expect(page.get_by_text('Is this the same payment twice?')).to_have_count(0)
+            page.goto(SITE + '/#/starting/list')
+            phone.look('list')
+            page.get_by_label('The file').set_input_files(files=[dict(name='list.json', mimeType='application/json', buffer=json.dumps(dict(categories=[dict(name='Small things')], payees=[
+                dict(name='A friend', category='Small things'), dict(name='Corner Bakery', category='Dining out'), dict(name='Night Cafe', category='Dining out'), dict(name='No category')])).encode())])
+            expect(page.get_by_role('heading', name='Categories of your list')).to_be_visible()
+            phone.look('list-read')
+            page.get_by_role('button', name='and sort 1 payment', exact=False).click()
+            expect(page.get_by_role('heading', name='Your list is in')).to_be_visible()
+            phone.look('list-done')
+            page.goto(SITE + '/#/settings/statements')
+            days = [f'{NOW - timedelta(days=n):%d/%m/%Y}' for n in range(5)]
+            text = card_file((days[4], 'SAMPLE STORES WITH A REALLY LONG REGISTERED NAME PRIVATE LIMITED', -1234.5), (days[3], 'YEARLY FEE', -500), (days[2], '10% Shop CashBack', 45), last4='6666', date=days[0])
+            page.get_by_label('Or choose files').set_input_files(files=[dict(name='december.csv', mimeType='text/csv', buffer=text.encode()), dict(name='letter.txt', mimeType='text/plain', buffer=b'Dear Customer')])
+            expect(page.get_by_text('letter.txt: The app does not know this kind of statement yet', exact=False)).to_be_visible()
+            phone.expected('400')
+            page.get_by_text('See what will be added').click()
+            phone.look('statement-read')
+            page.get_by_role('button', name='Add this statement').click()
+            expect(page.get_by_text('3 payments added and 0 confirmed', exact=False)).to_be_visible()
+            page.get_by_role('button', name='Take back').click()
+            phone.look('statement-added')
+            page.get_by_role('button', name='Yes, take it back').click()
+            expect(page.get_by_text('Taken back.', exact=False)).to_be_visible()
+            expect(page.get_by_role('heading', name='Added')).to_have_count(0)
             tour.faults += phone.faults
         except Exception as error:
             page.screenshot(path=PICTURES / 'set-up-stopped.png')
@@ -654,7 +692,16 @@ def main():
             page.get_by_role('button', name='Send a test message').click()
             expect(page.locator('.plainlist li', has_text='this is a test message')).to_contain_text('Sent', timeout=30000)
             assert f'Asha: this is a test message. {SITE}/#/reminders' in lounge.said.values()
+            # One that cannot arrive says why, and goes out once the person asks for it again.
+            time.sleep(10)  # one test in ten seconds
+            lounge.answers = [(400, {})]
+            page.get_by_role('button', name='Send a test message').click()
+            row = page.locator('.plainlist li', has_text='this is a test message').first
+            expect(row).to_contain_text('Not sent: meowGram did not accept the message', timeout=30000)
             tour.look('settings-reminders')
+            row.get_by_role('button', name='Send again').click()
+            expect(row).to_contain_text('Sent', timeout=30000)
+            expect(row.get_by_role('button')).to_have_count(0)
             page.get_by_role('link', name='Ledger').click()
             page.get_by_label('Search', exact=True).fill('640')
             page.get_by_label('Look in all months').check()
