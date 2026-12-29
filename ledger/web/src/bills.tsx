@@ -46,14 +46,14 @@ export function RemindersPage({ lists, reloadLists }: { lists: Lists; reloadList
   const load = useLoad<Reminders>('reminders', 30)
   const [entry, setEntry] = useState<string>()
   return <><div className="head"><h1>Reminders</h1><a href="#/settings/reminders">Messages through meowGram</a></div>
-    <Loaded load={load}>{(r) => <div className="split pages"><section><h2>Payments without a bill or a note</h2>
+    <Loaded load={load}>{(r) => <div className="split pages"><section className="card pad"><h2>Payments without a bill or a note</h2>
         <p className="quiet">From the last {r.days} days. Open one to add either.</p>
         {r.payments.length ? <EntryList entries={r.payments} onOpen={setEntry} /> : <p>Nothing is missing.</p>}</section>
       <aside>
-      {r.limits.length > 0 && <section><h2>Limits passed</h2><ul className="plainlist">{r.limits.map((l) => <li key={l.id}><span><b>{l.name}</b><small>{whole(l.used)} spent of {whole(l.share)} until {date(l.last)}</small></span>
+      {r.limits.length > 0 && <section className="card pad"><h2>Limits passed</h2><ul className="plainlist">{r.limits.map((l) => <li key={l.id}><span><b>{l.name}</b><small>{whole(l.used)} spent of {whole(l.share)} until {date(l.last)}</small></span>
         <span className="amount">{whole(l.used - l.share)} over</span></li>)}</ul></section>}
-      <section><h2>How it works</h2><p className="quiet">A bill is a photo or a PDF. If there is none, say so in the payment. You can also leave it: after {r.days} days it goes from this list.</p></section></aside></div>}</Loaded>
-    {entry && <EntrySheet id={entry} lists={lists} onClose={() => setEntry(undefined)} onChange={() => { void load.reload(); reloadLists() }} />}</>
+      <section className="card pad"><h2>How it works</h2><p className="quiet">A bill is a photo or a PDF. If there is none, say so in the payment. You can also leave it: after {r.days} days it goes from this list.</p></section></aside></div>}</Loaded>
+    {entry && <EntrySheet more id={entry} lists={lists} onClose={() => setEntry(undefined)} onChange={() => { void load.reload(); reloadLists() }} />}</>
 }
 
 const PROBLEMS: Record<string, string> = {

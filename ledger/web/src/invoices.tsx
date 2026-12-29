@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { call, day, dateBlock, moment, money, type Entry, type Invoice, type Invoices, type Lists } from './api'
 import { EntryList, EntrySheet, Files, ShowEmail } from './entries'
-import { FileText } from './icons'
 import { current, shift } from './pages'
 import { Choice, Loaded, MonthPicker, Problem, Sheet, useAction, useLoad } from './ui'
 
@@ -28,17 +27,15 @@ const status = (i: Invoice) => (i.paid_on ? `Paid ${day(i.paid_on)}` : 'No payme
 function Rows({ items, onOpen }: { items: Item[]; onOpen: (item: Item) => void }) {
   return <ul>{items.map((item) => { const i = item.first, files = item.emails.reduce((n, e) => n + e.files.length, 0); return <li key={item.key}>
     <button type="button" className="row" onClick={() => onOpen(item)}>
-      <span className={i.entry_id ? 'badge' : 'badge open'} aria-hidden="true"><FileText size={20} /></span>
-      <span className="who"><b>{i.shop}</b><small>{[i.subject || 'No subject', dateBlock(i.day)[0], item.emails.length > 1 && `${item.emails.length} emails`, files > 0 && several(files, 'PDF', 'PDFs')].filter(Boolean).join(', ')}</small></span>
-      <span className="amount">{said(i)}</span>
-      <small className={i.entry_id ? 'kind' : 'kind mark'}>{status(i)}</small>
+      <span className="who"><b>{i.shop}</b><small>{[i.paid_on && status(i), i.subject || 'No subject', dateBlock(i.day)[0], item.emails.length > 1 && `${item.emails.length} emails`, files > 0 && several(files, 'PDF', 'PDFs')].filter(Boolean).join(', ')}</small></span>
+      {!i.entry_id && <span className="tag">No payment</span>}<span className="amount">{said(i)}</span>
     </button></li> })}</ul>
 }
 
 /** What each shop adds up to, beside the invoices themselves. */
 function Shops({ items }: { items: Item[] }) {
   const shops = [...Map.groupBy(items, (i) => i.first.shop)].sort(([a], [b]) => a.localeCompare(b))
-  return <section><h2>By shop</h2><ul className="plainlist">{shops.map(([shop, rows]) => {
+  return <section className="card pad"><h2>By shop</h2><ul className="plainlist">{shops.map(([shop, rows]) => {
     const paid = rows.reduce((sum, r) => sum - (r.first.paid ?? 0), 0)
     return <li key={shop}><span><b>{shop}</b><small>{several(rows.length, 'invoice', 'invoices')}</small></span>{paid > 0 ? <span className="amount">{money(paid)}</span> : <small>Nothing paid</small>}</li>
   })}</ul></section>
@@ -86,7 +83,7 @@ export function InvoicesPage({ lists, reloadLists }: { lists: Lists; reloadLists
     <p className="quiet">Orders, receipts and bills from your mailboxes, and the payments they belong to.</p>
     <Loaded load={load}>{(data) => {
       const items = group(data.invoices), unpaid = items.filter((i) => !i.first.entry_id)
-      return <div className="split bills"><div>
+      return <div className="split bills"><div className="card pad">
         <div className="views"><Choice<View> bare legend="Show" value={view} onChange={setView} options={[['all', `All invoices (${items.length})`], ['unpaid', `Without a payment (${unpaid.length})`], ['missing', `Payments without an invoice (${data.payments.length})`]]} /></div>
         {view === 'missing' ? data.payments.length ? <EntryList entries={data.payments} onOpen={setEntry} /> : <p className="quiet">Every payment in {name} has an invoice.</p>
           : (view === 'all' ? items : unpaid).length ? <div className="list"><Rows items={view === 'all' ? items : unpaid} onOpen={setOpen} /></div>

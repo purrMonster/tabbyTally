@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { boxState, call, day, reading, type Account, type Category, type Group, type Groups, type Hello, type Lists, type MailCheck, type Mailbox, type Settings } from './api'
 import { Assistants } from './assistants'
 import { PingSettings } from './bills'
-import { Bank, Bell, CaretLeft, CaretRight, CategoryIcon, ClockCounterClockwise, CreditCard, EnvelopeSimple, FileText, Gauge, Robot, SyncBadge, Tag, UsersThree } from './icons'
+import { Bank, Bell, CaretLeft, CaretRight, ClockCounterClockwise, CreditCard, EnvelopeSimple, FileText, Gauge, Robot, SyncBadge, Tag, UsersThree } from './icons'
 import { BackupSettings, LimitSettings } from './limits'
 import { UnlistedSenders } from './pages'
 import { PeopleAndGroups } from './people'
@@ -176,7 +176,7 @@ function CategoryLists({ lists, groups, onDone }: { lists: Lists; groups: Group[
     {lots.map(([title, about, belongs], n) => { const rows = lists.categories.filter(belongs)
       return rows.length > 0 && <section className="lot" key={groups[n]?.id ?? title}><h3>{title}</h3><p className="quiet">{about}.</p>
         {kinds.map(([kind, label]) => { const some = rows.filter((c) => c.kind === kind)
-          return some.length > 0 && <div key={kind}><h4>{label}</h4><ul className="chips">{some.map((c) => <li key={c.id}><CategoryIcon name={c.name} />{c.name}</li>)}</ul></div> })}</section> })}
+          return some.length > 0 && <div key={kind}><h4>{label}</h4><ul className="names">{some.map((c) => <li key={c.id}>{c.name}</li>)}</ul></div> })}</section> })}
     {adding && <Sheet title="Add a category" onClose={() => setAdding(false)}><form onSubmit={submit(() => run(async () => { await call('categories', { ...form, group_id: form.group_id || null }); setForm({ ...form, name: '' }); setAdding(false); onDone() }))}>
       <Field label="Name">{(id) => <input id={id} required maxLength={60} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />}</Field>
       <Choice legend="Used for" value={form.kind} options={[['spending', 'Spending'], ['income', 'Money in']]} onChange={(kind) => setForm({ ...form, kind })} />

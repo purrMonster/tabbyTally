@@ -66,9 +66,9 @@ function SplitForm({ entry, split, choices, onDone, onCancel }: { entry: Entry; 
 }
 
 /** On the page of a payment: who it is split with, or whom it pays back. */
-export function SharedPart({ detail, onChange }: { detail: Detail; onChange: () => void }) {
+export function SharedPart({ detail, start, onChange }: { detail: Detail; start?: 'split'; onChange: () => void }) {
   const { entry, split, paid_back } = detail
-  const [open, setOpen] = useState<'split' | 'back'>()
+  const [open, setOpen] = useState<'split' | 'back' | undefined>(start)
   const choices = useLoad<Choices>(open === 'split' ? 'shared/choices' : null)
   const { busy, error, run } = useAction()
   if (!entry.paise || entry.state === 'removed' || entry.state === 'closed') return null
@@ -173,11 +173,11 @@ export function SharedPage({ lists, reloadLists }: { lists: Lists; reloadLists: 
     <button className="main" onClick={() => setAdding(true)}><Plus size={18} weight="bold" aria-hidden="true" /> A guest paid for me</button></div>
     <Loaded load={load}>{({ people, owed, owing }) => <>
       <section className="panel sums" aria-label="Sums"><dl><div><dt>You are owed</dt><dd className="grand">{money(owed)}</dd></div><div><dt>You owe</dt><dd className="grand">{money(owing)}</dd></div></dl></section>
-      <div className="split"><section><h2>Who owes whom</h2>
-        {people.length ? <ul className="card links">{people.map((p) => <li key={p.id}><button className="link" onClick={() => setPerson(p.id)}><Face person={face(p)} /><span><b>{p.name}</b><small>{p.guest ? 'Guest, ' : ''}{standing(p.paise)}</small></span>
+      <div className="split"><section className="card pad"><h2>Who owes whom</h2>
+        {people.length ? <ul className="links">{people.map((p) => <li key={p.id}><button className="link" onClick={() => setPerson(p.id)}><Face person={face(p)} /><span><b>{p.name}</b><small>{p.guest ? 'Guest, ' : ''}{standing(p.paise)}</small></span>
           {p.paise !== 0 && <span className={tone(p.paise)}>{money(p.paise)}</span>}<CaretRight size={16} aria-hidden="true" /></button></li>)}</ul>
           : <p className="quiet"><Money size={20} aria-hidden="true" /> Nothing is shared yet.</p>}</section>
-      <aside><section><h2>Split a payment</h2><p className="quiet">Open it in the <a href="#/ledger">Ledger</a> and choose Split this payment. Only your own part then counts as your spending.</p></section></aside></div>
+      <aside><section className="card pad"><h2>Split a payment</h2><p className="quiet">Open it in the <a href="#/ledger">Ledger</a> and choose Split it. Only your own part then counts as your spending.</p></section></aside></div>
       {adding && <GuestPaid guests={people.filter((p) => p.guest)} onClose={() => setAdding(false)} onDone={done} />}
     </>}</Loaded>
     {person && <PersonSheet id={person} onClose={() => setPerson(undefined)} onChange={done} onEntry={(id) => { setPerson(undefined); setEntry(id) }} />}

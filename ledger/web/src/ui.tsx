@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { call, Failure, type Category } from './api'
+import { Peek } from './cat'
 import { CaretLeft, CaretRight, Plus, Warning, X } from './icons'
 
 export function useLoad<T>(path: string | null, every = 0) {
@@ -17,6 +18,12 @@ export function useLoad<T>(path: string | null, every = 0) {
   }, [path])
   useEffect(() => {
     void reload()
+    // A payment added from the top of any page changes what every page shows.
+    const added = () => void reload()
+    addEventListener('payment-added', added)
+    return () => removeEventListener('payment-added', added)
+  }, [reload])
+  useEffect(() => {
     if (!every) return
     const tick = () => { if (!document.hidden) void reload() }
     const timer = setInterval(tick, every * 1000)
@@ -90,8 +97,24 @@ export function CategorySelect({ id, value, onChange, categories, autoFocus }: {
   </select>
 }
 
-/** A side sheet on wide screens, a bottom sheet on a phone. The browser handles focus and Escape. */
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+/** The likely answers as large buttons, and one that opens the rest. */
+export function Chips({ options, value, autoFocus, disabled, onPick, onElse }: {
+  options: Category[]; value?: string; autoFocus?: boolean; disabled?: boolean; onPick: (id: string) => void; onElse: () => void
+}) {
+  return <div className="chips" role="group" aria-label="What was this for?">
+    {options.map((c, i) => <button key={c.id} type="button" autoFocus={autoFocus && i === 0} disabled={disabled} aria-pressed={value === undefined ? undefined : value === c.id} onClick={() => onPick(c.id)}>{c.name}</button>)}
+    <button type="button" autoFocus={autoFocus && !options.length} disabled={disabled} onClick={onElse}>Something else</button></div>
+}
+
+/** The three categories used most lately. The one already chosen is always among them. */
+export function likely(categories: Category[], kind: string, chosen?: string | null) {
+  const known = categories.filter((c) => c.kind === kind && !c.to_sort).sort((a, b) => b.used - a.used)
+  const now = known.find((c) => c.id === chosen), top = known.slice(0, 3)
+  return now && !top.includes(now) ? [now, ...top.slice(0, 2)] : top
+}
+
+/** A panel at the side on wide screens, at the bottom on a phone. The browser handles focus and Escape. `cat` lets one look over its edge on a phone. */
+export function Sheet({ title, about, cat, onClose, children }: { title: string; about?: ReactNode; cat?: boolean; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
   useEffect(() => {
@@ -101,8 +124,9 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   }, [])
   return <dialog ref={ref} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose() }}
     onClick={(e) => { if (e.target === ref.current) onClose() }}>
+    {cat && <Peek />}
     <div className="sheet">
-      <header><h2 id={id}>{title}</h2><button type="button" className="round" aria-label="Close" onClick={onClose}><X size={18} weight="bold" aria-hidden="true" /></button></header>
+      <header><div><h2 id={id}>{title}</h2>{about && <p>{about}</p>}</div><button type="button" className="round" aria-label="Close" onClick={onClose}><X size={18} weight="bold" aria-hidden="true" /></button></header>
       {children}
     </div>
   </dialog>
@@ -114,11 +138,11 @@ export const Face = ({ person }: { person: { name: string; color: string } }) =>
 /** The title of something wrong. The mark says it too, so colour is never the only sign. */
 export const Alert = ({ children }: { children: ReactNode }) => <h3 className="alert"><Warning size={20} weight="fill" aria-hidden="true" /><span>{children}</span></h3>
 
-/** Moves by a month. The name of the month is read out when it changes. */
-export function MonthPicker({ name, last, onMove }: { name: string; last: boolean; onMove: (by: number) => void }) {
+/** Moves by a month. The name of the month is read out when it changes. `bare` is for a page whose title names the month. */
+export function MonthPicker({ name, last, bare, onMove }: { name: string; last: boolean; bare?: boolean; onMove: (by: number) => void }) {
   return <div className="stepper" role="group" aria-label="Month">
     <button className="round" aria-label="Previous month" onClick={() => onMove(-1)}><CaretLeft size={18} weight="bold" aria-hidden="true" /></button>
-    <span aria-live="polite">{name}</span>
+    <span className={bare ? 'sr' : undefined} aria-live="polite">{name}</span>
     <button className="round" aria-label="Next month" disabled={last} onClick={() => onMove(1)}><CaretRight size={18} weight="bold" aria-hidden="true" /></button></div>
 }
 

@@ -1,21 +1,23 @@
-import '@fontsource-variable/source-serif-4/wght.css'
+import '@fontsource-variable/figtree/wght.css'
+import '@fontsource/baloo-2/latin-700.css'
 import type { Icon } from '@phosphor-icons/react'
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AheadPage } from './ahead'
 import { call, type Hello, type Lists } from './api'
 import { RemindersPage } from './bills'
-import { AheadIcon, Cat, InvoicesIcon, LedgerIcon, SettingsIcon, SharedIcon, TodayIcon } from './icons'
+import { PaymentSheet } from './entries'
+import { AheadIcon, InvoicesIcon, LedgerIcon, Plus, SettingsIcon, SharedIcon, TodayIcon } from './icons'
 import { InvoicesPage } from './invoices'
 import { LedgerPage, TodayPage } from './pages'
 import { SettingsPage } from './settings'
 import { SharedPage } from './shared'
 import { SavedListPage, StartingPage } from './starting'
 import './style.css'
-import { Face, Field, Loaded, Problem, submit, useAction, useLoad } from './ui'
+import { Field, Loaded, Problem, submit, useAction, useLoad } from './ui'
 
 const NAV: [string, string, Icon][] = [['today', 'Today', TodayIcon], ['ahead', 'Ahead', AheadIcon], ['ledger', 'Ledger', LedgerIcon], ['shared', 'Shared', SharedIcon], ['invoices', 'Invoices', InvoicesIcon]]
-const Brand = () => <p className="brand"><Cat size={30} weight="fill" aria-hidden="true" />tabbyTally</p>
+const Brand = () => <p className="brand">tabbyTally</p>
 
 function useHash() {
   const [hash, setHash] = useState(location.hash)
@@ -62,6 +64,7 @@ function SignIn({ ways, trouble, onDone }: { ways: Hello['ways']; trouble?: stri
 function App() {
   const route = useHash()
   const hello = useLoad<Hello>('hello')
+  const [adding, setAdding] = useState(false)
   const lists = useLoad<Lists>(hello.data?.me ? 'lists' : null, 60)
   useEffect(() => { const out = () => void hello.reload(); addEventListener('signed-out', out); return () => removeEventListener('signed-out', out) }, [hello.reload])
   const join = /^join\/([\w-]+)$/.exec(route)
@@ -75,14 +78,15 @@ function App() {
   return <div className="app">
     <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus() }}>Skip to the page</a>
     <header className="top"><Brand />
-      <nav aria-label="Pages"><ul>{NAV.map(([key, label, Glyph]) => <li key={key}><a href={'#/' + key} aria-current={page === key ? 'page' : undefined}><Glyph size={22} weight={page === key ? 'fill' : 'regular'} aria-hidden="true" />{label}</a></li>)}</ul></nav>
-      <div className="mine"><a className="gear" href="#/settings" aria-label="Settings" aria-current={page === 'settings' ? 'page' : undefined}><SettingsIcon size={22} weight={page === 'settings' ? 'fill' : 'regular'} aria-hidden="true" /><span>Settings</span></a>
-        <a className="me" href="#/settings/people" aria-label={`${hello.data.me.name}, sign out or change password`}><Face person={hello.data.me} /><span>{hello.data.me.name}</span></a></div></header>
+      <button className="round" aria-label="Add an entry" disabled={!lists.data} onClick={() => setAdding(true)}><Plus size={21} aria-hidden="true" /></button>
+      <a className="button round" href="#/settings" aria-label="Settings" aria-current={page === 'settings' ? 'page' : undefined}><SettingsIcon size={21} aria-hidden="true" /></a></header>
+    <nav className="pages" aria-label="Pages"><ul>{NAV.map(([key, label, Glyph]) => <li key={key}><a href={'#/' + key} aria-current={page === key ? 'page' : undefined}><Glyph size={21} aria-hidden="true" />{label}</a></li>)}</ul></nav>
     <main id="main" tabIndex={-1}><Loaded load={lists}>{(data) => <>
       <datalist id="payees">{data.payees.map((p) => <option key={p} value={p} />)}</datalist>
       {page === 'today' ? <TodayPage lists={data} reloadLists={reloadLists} /> : page === 'ahead' ? <AheadPage lists={data} /> : page === 'ledger' ? <LedgerPage chosen={section} lists={data} reloadLists={reloadLists} />
         : page === 'shared' ? <SharedPage lists={data} reloadLists={reloadLists} /> : page === 'invoices' ? <InvoicesPage lists={data} reloadLists={reloadLists} />
         : page === 'starting' ? section === 'list' ? <SavedListPage lists={data} reloadLists={reloadLists} /> : <StartingPage lists={data} reloadLists={reloadLists} /> : page === 'reminders' ? <RemindersPage lists={data} reloadLists={reloadLists} /> : <SettingsPage section={section} hello={hello.data!} lists={data} reloadLists={reloadLists} reloadHello={refresh} />}
+      {adding && <PaymentSheet lists={data} onClose={() => setAdding(false)} onDone={() => { reloadLists(); dispatchEvent(new Event('payment-added')) }} />}
     </>}</Loaded></main>
   </div>
 }
