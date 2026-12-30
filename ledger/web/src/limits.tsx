@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { call, date, moment, typed, weekday, whole, type Backups, type Limit, type Limits, type Lists } from './api'
-import { CaretRight, CategoryIcon, Plus } from './icons'
+import { CaretRight, Plus } from './icons'
 import { Alert, Choice, Field, Loaded, Problem, Sheet, submit, useAction, useLoad } from './ui'
 
 /** What the number means for the next few days, with one thing to do. */
@@ -14,9 +14,21 @@ function advice(l: Limit, today: string) {
   return l.state === 'close' ? `Almost all of ${whole(l.share)} is used. Make it last for ${until}.` : `${whole(l.used)} of ${whole(l.share)} used.`
 }
 
+/** Today says one thing about limits, and only when there is something to say. */
+export function LimitNote({ data }: { data: Limits }) {
+  // A month can be used up while this week, which then gets nothing, still looks fine.
+  const spent = (l: Limits['limits'][number]) => l.every === 'month' && l.period >= l.paise
+  const tight = data.started ? data.limits.filter((l) => l.state !== 'fine' || spent(l)).sort((a, b) => Number(b.state === 'over') - Number(a.state === 'over') || a.left - b.left) : []
+  const l = tight[0]
+  if (!l) return null
+  const until = l.every === 'year' ? 'until 31\u00a0December' : l.last === data.today ? 'for today' : `until ${weekday(l.last)}`
+  const title = spent(l) ? 'has used up its month' : l.state === 'over' ? 'is over its limit' : l.every === 'year' ? 'is going faster than planned' : 'is nearly at its limit'
+  return <a className="note" href="#/ahead"><b>{l.name} {title}.</b><span>{spent(l) ? `${whole(l.period - l.paise)} more than the ${whole(l.paise)} planned.` : l.left < 0 ? `${whole(-l.left)} too much so far.` : `${whole(l.left)} left ${until}.`}{tight.length > 1 && ` ${tight.length - 1} more in Ahead.`}</span></a>
+}
+
 export function LimitCards({ data }: { data: Limits }) {
   const most = (l: Limit) => Math.max(1, ...l.weeks.map((w) => w.paise))
-  return <section aria-labelledby="weekly"><div className="head"><h2 id="weekly">Left to spend</h2><a href="#/settings/limits">Change limits</a></div>
+  return <section className="card pad" aria-labelledby="weekly"><div className="head"><h2 id="weekly">Left to spend</h2><a href="#/settings/limits">Change limits</a></div>
     <ul className="limits">{data.limits.map((l) => <li key={l.id} className={l.state}>
       <div className="left"><h3>{l.name}</h3><p><b>{whole(Math.abs(l.left))}</b> {l.left < 0 ? 'over' : 'left'}</p></div>
       <div className="gauge" aria-hidden="true"><i style={{ width: `${l.share > 0 ? Math.min(100, Math.max(0, (l.used / l.share) * 100)) : l.used > 0 ? 100 : 0}%` }} /></div>
@@ -48,10 +60,9 @@ export function LimitSettings({ lists }: { lists: Lists }) {
   const [open, setOpen] = useState<Limit | 'new'>()
   const every = { week: 'a week', month: 'a month', year: 'a year' }
   return <><div className="head"><h2>Limits</h2><button onClick={() => setOpen('new')}><Plus size={18} weight="bold" aria-hidden="true" /> Add a limit</button></div>
-    <p className="quiet">The Today page shows what is left of each one. They count your own payments only.</p>
+    <p className="quiet">Ahead shows what is left of each one, and Today tells you when one is nearly used up. They count your own payments only.</p>
     <Loaded load={load}>{(data) => <>{data.limits.length ? <ul className="card links">{data.limits.map((l) => { const counts = l.category_ids.map((id) => lists.categories.find((c) => c.id === id)?.name).filter(Boolean).join(', ')
-      return <li key={l.id}><button className="link" onClick={() => setOpen(l)}><CategoryIcon name={counts || l.name} />
-        <span><b>{l.name}</b>{counts !== l.name && <small>{counts}</small>}</span><span className="amount">{whole(l.paise)} {every[l.every]}</span><CaretRight size={16} aria-hidden="true" /></button></li> })}</ul> : <p>No limits yet. Start with the one or two groups that run over most often.</p>}
+      return <li key={l.id}><button className="link" onClick={() => setOpen(l)}><span><b>{l.name}</b>{counts !== l.name && <small>{counts}</small>}</span><span className="amount">{whole(l.paise)} {every[l.every]}</span><CaretRight size={16} aria-hidden="true" /></button></li> })}</ul> : <p>No limits yet. Start with the one or two groups that run over most often.</p>}
       {open && <LimitSheet limit={open === 'new' ? undefined : open} lists={lists} taken={new Map(data.limits.filter((l) => l !== open).flatMap((l) => l.category_ids.map((id) => [id, l.name])))} onClose={() => setOpen(undefined)} onDone={() => void load.reload()} />}</>}</Loaded></>
 }
 

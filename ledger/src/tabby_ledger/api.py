@@ -509,7 +509,9 @@ def seal(password):
 @app.get('/api/lists')
 def lists(me=Depends(signed_in), db=Depends(database)):
     with as_person(db, me):
-        return {'categories': categories(db),
+        used = {r['category_id']: r['n'] for r in db.execute("""SELECT p.category_id,count(*) AS n FROM ledger.postings p JOIN ledger.entries e ON e.id=p.entry_id
+            WHERE p.category_id IS NOT NULL AND e.state<>'removed' AND e.happened_on>current_date-120 GROUP BY 1""").fetchall()}
+        return {'categories': [c | {'used': used.get(c['id'], 0)} for c in categories(db)],
                 'accounts': db.execute("""SELECT a.id,a.name,a.bank,a.kind,a.closed,a.added_by='email' AS found,coalesce(array_agg(n.last4 ORDER BY n.last4)
                     FILTER (WHERE n.last4 IS NOT NULL),'{}') AS numbers FROM ledger.accounts a
                     LEFT JOIN ledger.account_numbers n ON n.account_id=a.id GROUP BY a.id ORDER BY a.closed,a.kind,a.name""").fetchall(),

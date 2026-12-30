@@ -4,7 +4,30 @@ Releases of tabbyTally. Each one is an image, `ghcr.io/purrmonster/tabbytally:<v
 `.github/workflows/release.yml` from a `v<version>` tag, with a Compose file that starts it. The reasons behind every
 change are in the [runbook](docs/processing/RUNBOOK.md).
 
-## [0.10.0] - unreleased
+## [0.10.1] - unreleased
+
+- **Card statements that ICICI Bank sends by email are read.** They write their amounts in other ways than the ones from the bank's site, so the app
+  opened them and then did not know them. One that was refused before is still there under Settings, Statements.
+- After a card was replaced, its statement goes to the new card, not sometimes to the old one.
+- An Instamart payment is sorted at once. It waited three hours for the shop's own email.
+
+**A new look**
+
+- **Glass panels, one light behind them, and one typeface.** By day the light is the sun and the cat is grey, by night it is a lamp and the cat is
+  ginger. It follows the light or dark setting of the device.
+- **The month is a cat.** On Today it grows by a day every day, with a stripe for each day that had spending. Point at a stripe, tap it or use the
+  arrow keys to see the day and the amount.
+- **Today asks one thing at a time**, the most serious first, and payments to sort last. One tap on a likely category answers. "Later" goes to the
+  next one, and "Show everything" opens the whole pile.
+- **An open payment asks one question: what was this for?** Note, name and split have a button each. The bill, the email and the history are under More.
+- **What moved:** the newest payments are only in the Ledger. What is left of every limit is in Ahead, and Today names one that is nearly used up. The
+  Ledger's account and category filters, "Look in all months" and the export are behind the button beside the search. Adding an entry is the plus at
+  the top of every page. Signing out is under Settings, People and groups.
+- The days of the Ledger no longer stay at the top while you scroll, and rows have no category icons.
+
+The database does not change.
+
+## [0.10.0] - 2026-12-29
 
 **Make a copy first.** This version changes the database (migration 012), and 0.9.x does not start on it afterwards. It also has what was prepared as
 0.9.1, which was never released.

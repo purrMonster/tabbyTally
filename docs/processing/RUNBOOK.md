@@ -2723,3 +2723,53 @@ Excel files, accounts of ICICI Bank, and statements of other banks are not read.
 **Where we stopped / next step, by the owner:** merge, tag `v0.10.0`, make a copy, then the pin in the fleet. Then bring in the list, and open the statements that wait.
 
 **How to undo.** 0.9.x does not start on this database. Restore the copy made before the update and start 0.9.0. A single statement can be taken back on its page.
+
+## 56. ICICI Bank's emailed card statements — 29 December 2026
+
+**What.** Version 0.10.1. No migration.
+
+**Done when:** every ICICI Bank card statement the owner has by email adds up, and gives the same payments as the copy from the bank's site.
+
+**Why it failed.** Section 55 listed emailed statements as not checked. The bank writes amounts in one of two ways: plain digits, or ten letters in a row that
+stand for 1 to 9 and 0. In letters, the plain digits are hidden and untrue. The copies from the site all began at H, and one by email begins at B.
+
+**Decisions.**
+- The credit limit is in whole rupees, so its last letter is 0, and that gives the other nine. The totals still have to add up, or nothing is used.
+- With two card numbers on one statement the last one counts. The bank lists a replaced card first.
+- Instamart does not wait three hours for its own email, because it sells only groceries. Swiggy still waits.
+
+**Evidence.** 29 December 2026, on a Mac with Docker, without a network. The owner's eight emailed statements all add up, and each ends with what the next one
+starts with. The four that also came from the site give the same payments. Nothing from them is in this repository. All of `test.sh` passes.
+
+**Not checked.** Locked statements by email from HDFC Bank and Axis Bank.
+
+**Where we stopped / next step, by the owner:** merge, tag `v0.10.1`, then the pin in the fleet.
+
+**How to undo.** Start 0.10.0 again on the same database.
+
+## 57. The new look — 29 December 2026
+
+**What.** Every page in the look the owner chose from drawings: glass, one light, one typeface in two weights, and a cat as long as the month. It is part of
+0.10.1, as the owner asked, so the ICICI statements of section 56 wait for it. No migration.
+
+**Done when:** every page has the new look on a desktop, a tablet and a phone, by day and by night, everything the old pages could do is still there, and the
+walk-through in the browser finds nothing.
+
+**Decisions.**
+- Only what floats over the page blurs it: the pages pill, the round buttons and open panels. Behind the other panels there is only the light, which is smooth
+  already, so a see-through white looks the same and costs a phone nothing. With "reduce transparency" set, all of them are solid.
+- The cat replaces the bar chart of the month and is drawn for the width it has. Stripes follow the square root, as the bars did.
+- Today shows one thing at a time. The order is fixed in `pages.tsx`: what may be wrong, then what needs an answer, then what only helps, then payments to sort.
+- The likely categories are the three with the most payments in the last 120 days. `/api/lists` counts them in a new field, `used`. Nothing else changed in the API.
+- "Always for" is ticked on Today, as it already was for a payment to sort.
+- Category icons are gone. They were guessed from the name, and the owner found the pages too full.
+- Fonts are Figtree, and Baloo 2 for the name only. Both come with the app, under the Open Font License.
+
+**Evidence.** 29 December 2026, on a Mac with Docker: `test.sh` and `test.sh pictures` pass. The pictures step uses every page at 1280, 800, 390 and 320 pixels,
+and checks the contrast of all text through the glass, the size of everything that can be pressed, and that no page is wider than the screen.
+
+**Not checked.** A real phone, Safari and Firefox. The contrast check counts the page's own colour behind the glass, not the light. That part was judged by eye.
+
+**Where we stopped / next step, by the owner:** look at the pictures, merge, tag `v0.10.1`, then the pin in the fleet.
+
+**How to undo.** Start 0.10.0 again on the same database.

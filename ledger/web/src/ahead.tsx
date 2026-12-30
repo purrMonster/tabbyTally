@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { call, date, dateBlock, day, moment, nextDay, typed, weekday, whole, type Ahead, type AheadAccount, type Item, type Line, type Lists, type Plan } from './api'
+import { call, date, dateBlock, day, moment, nextDay, typed, weekday, whole, type Ahead, type AheadAccount, type Item, type Limits, type Line, type Lists, type Plan } from './api'
 import { Plus } from './icons'
+import { LimitCards } from './limits'
 import { BalanceLine } from './line'
-import { Amount } from './month'
 import { Alert, Choice, Field, Loaded, Problem, Sheet, submit, useAction, useLoad } from './ui'
 
 const KINDS: [string, string][] = [['bill', 'A bill or regular payment'], ['card', 'A card bill'], ['loan', 'A loan instalment'], ['in', 'Money coming in'], ['move', 'A move between my accounts'],
@@ -97,15 +97,16 @@ export function shortfall(account: { name: string } & Partial<Pick<Line, 'short_
     text: `By the careful line it falls to ${whole(dip.paise)} on ${date(dip.day)}. ${whole(short_by!)} more ${until} would cover that.${lowest.paise < dip.paise ? ` It goes lower again, to ${whole(lowest.paise)}, on ${date(lowest.day)}.` : ''}` }
 }
 
-export function ItemRow({ item, names, onOpen, onDone }: { item: Item; names: Map<string, string>; onOpen: (item: Item) => void; onDone: () => void }) {
+/** With `today`, the day is written out under the name, for a short list with nothing to line it up with. */
+export function ItemRow({ item, names, today, onOpen, onDone }: { item: Item; today?: string; names: Map<string, string>; onOpen: (item: Item) => void; onDone: () => void }) {
   const { busy, error, run } = useAction()
   const over = item.state !== 'open'
   const [on, dow] = dateBlock(item.day)
   const said = { seen: 'Paid, seen in the ledger', paid: item.kind === 'date' ? 'Done' : item.kind === 'in' ? 'Arrived' : 'Paid', skipped: 'Not happening', open: '' }[item.state]
-  const detail = [said || (item.late ? 'Past its day' : ''), item.account_id && names.get(item.account_id), item.changed && 'amount set for this time'].filter(Boolean).join(', ')
+  const detail = [today && dueWords(item, today).replace(/^on /, '').replace(/^t/, 'T'), said || (item.late ? 'Past its day' : ''), !today && item.account_id && names.get(item.account_id), item.changed && 'amount set for this time'].filter(Boolean).join(', ')
   // One tap when it is due about now. A late one opens, because the day it was paid matters.
   const tick = () => (item.late ? onOpen(item) : run(async () => { await call(`plans/${item.plan_id}/mark`, { due_on: item.due_on, state: 'paid', amount: item.changed ? typed(item.paise) : null }); onDone() }))
-  return <li className={over ? 'over' : undefined}><button className="link" onClick={() => onOpen(item)}><span className="on"><b>{on}</b><small>{dow}</small></span><span><b>{item.name}</b>{detail && <small className={item.late && !over ? 'mark' : undefined}>{detail}</small>}</span>
+  return <li className={over ? 'over' : undefined}><button className="link" onClick={() => onOpen(item)}>{!today && <span className="on"><b>{on}</b><small>{dow}</small></span>}<span><b>{item.name}</b>{detail && <small className={item.late && !over ? 'mark' : undefined}>{detail}</small>}</span>
     {item.paise !== null && <span className={item.kind === 'in' ? 'amount in' : 'amount'}>{item.kind === 'in' && '+'}{whole(item.paise)}</span>}</button>
     {!over && (item.late || item.soon) && <button disabled={busy} onClick={tick} aria-label={`${item.kind === 'in' ? 'Arrived' : item.kind === 'date' ? 'Done' : 'Paid'}: ${item.name}`}>{item.kind === 'in' ? 'Arrived' : item.kind === 'date' ? 'Done' : 'Paid'}</button>}<Problem>{error}</Problem></li>
 }
@@ -130,6 +131,7 @@ export function AheadPage({ lists }: { lists: Lists }) {
   const [balances, setBalances] = useState(false)
   const names = accountNames(lists)
   const done = () => void load.reload()
+  const limits = useLoad<Limits>('limits', 60)
   const { openItem, openPlan, sheets } = useItemSheets(load.data, names, done)
   return <>
     <div className="head far"><h1>Ahead</h1><Choice bare legend="How far" value={days} options={[['30', '30 days'], ['45', '45 days'], ['90', '90 days']]} onChange={setDays} />
@@ -147,19 +149,20 @@ export function AheadPage({ lists }: { lists: Lists }) {
       const warnings = lines.map((a) => ({ id: a.id, ...shortfall(a, data.today) })).filter((w) => w.title)
       return <>
         {lines.length > 1 && <div className="controls"><Field label="Account">{(id) => <select id={id} value={together ? 'all' : (view as AheadAccount).id} onChange={(e) => setChosen(e.target.value)}>{lines.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}<option value="all">All together</option></select>}</Field></div>}
-        {view ? <section className="panel" aria-label={view.name}><div className="sum"><p>{view.name}, lowest on {date(view.lowest.day)}</p><p className="grand">{view.lowest.paise < 0 && '−'}<Amount paise={view.lowest.paise} /></p>
+        {view ? <section className="panel" aria-label={view.name}><div className="sum"><p>{view.name}, lowest on {date(view.lowest.day)}</p><p className="grand">{view.lowest.paise < 0 && '−'}{whole(Math.abs(view.lowest.paise))}</p>
           <dl><div><dt>Now</dt><dd>{whole(view.now)}</dd></div><div><dt>Likely lowest</dt><dd>{whole(view.likely_lowest.paise)}</dd></div></dl></div><BalanceLine line={view} items={mine!} name={view.name} /></section>
           : <section className="panel start"><div><h2>Start with today’s balances</h2><p>Type what each account holds now. The app adds your pay, bills and instalments day by day and shows the tightest day before it comes.</p>
             {data.accounts.length ? <button className="main" onClick={() => setBalances(true)}>Type balances</button> : <a className="button main" href="#/settings/accounts">Add an account first</a>}</div></section>}
         <div className="split"><div>
           {warnings.length > 0 && <section aria-label="Low days"><ul className="asks">{warnings.map((w) => <li className="ask bad" key={w.id}><Alert>{w.title}</Alert><p>{w.text}</p></li>)}</ul></section>}
-          <section><h2>Coming up</h2>{months.length ? months.map(([key, items]) => <div className="day" key={key}><header><h3>{key === 'late' ? 'Past its day' : new Date(key + '-01T00:00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}</h3></header>
+          <section className="card pad"><h2>Coming up</h2>{months.length ? months.map(([key, items]) => <div className="day" key={key}><header><h3>{key === 'late' ? 'Past its day' : new Date(key + '-01T00:00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}</h3></header>
             <ul className="due">{items.map((i) => <ItemRow key={i.plan_id + i.due_on} item={i} names={names} onOpen={openItem} onDone={done} />)}</ul></div>) : <p className="quiet">Nothing typed in yet. Add your pay, rent, card bills, instalments and renewals.</p>}</section>
         </div><aside>
-          <section><div className="head"><h2>Balances</h2>{data.accounts.length > 0 && <button onClick={() => setBalances(true)}>Update</button>}</div><ul className="plainlist">{data.accounts.map((a) => <li key={a.id}><span><b>{a.name}</b>
+          {limits.data && limits.data.limits.length > 0 && limits.data.started && <LimitCards data={limits.data} />}
+          <section className="card pad"><div className="head"><h2>Balances</h2>{data.accounts.length > 0 && <button onClick={() => setBalances(true)}>Update</button>}</div><ul className="plainlist">{data.accounts.map((a) => <li key={a.id}><span><b>{a.name}</b>
             <small>{a.counted_at ? `Typed ${moment(a.counted_at)}${a.followed ? ', kept up by bank emails' : ''}` : 'No balance typed, not in the line'}</small></span>{a.now !== null && <span className="amount">{whole(a.now)}</span>}</li>)}</ul></section>
-          {everyday.length > 0 && <section><h2>Everyday spending</h2><ul className="due">{everyday.map((p) => <li key={p.id}><button className="link" onClick={() => openPlan(p.id)}><span><b>{p.name}</b><small>A month, spread over its days</small></span><span className="amount">{whole(p.paise!)}</span></button></li>)}</ul></section>}
-          {data.later.length > 0 && <section><h2>Later</h2><ul className="due">{data.later.map((l) => <li key={l.plan_id}><button className="link" onClick={() => openPlan(l.plan_id)}><span><b>{l.name}</b><small>{day(l.day)}{l.every !== 'once' && `, ${often(l.every).toLowerCase()}`}</small></span>
+          {everyday.length > 0 && <section className="card pad"><h2>Everyday spending</h2><ul className="due">{everyday.map((p) => <li key={p.id}><button className="link" onClick={() => openPlan(p.id)}><span><b>{p.name}</b><small>A month, spread over its days</small></span><span className="amount">{whole(p.paise!)}</span></button></li>)}</ul></section>}
+          {data.later.length > 0 && <section className="card pad"><h2>Later</h2><ul className="due">{data.later.map((l) => <li key={l.plan_id}><button className="link" onClick={() => openPlan(l.plan_id)}><span><b>{l.name}</b><small>{day(l.day)}{l.every !== 'once' && `, ${often(l.every).toLowerCase()}`}</small></span>
             {l.paise !== null && <span className="amount">{whole(l.paise)}</span>}</button></li>)}</ul></section>}
         </aside></div>
         {adding && <PlanSheet accounts={data.accounts} today={data.today} onClose={() => setAdding(false)} onDone={done} />}

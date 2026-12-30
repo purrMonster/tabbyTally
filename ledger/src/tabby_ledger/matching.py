@@ -210,9 +210,10 @@ def sort_named(db, person_id, payments, now):
             elif p['paise'] < 0 and shops.invested(text) and (found := books.investments(db, person_id)):
                 category, own = found, 'investment'
         if category['to_sort']:
-            # Its own email knows better, such as groceries from Swiggy, so that gets its time first.
+            # Its own email knows better, such as groceries from Swiggy, so that gets its time first. Instamart sells nothing else.
             settled = now - p['at'] >= SETTLED if p['at'] else p['happened_on'] < reading.local(now).date()
-            shop = shops.said_by_bank(text) if settled and not p['explained'] and p['kind'] in ('purchase', 'transfer', 'refund') else None
+            shop = shops.said_by_bank(text) if not p['explained'] and p['kind'] in ('purchase', 'transfer', 'refund') else None
+            shop = shop if settled or shop and shop[0] == 'Swiggy Instamart' else None
             if not shop:
                 continue
             named = db.execute('SELECT id,category_id FROM ledger.payees WHERE person_id=%s AND name=%s', (person_id, shop[0])).fetchone()

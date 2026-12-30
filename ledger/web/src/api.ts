@@ -35,7 +35,9 @@ export type Today = {
   /** Bank statements that came by email in the last weeks and wait for their password. */
   statements: number
 }
-export type Category = { id: string; name: string; kind: 'spending' | 'income' | 'move'; to_sort: boolean; group_id: string | null; group_name: string | null; mine: boolean }
+export type Category = { id: string; name: string; kind: 'spending' | 'income' | 'move'; to_sort: boolean; group_id: string | null; group_name: string | null; mine: boolean
+  /** How many payments it got in the last four months. */
+  used: number }
 export type Account = { id: string; name: string; bank: string; kind: string; closed: boolean; found: boolean; numbers: string[] }
 export type Lists = { categories: Category[]; accounts: Account[]; payees: string[] }
 export type Settings = { mailboxes: Mailbox[]; unlisted: Unlisted[]; senders: { pattern: string; name: string; allowed: boolean }[] }
@@ -130,6 +132,8 @@ const rounded = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 })
 export const whole = (paise: number) => (Math.round(paise / 100) < 0 ? '−\u2060₹' : '₹') + rounded.format(Math.abs(Math.round(paise / 100)))
 /** Rupees for a text box, the way a person would type them. */
 export const typed = (paise: number | null) => (paise === null ? '' : String(paise / 100))
+/** One payment in a list or on its own: paise only where there are some, and a plus for money in. */
+export const neat = (paise: number) => (paise > 0 ? '+' : '') + (paise % 100 ? money(paise) : whole(Math.abs(paise)))
 export const signed = (paise: number) => (paise < 0 ? '−' : '+') + money(paise)
 export const foreign = (minor: number, currency: string) => {
   const digits = new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2

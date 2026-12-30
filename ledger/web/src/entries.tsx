@@ -1,15 +1,17 @@
 import { useState } from 'react'
-import { call, day, foreign, moment, money, REASONS, signed, time, whole, type Detail, type Email, type Entry, type InvoiceFile, type Lists, type Question, type Suggestion } from './api'
+import { call, day, foreign, moment, money, neat, REASONS, signed, time, whole, type Detail, type Email, type Entry, type InvoiceFile, type Lists, type Question, type Suggestion } from './api'
 import { Bills } from './bills'
-import { CategoryIcon, FilePdf } from './icons'
+import { FilePdf } from './icons'
 import { SharedPart } from './shared'
-import { Alert, CategorySelect, Choice, Field, Loaded, Problem, Sheet, submit, useAction, useLoad } from './ui'
+import { Alert, CategorySelect, Chips, Choice, Field, likely, Loaded, Problem, Sheet, submit, useAction, useLoad } from './ui'
 
 const KINDS: Record<string, string> = {
   purchase: 'Purchase', money_in: 'Money in', refund: 'Refund', transfer: 'Transfer', card_payment: 'Card bill payment', loan_payment: 'Loan payment',
   fee: 'Fee', cash: 'Cash withdrawal',
 }
 const amountOf = (e: Entry) => (e.paise === null ? foreign(e.foreign_minor ?? 0, e.foreign_currency ?? 'USD') : signed(e.paise))
+/** The sign is left out where money going out is the usual thing. */
+export const paid = (e: Entry) => (e.paise === null ? amountOf(e) : neat(e.paise))
 const tone = (e: Entry) => (e.state === 'removed' ? 'amount gone' : e.paise !== null && e.paise > 0 ? 'amount in' : 'amount')
 
 export function EntryList({ entries, years, onOpen }: { entries: Entry[]; years?: boolean; onOpen: (id: string) => void }) {
@@ -17,13 +19,12 @@ export function EntryList({ entries, years, onOpen }: { entries: Entry[]; years?
   return <div className="list">{days.map(([date, rows]) => {
     const out = rows.reduce((sum, e) => sum + (e.state !== 'removed' && e.category_kind === 'spending' ? e.my_share ?? -(e.paise ?? 0) : 0), 0)
     return <section key={date} className="day">
-      <header><h3>{day(date, !years)}</h3>{out > 0 && <span>{whole(out)} spent</span>}</header>
+      <header><h3>{day(date, !years)}</h3>{out > 0 && <span>{whole(out)}</span>}</header>
       <ul>{rows.map((e) => <li key={e.id}>
         <button type="button" className="row" onClick={() => onOpen(e.id)}>
-          <CategoryIcon name={e.category} unsorted={e.to_sort && e.state !== 'removed'} />
-          <span className="who"><b>{e.payee}</b><small>{[e.account, e.happened_at && time(e.happened_at), e.my_share !== null && `split, your part ${money(e.my_share)}`, e.note].filter(Boolean).join(', ')}</small></span>
-          <span className={tone(e)}>{amountOf(e)}</span>
-          <small className={e.to_sort && e.state !== 'removed' ? 'kind mark' : 'kind'}>{e.state === 'removed' ? 'Removed' : e.paise === null ? 'Rupees to come' : e.category}</small>
+          <span className="who"><b>{e.payee}</b><small>{[e.state === 'removed' ? 'Removed' : e.to_sort ? e.account : e.category ?? e.account, e.paise === null && 'rupees to come', e.my_share !== null && `split, your part ${money(e.my_share)}`, e.note].filter(Boolean).join(', ')}</small></span>
+          {e.to_sort && e.state !== 'removed' && <span className="tag">Sort</span>}
+          <span className={tone(e)}>{paid(e)}</span>
         </button>
       </li>)}</ul>
     </section>
@@ -61,19 +62,28 @@ function said(detail: Record<string, unknown>) {
 }
 
 /** With `next`, saving goes on to another entry instead of closing, so a pile can be sorted in one go. `left` counts this one too. */
-export function EntrySheet({ id, lists, next, left, onClose, onChange }: { id: string; lists: Lists; next?: () => void; left?: number; onClose: () => void; onChange: () => void }) {
+export function EntrySheet({ id, lists, next, left, more, onClose, onChange }: { id: string; lists: Lists; next?: () => void; left?: number; more?: boolean; onClose: () => void; onChange: () => void }) {
   const load = useLoad<Detail>('entries/' + id)
-  return <Sheet title={left ? `${left} left to sort` : 'Entry'} onClose={onClose}><Loaded load={load}>{(detail) =>
-    <EntryForm key={id + detail.entry.category_id} detail={detail} lists={lists} next={next} sorting={!!left} onClose={onClose} onChange={() => { void load.reload(); onChange() }} />}</Loaded></Sheet>
+  const e = load.data?.entry
+  return <Sheet cat title={e?.payee ?? 'Payment'} about={e && <>{day(e.happened_on, true)}, {e.account}{!!left && <span role="status">{left} left to sort</span>}</>} onClose={onClose}><Loaded load={load}>{(detail) =>
+    <EntryForm key={id + detail.entry.category_id} detail={detail} lists={lists} next={next} sorting={!!left} start={more} onClose={onClose} onChange={() => { void load.reload(); onChange() }} />}</Loaded></Sheet>
 }
 
-function EntryForm({ detail, lists, next, sorting, onClose, onChange }: { detail: Detail; lists: Lists; next?: () => void; sorting?: boolean; onClose: () => void; onChange: () => void }) {
+function EntryForm({ detail, lists, next, sorting, start, onClose, onChange }: { detail: Detail; lists: Lists; next?: () => void; sorting?: boolean; start?: boolean; onClose: () => void; onChange: () => void }) {
   const { entry, hidden, lines, proof, move, history } = detail
   const [payee, setPayee] = useState(entry.payee)
   const [category, setCategory] = useState(entry.category_id ?? '')
   const [note, setNote] = useState(entry.note)
   const [remember, setRemember] = useState(entry.to_sort)
   const [removing, setRemoving] = useState(false)
+  // Everything beyond the one question stays shut until it is asked for, or has something in it.
+  const [noting, setNoting] = useState(!!entry.note)
+  const [naming, setNaming] = useState(false)
+  const [sharing, setSharing] = useState(false)
+  const [more, setMore] = useState(!!start)
+  const options = likely(lists.categories, entry.category_kind ?? 'spending', entry.category_id)
+  const [picking, setPicking] = useState(false)
+  const shared = !!detail.split || !!detail.paid_back || sharing
   const [reason, setReason] = useState('')
   const { busy, error, run } = useAction()
   const save = () => run(async () => {
@@ -85,25 +95,32 @@ function EntryForm({ detail, lists, next, sorting, onClose, onChange }: { detail
   })
   const undo = (path: string, body: unknown) => run(async () => { await call(`entries/${entry.id}/${path}`, body); onChange(); onClose() })
   return <>
-    <p className="total"><span className={tone(entry)}>{amountOf(entry)}</span></p>
-    <p className="quiet">{KINDS[entry.kind]} on {day(entry.happened_on)}{entry.happened_at && ` at ${time(entry.happened_at)}`}, {entry.account}</p>
+    <p className="total"><span className={tone(entry)}>{paid(entry)}</span></p>
     {entry.state === 'removed' ? <>
       <p>Removed: {entry.removed_reason}</p><Problem>{error}</Problem>
       <button disabled={busy} onClick={() => run(async () => { await call(`entries/${entry.id}/put-back`, {}); onChange(); onClose() })}>Put back</button>
     </> : <form onSubmit={submit(save)}>
-      <Field label="Name">{(fid) => <input id={fid} list="payees" value={payee} maxLength={120} required onChange={(e) => setPayee(e.target.value)} />}</Field>
-      {entry.category_id && <Field label="Category">{(fid) => <CategorySelect id={fid} autoFocus={sorting} value={category} onChange={setCategory} categories={lists.categories} />}</Field>}
-      <Field label="Note" hint={entry.to_sort && (entry.paise ?? 0) < 0 ? 'Say what it was for, such as “milk”, or write the name of a category. The app then sorts it within a minute, with later payments to this payee.' : undefined}>{(fid, hint) =>
-        <textarea id={fid} aria-describedby={hint} rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
+      {entry.category_id && <><h3>What was this for?</h3>
+        <Chips options={options} value={category} autoFocus={sorting} onPick={(id) => { setCategory(id); setPicking(false) }} onElse={() => setPicking(true)} />
+        {picking && <Field label="Category">{(fid) => <CategorySelect id={fid} autoFocus value={category} onChange={setCategory} categories={lists.categories} />}</Field>}</>}
+      {naming && <Field label="Name">{(fid) => <input id={fid} list="payees" autoFocus value={payee} maxLength={120} required onChange={(e) => setPayee(e.target.value)} />}</Field>}
+      {noting && <Field label="Note" hint={entry.to_sort && (entry.paise ?? 0) < 0 ? 'Say what it was for, such as “milk”, or write the name of a category. The app then sorts it within a minute, with later payments to this payee.' : undefined}>{(fid, hint) =>
+        <textarea id={fid} aria-describedby={hint} autoFocus={!entry.note} rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>}
       <label className="check"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-        <span>Use this name and category for this payee from now on, and for earlier payments still to sort</span></label>
+        <span>Always for {payee || 'this payee'}<small>Later payments too, and earlier ones still to sort</small></span></label>
       {hidden && <p className="quiet">The bank hides who this was, and many shops share what is left of the address. The app cannot recognise the next payment by it, only this one is saved.</p>}
       <Problem>{error}</Problem>
-      <div className="actions"><button className="main" disabled={busy}>{next ? 'Save and go to the next' : 'Save changes'}</button>{next && <button type="button" disabled={busy} onClick={next}>Skip</button>}</div>
+      <div className="actions"><button className="main" disabled={busy}>{next ? 'Save and show next' : 'Save'}</button>{next && <button type="button" disabled={busy} onClick={next}>Skip</button>}</div>
+      <div className="doors">{!noting && <button type="button" className="plain" onClick={() => setNoting(true)}>Add a note</button>}
+        {!naming && <button type="button" className="plain" onClick={() => setNaming(true)}>Rename</button>}
+        {!shared && !!entry.paise && <button type="button" className="plain" onClick={() => setSharing(true)}>{entry.paise < 0 ? 'Split it' : 'Paid back'}</button>}
+        <button type="button" className="plain" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Less' : 'More'}</button></div>
     </form>}
+    {shared && <SharedPart detail={detail} start={sharing && (entry.paise ?? 0) < 0 && entry.category_kind === 'spending' ? 'split' : undefined} onChange={onChange} />}
+    {(more || entry.state === 'removed') && <>
     <Bills detail={detail} onChange={onChange} />
-    <SharedPart detail={detail} onChange={onChange} />
     <h3>Where the money moved</h3>
+    <p className="quiet">{KINDS[entry.kind]}{entry.happened_at && ` at ${time(entry.happened_at)}`}</p>
     {lines.length ? <dl className="lines">{lines.map((l, i) => <div key={i}><dt>{l.name}</dt><dd>{signed(l.paise)}</dd></div>)}</dl>
       : <p className="quiet">The bank gave the amount in {entry.foreign_currency}. It counts once the statement gives the rupee amount.</p>}
     <h3>Where it came from</h3>
@@ -128,6 +145,7 @@ function EntryForm({ detail, lists, next, sorting, onClose, onChange }: { detail
         <input id={fid} aria-describedby={hint} value={reason} maxLength={300} required autoFocus onChange={(e) => setReason(e.target.value)} />}</Field>
       <div className="actions"><button className="danger" disabled={busy}>Remove entry</button><button type="button" onClick={() => setRemoving(false)}>Keep it</button></div>
     </form> : <button type="button" className="plain danger" onClick={() => setRemoving(true)}>This is not a payment</button>)}
+    </>}
   </>
 }
 
@@ -145,6 +163,20 @@ export function DoubleCard({ pair, onOpen, onDone }: { pair: { keep: Entry; drop
   return <li className="ask"><h3>Is this the same payment twice?</h3><ul className="plainlist">{([[pair.keep, 'From the bank'], [pair.drop, 'Added by hand']] as const).map(([e, from]) => <li key={e.id}>
     <span><button type="button" className="plain" onClick={() => onOpen(e.id)}>{e.payee}</button><small>{from}, {day(e.happened_on)}, {e.account}</small></span><span className={tone(e)}>{amountOf(e)}</span></li>)}</ul>
     <Problem>{error}</Problem><div className="actions"><button disabled={busy} onClick={() => answer('same')}>Yes, keep one</button><button disabled={busy} onClick={() => answer('different')}>No, two payments</button></div></li>
+}
+
+/** One payment and its likely answers. An answer is saved with one tap, and holds for the payee unless the tick is taken off. */
+export function SortCard({ entry: e, lists, onOpen, onDone }: { entry: Entry; lists: Lists; onOpen: () => void; onDone: (said: string) => Promise<unknown> }) {
+  const [always, setAlways] = useState(true)
+  const { busy, error, run } = useAction()
+  const pick = (category_id: string) => run(async () => {
+    await call(`entries/${e.id}`, { payee: always && !e.payee_known ? e.payee : null, category_id, note: e.note, remember: always }, 'PATCH')
+    await onDone(lists.categories.find((c) => c.id === category_id)!.name)
+  })
+  return <div className="sort"><div className="one"><span className="who"><b>{e.payee}</b><small>{day(e.happened_on, true)}, {e.account}</small></span><span className="big">{paid(e)}</span></div>
+    <Chips options={likely(lists.categories, e.category_kind ?? 'spending')} disabled={busy} onPick={pick} onElse={onOpen} />
+    <label className="check"><input type="checkbox" checked={always} onChange={(event) => setAlways(event.target.checked)} /><span>Always for {e.payee}</span></label>
+    <Problem>{error}</Problem></div>
 }
 
 export function PaymentSheet({ question, lists, onClose, onDone }: { question?: Question; lists: Lists; onClose: () => void; onDone: () => void }) {
